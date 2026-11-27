@@ -1,20 +1,63 @@
 
+/* =========================================
+   ORIGINAL NET — LUXURY 3D GIFT CARD
+========================================= */
+
 .gift-card {
   position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
 
-  color: #e1ded7;
-  background: #292a2d;
-  border: 1px solid #505257;
-  border-radius: 5px;
+  color: #eee5d2;
+  background:
+    linear-gradient(145deg, #25221c 0%, #151411 48%, #211d16 100%);
+
+  border: 1px solid #92713a;
+  border-radius: 12px;
 
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.04),
-    0 5px 14px rgba(0, 0, 0, 0.22);
+    inset 0 1px 0 rgba(255, 239, 194, 0.16),
+    inset 0 0 0 3px rgba(190, 151, 76, 0.07),
+    0 8px 18px rgba(0, 0, 0, 0.35);
 }
+
+/* لبه فلزی داخلی */
+.gift-card::before {
+  content: "";
+  position: absolute;
+  z-index: 5;
+  inset: 4px;
+  pointer-events: none;
+
+  border: 1px solid rgba(201, 165, 91, 0.24);
+  border-radius: 8px;
+}
+
+/* انعکاس نور بالای کارت */
+.gift-card::after {
+  content: "";
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  left: 12%;
+  width: 76%;
+  height: 1px;
+  pointer-events: none;
+
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 224, 157, 0.75),
+    transparent
+  );
+}
+
+/* =========================================
+   MEDIA / 3D DISPLAY FRAME
+========================================= */
 
 .gift-card__media {
   position: relative;
@@ -24,15 +67,60 @@
 
   width: 100%;
   aspect-ratio: 1 / 1;
+  padding: 10px;
   overflow: hidden;
 
   background:
-    linear-gradient(145deg, #35363a, #202124);
-  border-bottom: 1px solid #505257;
+    radial-gradient(
+      ellipse at 50% 42%,
+      rgba(166, 125, 55, 0.17),
+      transparent 58%
+    ),
+    linear-gradient(145deg, #30291e, #171511 72%);
+
+  border-bottom: 1px solid rgba(190, 151, 76, 0.45);
+}
+
+/* قاب سه‌بعدی دور انیمیشن */
+.gift-card__media::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 11px;
+  pointer-events: none;
+
+  background:
+    linear-gradient(145deg, #79603a, #282117 38%, #4c3b24 72%, #17130e);
+
+  border: 1px solid #9c7941;
+  border-radius: 9px;
+
+  box-shadow:
+    inset 0 1px 2px rgba(255, 226, 164, 0.35),
+    inset 0 -4px 8px rgba(0, 0, 0, 0.55),
+    0 3px 7px rgba(0, 0, 0, 0.5);
+}
+
+/* سطح داخلی قاب */
+.gift-card__media::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 16px;
+  pointer-events: none;
+
+  background:
+    radial-gradient(circle, rgba(205, 164, 82, 0.12), transparent 68%);
+
+  border: 1px solid rgba(220, 184, 112, 0.15);
+  border-radius: 5px;
 }
 
 .gift-card__media img,
 .gift-card__media video {
+  position: relative;
+  z-index: 1;
+
   display: block;
   width: 100%;
   height: 100%;
@@ -40,137 +128,182 @@
 }
 
 .gift-card__animation {
+  position: relative;
+  z-index: 1;
+
   display: block;
   width: 100%;
   height: 100%;
 }
 
+/* =========================================
+   MEDIA LABELS
+========================================= */
+
+.gift-card__limited {
+  position: absolute;
+  z-index: 2;
+  top: 19px;
+  right: 19px;
+
+  padding: 3px 8px;
+
+  color: #f1d9ad;
+  background: #542b2b;
+
+  font-family: "Lateef", serif;
+  font-size: 12px;
+  line-height: 1.3;
+
+  border: 1px solid rgba(220, 184, 112, 0.4);
+  border-radius: 4px;
+
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+}
+
 .gift-card__media-placeholder {
+  position: relative;
+  z-index: 1;
+
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 9px;
 
-  color: #85878a;
+  color: #b49a6d;
   font-family: "Lateef", serif;
   font-size: 15px;
 }
 
-.gift-card__limited,
-.gift-card__occasion {
-  position: absolute;
-  top: 8px;
-
-  padding: 3px 7px;
-
-  font-family: "Lateef", serif;
-  font-size: 12px;
-  line-height: 1.2;
-
-  border: 1px solid rgba(225, 222, 215, 0.18);
-  border-radius: 3px;
-}
-
-.gift-card__limited {
-  right: 8px;
-  color: #e1ded7;
-  background: #692737;
-}
-
-.gift-card__occasion {
-  left: 8px;
-  color: #e1ded7;
-  background: #805f2d;
-}
+/* =========================================
+   CONTENT
+========================================= */
 
 .gift-card__content {
+  position: relative;
+  z-index: 1;
+
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  padding: 11px;
+  gap: 5px;
+
   min-width: 0;
+  padding: 7px 10px 9px;
 }
 
+/* عنوان کامل، بدون سه‌نقطه */
 .gift-card__title {
   margin: 0;
-  overflow: hidden;
+  overflow: visible;
 
-  color: #e1ded7;
+  color: #f2dfb8;
   font-family: "Gulzar", serif;
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 400;
-  line-height: 1.5;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.65);
 }
+
+/* =========================================
+   TELEGRAM STARS
+========================================= */
 
 .gift-card__telegram-price {
   display: flex;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  gap: 6px;
 
-  color: #b1843e;
+  color: #e4bd70;
   font-family: "Space Mono", monospace;
   font-size: 11px;
   direction: ltr;
 }
 
+.gift-card__telegram-price svg {
+  color: #e7bd67;
+  filter: drop-shadow(0 0 3px rgba(220, 172, 83, 0.3));
+}
+
+/* =========================================
+   MAIN PRICE
+========================================= */
+
 .gift-card__main-price {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 
-  padding-top: 8px;
-  border-top: 1px solid rgba(101, 104, 108, 0.3);
+  padding: 5px 4px;
+
+  border-top: 1px solid rgba(190, 151, 76, 0.3);
+  border-bottom: 1px solid rgba(190, 151, 76, 0.2);
+
+  text-align: center;
 }
 
 .gift-card__price-label {
-  color: #929397;
+  color: #aa9a7d;
   font-family: "Lateef", serif;
   font-size: 13px;
 }
 
 .gift-card__main-price strong {
-  color: #e1ded7;
+  color: #f0d49b;
   font-family: "Space Mono", monospace;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
   direction: rtl;
+
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 
 .gift-card__price-unavailable {
-  color: #929397;
+  color: #9e927d;
   font-family: "Lateef", serif;
   font-size: 14px;
 }
 
+/* =========================================
+   EXCHANGE PRICES
+========================================= */
+
 .gift-card__exchange-prices {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 5px;
 
   direction: ltr;
 }
 
 .gift-card__exchange-prices span {
-  padding: 3px 5px;
+  padding: 2px 4px;
 
-  color: #b9b7b1;
-  background: #202124;
-  border: 1px solid rgba(101, 104, 108, 0.3);
-  border-radius: 2px;
+  color: #c8b58f;
+  background: rgba(190, 151, 76, 0.08);
+  border: 1px solid rgba(190, 151, 76, 0.2);
+  border-radius: 4px;
 
   font-family: "Space Mono", monospace;
-  font-size: 9px;
+  font-size: 8px;
 }
+
+/* =========================================
+   DETAILS & STATUS
+========================================= */
 
 .gift-card__details {
   display: flex;
   flex-direction: column;
   gap: 5px;
 
-  color: #a7a6a2;
+  color: #b8aa90;
   font-family: "Lateef", serif;
   font-size: 13px;
 }
@@ -187,24 +320,24 @@
   align-items: center;
   justify-content: center;
 
-  min-height: 30px;
-  padding: 5px;
+  min-height: 25px;
+  padding: 3px;
 
   font-family: "Lateef", serif;
   font-size: 14px;
   text-align: center;
 
-  border: 1px solid rgba(101, 104, 108, 0.3);
-  border-radius: 3px;
+  border: 1px solid rgba(190, 151, 76, 0.25);
+  border-radius: 5px;
 }
 
 .gift-card__availability {
-  color: #9eafa8;
-  background: rgba(36, 65, 61, 0.3);
+  color: #c5d7b8;
+  background: rgba(55, 82, 53, 0.28);
 }
 
 .gift-card__status {
-  color: #d4a0a7;
+  color: #e2a6a0;
   background: rgba(105, 39, 55, 0.2);
 }
 
@@ -212,8 +345,33 @@
   opacity: 0.78;
 }
 
+/* =========================================
+   INTERACTION
+========================================= */
+
+@media (hover: hover) and (pointer: fine) {
+  .gift-card {
+    transition:
+      transform 220ms ease,
+      border-color 220ms ease,
+      box-shadow 220ms ease;
+  }
+
+  .gift-card:hover {
+    transform: translateY(-3px);
+
+    border-color: #c5a05c;
+
+    box-shadow:
+      inset 0 1px 0 rgba(255, 239, 194, 0.2),
+      inset 0 0 0 3px rgba(190, 151, 76, 0.1),
+      0 12px 22px rgba(0, 0, 0, 0.4);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gift-card {
     scroll-behavior: auto;
+    transition: none;
   }
 }

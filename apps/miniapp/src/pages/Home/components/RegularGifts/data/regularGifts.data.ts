@@ -11,7 +11,7 @@ export const regularGifts: RegularGift[] = [
   },
   {
     id: "gift_teddy",
-    title: "خرس عروسکی",
+    title: "تدی",
     media: { type: "tgs", url: "teddy-bear.tgs" },
     telegramStarsPrice: 15,
     availability: "available",

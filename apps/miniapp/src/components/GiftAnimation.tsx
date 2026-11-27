@@ -13,9 +13,9 @@ export default function GiftAnimation({
   className
 }: GiftAnimationProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const animationRef = useRef<AnimationItem | null>(null);
 
   useEffect(() => {
-    let animation: AnimationItem | null = null;
     let cancelled = false;
 
     async function loadAnimation() {
@@ -40,13 +40,17 @@ export default function GiftAnimation({
 
         if (cancelled || !containerRef.current) return;
 
-        animation = lottie.loadAnimation({
+        const animation = lottie.loadAnimation({
           container: containerRef.current,
           renderer: "svg",
-          loop: true,
-          autoplay: true,
+          loop: false,
+          autoplay: false,
           animationData
         });
+
+        animationRef.current = animation;
+
+        animation.goToAndPlay(0, true);
       } catch (error) {
         console.error(`Gift animation error (${gift}):`, error);
       }
@@ -56,15 +60,22 @@ export default function GiftAnimation({
 
     return () => {
       cancelled = true;
-      animation?.destroy();
+      animationRef.current?.destroy();
+      animationRef.current = null;
     };
   }, [gift]);
+
+  const replayAnimation = () => {
+    animationRef.current?.goToAndPlay(0, true);
+  };
 
   return (
     <div
       ref={containerRef}
       className={className}
       aria-label={gift}
+      onClick={replayAnimation}
+      onMouseEnter={replayAnimation}
     />
   );
 }

@@ -13,6 +13,9 @@ import BottomNavigation from "./components/BottomNavigation/BottomNavigation";
 
 const SHOW_COLLECTIBLE_USERNAMES = false;
 const SHOW_ANONYMOUS_NUMBERS = false;
+const goToAllRegularGifts = () => {
+  window.location.href = "/regular-gifts";
+};
 
 export default function HomePage() {
   return (
@@ -20,7 +23,7 @@ export default function HomePage() {
       <Header />
       <HeroSlider />
       <ServicePanels />
-      <RegularGifts />
+      <RegularGifts onViewAll={goToAllRegularGifts} />
       <CollectibleGifts />
       {SHOW_COLLECTIBLE_USERNAMES && <CollectibleUsernames />}
       {SHOW_ANONYMOUS_NUMBERS && <AnonymousNumbers />}
