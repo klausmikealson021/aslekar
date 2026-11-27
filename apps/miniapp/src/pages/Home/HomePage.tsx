@@ -11,6 +11,9 @@ import TopUsers from "./components/TopUsers/TopUsers";
 import CustomerReviews from "./components/CustomerReviews/CustomerReviews";
 import BottomNavigation from "./components/BottomNavigation/BottomNavigation";
 
+const SHOW_COLLECTIBLE_USERNAMES = false;
+const SHOW_ANONYMOUS_NUMBERS = false;
+
 export default function HomePage() {
   return (
     <main className="app">
@@ -19,8 +22,8 @@ export default function HomePage() {
       <ServicePanels />
       <RegularGifts />
       <CollectibleGifts />
-      <CollectibleUsernames />
-      <AnonymousNumbers />
+      {SHOW_COLLECTIBLE_USERNAMES && <CollectibleUsernames />}
+      {SHOW_ANONYMOUS_NUMBERS && <AnonymousNumbers />}
       <ExclusiveServices />
       <TopUsers />
       <CustomerReviews />
