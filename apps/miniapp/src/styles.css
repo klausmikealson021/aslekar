@@ -1,0 +1,170 @@
+
+/* =========================================
+   ORIGINAL NET — Design Foundation
+   Dark Industrial / Brutalist
+========================================= */
+
+/* Persian Fonts */
+@font-face {
+  font-family: "Amiri";
+  src: url("../../../assets/fonts/persian/amiri/Amiri-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Amiri";
+  src: url("../../../assets/fonts/persian/amiri/Amiri-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Gulzar";
+  src: url("../../../assets/fonts/persian/gulzar/Gulzar-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Jomhuria";
+  src: url("../../../assets/fonts/persian/jomhuria/Jomhuria-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+/* English Fonts */
+@font-face {
+  font-family: "Benne";
+  src: url("../../../assets/fonts/english/benne/Benne-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Lateef";
+  src: url("../../../assets/fonts/english/lateef/Lateef-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+/* Technical Font */
+@font-face {
+  font-family: "Space Mono";
+  src: url("../../../assets/fonts/technical/space-mono/SpaceMono-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Brand Colors */
+  --color-carbon: #171719;
+  --color-graphite: #292A2D;
+  --color-titanium: #65686C;
+  --color-burgundy: #692737;
+  --color-amber: #B1843E;
+  --color-petrol: #24413D;
+  --color-steel: #293545;
+  --color-ivory: #E1DED7;
+
+  /* Interface */
+  --color-background: var(--color-carbon);
+  --color-surface: var(--color-graphite);
+  --color-text: var(--color-ivory);
+  --color-muted: #929397;
+  --color-border: rgba(225, 222, 215, 0.12);
+
+  /* Typography */
+  --font-persian: "Amiri", serif;
+  --font-english: "Benne", serif;
+  --font-technical: "Space Mono", monospace;
+
+  /* Layout */
+  --page-padding: 18px;
+  --header-height: 68px;
+  --bottom-nav-height: 72px;
+
+  /* Shape */
+  --radius-small: 5px;
+  --radius-medium: 9px;
+  --radius-large: 14px;
+}
+
+/* Reset */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  min-width: 320px;
+  min-height: 100%;
+  background: var(--color-background);
+  scroll-behavior: smooth;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-persian);
+  direction: rtl;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button:focus-visible,
+input:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--color-amber);
+  outline-offset: 3px;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+#root {
+  min-height: 100vh;
+  isolation: isolate;
+}
+
+/* Main App Container */
+.app {
+  width: 100%;
+  min-height: 100vh;
+  overflow: hidden;
+  padding-bottom: calc(
+    var(--bottom-nav-height) + env(safe-area-inset-bottom)
+  );
+}
+
+/* English and technical text */
+[lang="en"],
+.technical-text {
+  font-family: var(--font-technical);
+  direction: ltr;
+}

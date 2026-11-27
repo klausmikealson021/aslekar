@@ -1,0 +1,105 @@
+
+.number-price {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  direction: rtl;
+}
+
+.number-price__title {
+  margin: 0;
+  padding-bottom: 7px;
+  border-bottom: 1px solid #65686C;
+  color: #B1843E;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.number-price__list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.number-price__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 9px;
+  border: 1px solid rgba(101, 104, 108, 0.35);
+  background: #292A2D;
+}
+
+.number-price__label {
+  color: #929397;
+  font-size: 10px;
+}
+
+.number-price__value {
+  color: #E1DED7;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.number-price__value--primary {
+  color: #D6B878;
+  font-size: 14px;
+}
+
+.number-price__currency {
+  margin-right: 4px;
+  color: #B1843E;
+  font-size: 10px;
+}
+
+.number-price__section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 4px;
+}
+
+.number-price__section-title {
+  margin: 0;
+  color: #B1843E;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.number-price__offer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 9px;
+  border-right: 2px solid #65686C;
+  background: #292A2D;
+}
+
+.number-price__offer-amount {
+  color: #E1DED7;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.number-price__offer-date {
+  color: #929397;
+  font-size: 9px;
+  direction: ltr;
+}
+
+.number-price__empty {
+  margin: 0;
+  color: #929397;
+  font-size: 10px;
+  line-height: 1.8;
+}
+
+.number-price__auction {
+  padding: 10px;
+  border: 1px solid rgba(177, 132, 62, 0.55);
+  background: rgba(177, 132, 62, 0.06);
+}

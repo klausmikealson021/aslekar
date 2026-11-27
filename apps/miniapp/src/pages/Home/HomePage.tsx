@@ -1,0 +1,30 @@
+
+import Header from "./components/Header/Header";
+import HeroSlider from "./components/HeroSlider/HeroSlider";
+import ServicePanels from "./components/ServicePanels/ServicePanels";
+import RegularGifts from "./components/RegularGifts/RegularGifts";
+import CollectibleGifts from "./components/CollectibleGifts/CollectibleGifts";
+import CollectibleUsernames from "./components/CollectibleUsernames/CollectibleUsernames";
+import AnonymousNumbers from "./components/AnonymousNumbers/AnonymousNumbers";
+import ExclusiveServices from "./components/ExclusiveServices/ExclusiveServices";
+import TopUsers from "./components/TopUsers/TopUsers";
+import CustomerReviews from "./components/CustomerReviews/CustomerReviews";
+import BottomNavigation from "./components/BottomNavigation/BottomNavigation";
+
+export default function HomePage() {
+  return (
+    <main className="app">
+      <Header />
+      <HeroSlider />
+      <ServicePanels />
+      <RegularGifts />
+      <CollectibleGifts />
+      <CollectibleUsernames />
+      <AnonymousNumbers />
+      <ExclusiveServices />
+      <TopUsers />
+      <CustomerReviews />
+      <BottomNavigation />
+    </main>
+  );
+}

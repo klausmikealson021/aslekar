@@ -1,0 +1,133 @@
+
+.service-card-front {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: right;
+  direction: rtl;
+  color: #e1ded7;
+  background:
+    linear-gradient(135deg, rgba(255,255,255,0.035), transparent 45%),
+    transparent;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.service-card-front::before {
+  content: "";
+  position: absolute;
+  width: 110px;
+  height: 110px;
+  left: -45px;
+  top: -45px;
+  border: 1px solid rgba(177,132,62,0.13);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.service-card-front__icon {
+  width: 68px;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  position: relative;
+  z-index: 1;
+}
+
+.service-card-front__icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.service-card-front__placeholder {
+  width: 52px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #b1843e;
+  border: 1px solid #65686c;
+  background: #242528;
+  font-family: "Space Mono", monospace;
+  font-size: 15px;
+  font-weight: 700;
+  transform: rotate(-8deg);
+}
+
+.service-card-front__content {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  position: relative;
+  z-index: 1;
+}
+
+.service-card-front__title {
+  margin: 0;
+  color: #e1ded7;
+  font-size: 13px;
+  line-height: 1.6;
+  font-weight: 800;
+}
+
+.service-card-front__description {
+  margin: 0;
+  color: #929195;
+  font-size: 10px;
+  line-height: 1.7;
+}
+
+.service-card-front__action {
+  width: 100%;
+  min-height: 29px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #b1843e;
+  border-top: 1px solid rgba(177,132,62,0.3);
+  padding-top: 7px;
+  font-size: 10px;
+  position: relative;
+  z-index: 1;
+}
+
+.service-card-front:disabled {
+  cursor: not-allowed;
+}
+
+.service-card-front:not(:disabled):active {
+  background-color: rgba(177,132,62,0.07);
+}
+
+@media (max-width: 360px) {
+  .service-card-front {
+    padding: 11px 9px;
+  }
+
+  .service-card-front__title {
+    font-size: 11px;
+  }
+
+  .service-card-front__description,
+  .service-card-front__action {
+    font-size: 9px;
+  }
+
+  .service-card-front__icon {
+    width: 58px;
+    height: 58px;
+  }
+}

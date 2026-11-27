@@ -1,0 +1,55 @@
+
+.number-card {
+  width: 100%;
+  height: 390px;
+  perspective: 1200px;
+  direction: rtl;
+}
+
+.number-card__inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.65s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.number-card--back .number-card__inner {
+  transform: rotateY(180deg);
+}
+
+.number-card__front,
+.number-card__back {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid #65686C;
+  border-radius: 7px;
+  background: #171719;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-sizing: border-box;
+}
+
+.number-card__front {
+  z-index: 2;
+  transform: rotateY(0deg);
+}
+
+.number-card__back {
+  transform: rotateY(180deg);
+}
+
+@media (max-width: 360px) {
+  .number-card {
+    height: 375px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .number-card__inner {
+    transition: none;
+  }
+}

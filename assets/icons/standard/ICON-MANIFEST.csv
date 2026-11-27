@@ -1,0 +1,121 @@
+﻿final_filename,folder_path,icon_purpose,original_filename,copied_from_another_file,notes
+fee.svg,assets/icons/standard/account/,"Fee, commission, or percentage charge",fee.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+graduation-cap.svg,assets/icons/standard/account/,Seller education and training,coolicons--graduation-cap.svg,No,Original SVG bytes preserved; filename standardized.
+income.svg,assets/icons/standard/account/,"Income, earnings, and sales revenue",income.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+sellers-management.svg,assets/icons/standard/account/,Seller profile and seller management,sellers-management.svg,No,
+star.svg,assets/icons/standard/account/,Seller rating or star rank,akar-icons--star.svg,No,Original SVG bytes preserved; filename standardized.
+trophy.svg,assets/icons/standard/account/,Seller ranking and achievement,akar-icons--trophy.svg,No,Original SVG bytes preserved; filename standardized.
+user-add.svg,assets/icons/standard/account/,Add or invite a user,boxicons--user-plus.svg,No,Original SVG bytes preserved; filename standardized.
+user-profile.svg,assets/icons/standard/account/,User profile and account identity,energy-icons--user-round-20.svg,No,Original SVG bytes preserved; filename standardized.
+user-round-add.svg,assets/icons/standard/account/,Add or invite an account,hugeicons--user-round-plus.svg,No,Original SVG bytes preserved; filename standardized.
+users-management.svg,assets/icons/standard/account/,User and subordinate account management,users-management.svg,No,
+users-round.svg,assets/icons/standard/account/,"Team, group, or subordinate users",hugeicons--users-round.svg,No,Original SVG bytes preserved; filename standardized.
+add.svg,assets/icons/standard/actions/,Add or create an item,plus.svg,No,Original SVG bytes preserved; filename standardized.
+copy.svg,assets/icons/standard/actions/,Copy content or an identifier,copy.svg,No,
+delete.svg,assets/icons/standard/actions/,Delete or remove an item,trash-2.svg,No,Original SVG bytes preserved; filename standardized.
+download.svg,assets/icons/standard/actions/,Download a file,download.svg,No,
+edit.svg,assets/icons/standard/actions/,Edit or modify content,pencil.svg,No,Original SVG bytes preserved; filename standardized.
+favorite.svg,assets/icons/standard/actions/,Mark or unmark a favorite,favorite.svg,No,
+save.svg,assets/icons/standard/actions/,Save changes or content,save.svg,No,
+search.svg,assets/icons/standard/actions/,Search content or records,search.svg,No,
+share.svg,assets/icons/standard/actions/,Share content or a resource,share.svg,No,
+upload.svg,assets/icons/standard/actions/,Upload a file,upload.svg,No,
+activity-log.svg,assets/icons/standard/admin/,Administrative activity log,activity-logs.svg,No,Original SVG bytes preserved; filename standardized.
+activity.svg,assets/icons/standard/admin/,Activity or live system monitoring,andrsrxn--activity.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+advertising-management.svg,assets/icons/standard/admin/,Advertising campaign management,advertising-management.svg,No,
+api-management.svg,assets/icons/standard/admin/,API configuration and management,api-management.svg,No,
+bots-management.svg,assets/icons/standard/admin/,Bot management,bots-management.svg,No,
+dashboard.svg,assets/icons/standard/admin/,Administrative dashboard,dashboard.svg,No,
+discounts-management.svg,assets/icons/standard/admin/,Discount and promotion management,discounts-management.svg,No,
+income.svg,assets/icons/standard/admin/,"Income, earnings, and sales revenue",income.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+info.svg,assets/icons/standard/admin/,General information and explanatory notice,info.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+notifications-management.svg,assets/icons/standard/admin/,Administrative notification management,notifications-management.svg,No,
+orders-management.svg,assets/icons/standard/admin/,Order list and order management,orders-management.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+roles-permissions.svg,assets/icons/standard/admin/,"Roles, permissions, and access control",roles-permissions.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+sellers-management.svg,assets/icons/standard/admin/,Seller profile and seller management,sellers-management.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+settings.svg,assets/icons/standard/admin/,General settings and preferences,settings.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+system-settings.svg,assets/icons/standard/admin/,System-wide administrative settings,system-settings.svg,No,
+users-management.svg,assets/icons/standard/admin/,User and subordinate account management,users-management.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+wallet.svg,assets/icons/standard/admin/,Wallet balance and wallet management,wallet.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+clock.svg,assets/icons/standard/commerce/,"Time, waiting, or pending order timing",clock.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+history.svg,assets/icons/standard/commerce/,"History, order history, or transaction history",history.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+invoice.svg,assets/icons/standard/commerce/,Invoice or purchase bill,invoice.svg,No,
+new-order.svg,assets/icons/standard/commerce/,New order or add-to-cart action,new-order.svg,No,
+order-completed.svg,assets/icons/standard/commerce/,Completed order with receipt check,completed-order.svg,No,Original SVG bytes preserved; filename standardized.
+orders-management.svg,assets/icons/standard/commerce/,Order list and order management,orders-management.svg,No,
+payment-receipt.svg,assets/icons/standard/commerce/,Payment receipt or proof of payment,payment-receipt.svg,No,
+refund.svg,assets/icons/standard/commerce/,Refund or return a payment,refund.svg,No,
+tracking-code.svg,assets/icons/standard/commerce/,Order tracking code or scan identifier,tracking-code.svg,No,
+file.svg,assets/icons/standard/communication/,File attachment or document,file.svg,No,
+flag.svg,assets/icons/standard/communication/,Flag or report an item or issue,akar-icons--flag.svg,No,Original SVG bytes preserved; filename standardized.
+folder.svg,assets/icons/standard/communication/,Folder or file collection,folder.svg,No,
+help-circle.svg,assets/icons/standard/communication/,Help center and frequently asked questions,boxicons--help-circle.svg,No,Original SVG bytes preserved; filename standardized.
+image.svg,assets/icons/standard/communication/,Image attachment or media,image.svg,No,
+info.svg,assets/icons/standard/communication/,General information and explanatory notice,info.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+link.svg,assets/icons/standard/communication/,Open or share a link,link.svg,No,
+messages.svg,assets/icons/standard/communication/,Chat messages and conversations,hugeicons--messages-square.svg,No,Original SVG bytes preserved; filename standardized.
+order-support.svg,assets/icons/standard/communication/,Customer support headset for orders,order-support.svg,No,
+phone-shake.svg,assets/icons/standard/communication/,Phone vibration or device alert,andrsrxn--device-phone-shake.svg,No,Original SVG bytes preserved; filename standardized.
+phone.svg,assets/icons/standard/communication/,Telephone and contact call,akar-icons--phone.svg,No,Original SVG bytes preserved; filename standardized.
+reply-all.svg,assets/icons/standard/communication/,Reply to all recipients,andrsrxn--reply-all.svg,No,Original SVG bytes preserved; filename standardized.
+reply.svg,assets/icons/standard/communication/,Reply to a message,andrsrxn--reply.svg,No,Original SVG bytes preserved; filename standardized.
+thumbs-down.svg,assets/icons/standard/communication/,Negative feedback or dislike,dis-like.svg,No,Original SVG bytes preserved; filename standardized.
+thumbs-up.svg,assets/icons/standard/communication/,Positive feedback or like,like.svg,No,Original SVG bytes preserved; filename standardized.
+video.svg,assets/icons/standard/communication/,Video attachment or media,video.svg,No,
+eye-off.svg,assets/icons/standard/display/,Hide or conceal information,eye-off.svg,No,
+eye.svg,assets/icons/standard/display/,Show or reveal information,eye.svg,No,
+filter.svg,assets/icons/standard/display/,Filter content,filter.svg,No,
+list-filter.svg,assets/icons/standard/display/,Filter a list or list view,list-filter.svg,No,
+phone-image-horizontal.svg,assets/icons/standard/display/,Horizontal image or landscape screen display,andrsrxn--device-phone-image-horizontal.svg,No,Original SVG bytes preserved; filename standardized.
+phone-rotate.svg,assets/icons/standard/display/,Rotate mobile screen or device orientation,andrsrxn--device-phone-rotate.svg,No,Original SVG bytes preserved; filename standardized.
+settings.svg,assets/icons/standard/display/,General settings and preferences,settings.svg,No,
+accounting.svg,assets/icons/standard/finance/,Accounting totals and calculation,accounting.svg,No,
+balance.svg,assets/icons/standard/finance/,Wallet or account balance,balance.svg,No,
+cryptocurrency.svg,assets/icons/standard/finance/,Cryptocurrency and digital assets,cryptocurrency.svg,No,
+currency-rial-outline.svg,assets/icons/standard/finance/,Outlined Iranian rial currency glyph,tabler--currency-iranian-rial.svg,No,Original SVG bytes preserved; filename standardized.
+currency-rial-solid.svg,assets/icons/standard/finance/,Solid Iranian rial currency glyph,mdi--currency-rial.svg,No,Original SVG bytes preserved; filename standardized.
+deposit.svg,assets/icons/standard/finance/,Deposit or add funds,deposit.svg,No,
+dollar-banknote.svg,assets/icons/standard/finance/,Cash amount or banknote,fluent-emoji-high-contrast--dollar-banknote.svg,No,Original SVG bytes preserved; filename standardized.
+fee.svg,assets/icons/standard/finance/,"Fee, commission, or percentage charge",fee.svg,No,
+gram-token-branded.svg,assets/icons/standard/finance/,Blue branded GRAM token mark,token-branded--gram.svg,No,Original SVG bytes preserved; filename standardized.
+gram-token-large.svg,assets/icons/standard/finance/,Large-format blue GRAM token mark,color--gram.svg,No,Original SVG bytes preserved; filename standardized.
+gram-token.svg,assets/icons/standard/finance/,Monochrome GRAM token mark,token--gram.svg,No,Original SVG bytes preserved; filename standardized.
+history.svg,assets/icons/standard/finance/,"History, order history, or transaction history",history.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+income.svg,assets/icons/standard/finance/,"Income, earnings, and sales revenue",income.svg,No,
+payment-gateway.svg,assets/icons/standard/finance/,Bank or payment gateway,payment-gateway.svg,No,
+payment-receipt.svg,assets/icons/standard/finance/,Payment receipt or proof of payment,payment-receipt.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+qr-code.svg,assets/icons/standard/finance/,QR code for payment or wallet-related flows,qr-code.svg,No,
+receive.svg,assets/icons/standard/finance/,Receive incoming funds,receive.svg,No,
+refund.svg,assets/icons/standard/finance/,Refund or return a payment,refund.svg,Yes,Shared original copied byte-for-byte for use in multiple categories.
+transfer.svg,assets/icons/standard/finance/,Transfer funds between accounts or wallets,transfer.svg,No,
+wallet-cards.svg,assets/icons/standard/finance/,Bank cards or stored payment cards,wallet-cards.svg,No,
+wallet.svg,assets/icons/standard/finance/,Wallet balance and wallet management,wallet.svg,No,
+arrow-down.svg,assets/icons/standard/navigation/,Move or navigate downward,arrow-down.svg,No,
+arrow-left.svg,assets/icons/standard/navigation/,Back or navigate left,arrow-left.svg,No,
+arrow-right.svg,assets/icons/standard/navigation/,Forward or navigate right,arrow-right.svg,No,
+arrow-up.svg,assets/icons/standard/navigation/,Move or navigate upward,arrow-up.svg,No,
+chevron-down.svg,assets/icons/standard/navigation/,Collapse or navigate downward,chevron-down.svg,No,
+chevron-left.svg,assets/icons/standard/navigation/,Navigate to previous item,chevron-left.svg,No,
+chevron-right.svg,assets/icons/standard/navigation/,Navigate to next item,chevron-right.svg,No,
+chevron-up.svg,assets/icons/standard/navigation/,Expand or navigate upward,chevron-up.svg,No,
+home.svg,assets/icons/standard/navigation/,Home navigation,home.svg,No,
+menu.svg,assets/icons/standard/navigation/,Open main menu,menu.svg,No,
+more-horizontal.svg,assets/icons/standard/navigation/,More options in a horizontal menu,more-horizontal.svg,No,
+more-vertical.svg,assets/icons/standard/navigation/,More options in a vertical menu,more-vertical.svg,No,
+alert-shield.svg,assets/icons/standard/security/,Security warning and protection alert,boxicons--alert-shield.svg,No,Original SVG bytes preserved; filename standardized.
+ban.svg,assets/icons/standard/security/,Block or restrict access,doodle-icons--ban.svg,No,Original SVG bytes preserved; filename standardized.
+fingerprint.svg,assets/icons/standard/security/,Fingerprint or biometric identification; source filename was misleading,transaction-id.svg,No,Renamed to reflect visual meaning; original SVG bytes preserved.
+laptop-phone.svg,assets/icons/standard/security/,Connected device or active sessions,andrsrxn--device-laptop-phone.svg,No,Original SVG bytes preserved; filename standardized.
+mobile-phone.svg,assets/icons/standard/security/,Mobile device or active sessions,andrsrxn--device-phone.svg,No,Original SVG bytes preserved; filename standardized.
+roles-permissions.svg,assets/icons/standard/security/,"Roles, permissions, and access control",roles-permissions.svg,No,
+activity.svg,assets/icons/standard/status/,Activity or live system monitoring,andrsrxn--activity.svg,No,Original SVG bytes preserved; filename standardized.
+calendar-days.svg,assets/icons/standard/status/,Calendar with multiple days,calendar-days.svg,No,
+calendar.svg,assets/icons/standard/status/,Calendar and date selection,calendar.svg,No,
+clock.svg,assets/icons/standard/status/,"Time, waiting, or pending order timing",clock.svg,No,
+error.svg,assets/icons/standard/status/,Error or failed state,error.svg,No,
+history.svg,assets/icons/standard/status/,"History, order history, or transaction history",history.svg,No,
+info.svg,assets/icons/standard/status/,General information and explanatory notice,info.svg,No,
+loading.svg,assets/icons/standard/status/,Loading or in-progress feedback,loading.svg,No,
+notifications-disabled.svg,assets/icons/standard/status/,Notifications disabled or muted,andrsrxn--bell-off.svg,No,Original SVG bytes preserved; filename standardized.
+success.svg,assets/icons/standard/status/,Successful or confirmed state,success.svg,No,
+warning.svg,assets/icons/standard/status/,Warning or caution state,warning.svg,No,

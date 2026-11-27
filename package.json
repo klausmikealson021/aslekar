@@ -1,0 +1,19 @@
+{
+  "name": "original-net",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ORIGINAL NET Telegram Ecosystem",
+  "scripts": {
+    "test": "vitest",
+    "test:run": "vitest run",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "eslint": "^10.15.0",
+    "prettier": "^3.10.1",
+    "typescript": "7.0.2",
+    "vitest": "^5.1.1"
+  }
+}

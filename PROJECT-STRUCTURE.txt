@@ -1,0 +1,377 @@
+﻿ON MARKET
+├── apps
+│   ├── admin-bot
+│   │   ├── src
+│   │   │   ├── index.ts
+│   │   ├── package.json
+│   │   ├── pnpm-lock.yaml
+│   │   ├── README.md
+│   │   ├── tsconfig.json
+│   ├── admin-panel
+│   │   ├── README.md
+│   ├── api
+│   │   ├── src
+│   │   │   ├── db
+│   │   │   │   ├── index.ts
+│   │   │   ├── index.ts
+│   │   ├── .dev.vars
+│   │   ├── drizzle.config.ts
+│   │   ├── package.json
+│   │   ├── pnpm-lock.yaml
+│   │   ├── tsconfig.json
+│   │   ├── worker-configuration.d.ts
+│   │   ├── wrangler.jsonc
+│   ├── miniapp
+│   │   ├── src
+│   │   │   ├── App.tsx
+│   │   │   ├── main.tsx
+│   │   │   ├── styles.css
+│   │   ├── index.html
+│   │   ├── package.json
+│   │   ├── pnpm-lock.yaml
+│   │   ├── README.md
+│   │   ├── tsconfig.json
+│   │   ├── tsconfig.node.json
+│   │   ├── vite.config.ts
+│   ├── telegram-bot
+│   │   ├── src
+│   │   │   ├── index.ts
+│   │   ├── package.json
+│   │   ├── pnpm-lock.yaml
+│   │   ├── README.md
+│   │   ├── tsconfig.json
+│   ├── README.md
+├── assets
+│   ├── fonts
+│   │   ├── english
+│   │   │   ├── benne
+│   │   │   │   ├── Benne-Regular.ttf
+│   │   │   │   ├── OFL.txt
+│   │   │   ├── lateef
+│   │   │   │   ├── Lateef-Bold.ttf
+│   │   │   │   ├── Lateef-ExtraBold.ttf
+│   │   │   │   ├── Lateef-ExtraLight.ttf
+│   │   │   │   ├── Lateef-Light.ttf
+│   │   │   │   ├── Lateef-Medium.ttf
+│   │   │   │   ├── Lateef-Regular.ttf
+│   │   │   │   ├── Lateef-SemiBold.ttf
+│   │   │   │   ├── OFL.txt
+│   │   ├── persian
+│   │   │   ├── amiri
+│   │   │   │   ├── Amiri-Bold.ttf
+│   │   │   │   ├── Amiri-BoldItalic.ttf
+│   │   │   │   ├── Amiri-Italic.ttf
+│   │   │   │   ├── Amiri-Regular.ttf
+│   │   │   │   ├── OFL.txt
+│   │   │   ├── golzar
+│   │   │   │   ├── Gulzar-Regular.ttf
+│   │   │   │   ├── OFL.txt
+│   │   │   ├── jomhoria
+│   │   │   │   ├── Jomhuria-Regular.ttf
+│   │   │   │   ├── OFL.txt
+│   │   ├── technical
+│   │   │   ├── space-mono
+│   │   │   │   ├── OFL.txt
+│   │   │   │   ├── SpaceMono-Bold.ttf
+│   │   │   │   ├── SpaceMono-BoldItalic.ttf
+│   │   │   │   ├── SpaceMono-Italic.ttf
+│   │   │   │   ├── SpaceMono-Regular.ttf
+│   │   ├── فونت های اضافه
+│   │   │   ├── fonts.zip
+│   │   ├── README.md
+│   ├── icons
+│   │   ├── custom
+│   │   │   ├── anonymous-numbers
+│   │   │   ├── bots
+│   │   │   ├── brand
+│   │   │   ├── gifts
+│   │   │   ├── member-services
+│   │   │   ├── premium
+│   │   │   ├── stars
+│   │   │   ├── ton
+│   │   │   ├── usernames
+│   │   │   ├── wallet
+│   │   ├── logos
+│   │   │   ├── networks
+│   │   │   ├── payment-providers
+│   │   │   ├── telegram
+│   │   ├── standard
+│   │   │   ├── account
+│   │   │   │   ├── fee.svg
+│   │   │   │   ├── graduation-cap.svg
+│   │   │   │   ├── income.svg
+│   │   │   │   ├── sellers-management.svg
+│   │   │   │   ├── star.svg
+│   │   │   │   ├── trophy.svg
+│   │   │   │   ├── user-add.svg
+│   │   │   │   ├── user-profile.svg
+│   │   │   │   ├── user-round-add.svg
+│   │   │   │   ├── users-management.svg
+│   │   │   │   ├── users-round.svg
+│   │   │   ├── actions
+│   │   │   │   ├── add.svg
+│   │   │   │   ├── copy.svg
+│   │   │   │   ├── delete.svg
+│   │   │   │   ├── download.svg
+│   │   │   │   ├── edit.svg
+│   │   │   │   ├── favorite.svg
+│   │   │   │   ├── save.svg
+│   │   │   │   ├── search.svg
+│   │   │   │   ├── share.svg
+│   │   │   │   ├── upload.svg
+│   │   │   ├── admin
+│   │   │   │   ├── activity.svg
+│   │   │   │   ├── activity-log.svg
+│   │   │   │   ├── advertising-management.svg
+│   │   │   │   ├── api-management.svg
+│   │   │   │   ├── bots-management.svg
+│   │   │   │   ├── dashboard.svg
+│   │   │   │   ├── discounts-management.svg
+│   │   │   │   ├── income.svg
+│   │   │   │   ├── info.svg
+│   │   │   │   ├── notifications-management.svg
+│   │   │   │   ├── orders-management.svg
+│   │   │   │   ├── roles-permissions.svg
+│   │   │   │   ├── sellers-management.svg
+│   │   │   │   ├── settings.svg
+│   │   │   │   ├── system-settings.svg
+│   │   │   │   ├── users-management.svg
+│   │   │   │   ├── wallet.svg
+│   │   │   ├── commerce
+│   │   │   │   ├── clock.svg
+│   │   │   │   ├── history.svg
+│   │   │   │   ├── invoice.svg
+│   │   │   │   ├── new-order.svg
+│   │   │   │   ├── order-completed.svg
+│   │   │   │   ├── orders-management.svg
+│   │   │   │   ├── payment-receipt.svg
+│   │   │   │   ├── refund.svg
+│   │   │   │   ├── tracking-code.svg
+│   │   │   ├── communication
+│   │   │   │   ├── file.svg
+│   │   │   │   ├── flag.svg
+│   │   │   │   ├── folder.svg
+│   │   │   │   ├── help-circle.svg
+│   │   │   │   ├── image.svg
+│   │   │   │   ├── info.svg
+│   │   │   │   ├── link.svg
+│   │   │   │   ├── messages.svg
+│   │   │   │   ├── order-support.svg
+│   │   │   │   ├── phone.svg
+│   │   │   │   ├── phone-shake.svg
+│   │   │   │   ├── reply.svg
+│   │   │   │   ├── reply-all.svg
+│   │   │   │   ├── thumbs-down.svg
+│   │   │   │   ├── thumbs-up.svg
+│   │   │   │   ├── video.svg
+│   │   │   ├── display
+│   │   │   │   ├── eye.svg
+│   │   │   │   ├── eye-off.svg
+│   │   │   │   ├── filter.svg
+│   │   │   │   ├── list-filter.svg
+│   │   │   │   ├── phone-image-horizontal.svg
+│   │   │   │   ├── phone-rotate.svg
+│   │   │   │   ├── settings.svg
+│   │   │   ├── finance
+│   │   │   │   ├── accounting.svg
+│   │   │   │   ├── balance.svg
+│   │   │   │   ├── cryptocurrency.svg
+│   │   │   │   ├── currency-rial-outline.svg
+│   │   │   │   ├── currency-rial-solid.svg
+│   │   │   │   ├── deposit.svg
+│   │   │   │   ├── dollar-banknote.svg
+│   │   │   │   ├── fee.svg
+│   │   │   │   ├── gram-token.svg
+│   │   │   │   ├── gram-token-branded.svg
+│   │   │   │   ├── gram-token-large.svg
+│   │   │   │   ├── history.svg
+│   │   │   │   ├── income.svg
+│   │   │   │   ├── payment-gateway.svg
+│   │   │   │   ├── payment-receipt.svg
+│   │   │   │   ├── qr-code.svg
+│   │   │   │   ├── receive.svg
+│   │   │   │   ├── refund.svg
+│   │   │   │   ├── transfer.svg
+│   │   │   │   ├── wallet.svg
+│   │   │   │   ├── wallet-cards.svg
+│   │   │   ├── navigation
+│   │   │   │   ├── arrow-down.svg
+│   │   │   │   ├── arrow-left.svg
+│   │   │   │   ├── arrow-right.svg
+│   │   │   │   ├── arrow-up.svg
+│   │   │   │   ├── chevron-down.svg
+│   │   │   │   ├── chevron-left.svg
+│   │   │   │   ├── chevron-right.svg
+│   │   │   │   ├── chevron-up.svg
+│   │   │   │   ├── home.svg
+│   │   │   │   ├── menu.svg
+│   │   │   │   ├── more-horizontal.svg
+│   │   │   │   ├── more-vertical.svg
+│   │   │   ├── security
+│   │   │   │   ├── alert-shield.svg
+│   │   │   │   ├── ban.svg
+│   │   │   │   ├── fingerprint.svg
+│   │   │   │   ├── laptop-phone.svg
+│   │   │   │   ├── mobile-phone.svg
+│   │   │   │   ├── roles-permissions.svg
+│   │   │   ├── status
+│   │   │   │   ├── activity.svg
+│   │   │   │   ├── calendar.svg
+│   │   │   │   ├── calendar-days.svg
+│   │   │   │   ├── clock.svg
+│   │   │   │   ├── error.svg
+│   │   │   │   ├── history.svg
+│   │   │   │   ├── info.svg
+│   │   │   │   ├── loading.svg
+│   │   │   │   ├── notifications-disabled.svg
+│   │   │   │   ├── success.svg
+│   │   │   │   ├── warning.svg
+│   │   │   ├── ICON-MANIFEST.csv
+│   │   │   ├── README.md
+│   │   ├── README.md
+│   ├── images
+│   │   ├── home
+│   │   │   ├── gift adi
+│   │   │   ├── hiro
+│   │   │   ├── icon o logo
+│   │   │   ├── nft gift
+│   │   │   ├── number
+│   │   │   ├── premiume
+│   │   │   ├── stars
+│   │   │   ├── uploder
+│   │   │   ├── username
+│   │   ├── LOGO HEDER
+│   │   │   ├── ON-LOGO-HED1.png
+│   │   ├── profile
+│   │   │   ├── profile heder
+│   │   │   │   ├── admins
+│   │   │   │   │   ├── 1.webp
+│   │   │   │   │   ├── 2.webp
+│   │   │   │   │   ├── 3.webp
+│   │   │   │   │   ├── 4.webp
+│   │   │   │   │   ├── 5.webp
+│   │   │   │   │   ├── 6.webp
+│   │   │   │   ├── gradiant
+│   │   │   │   │   ├── 1.webp
+│   │   │   │   │   ├── 10.webp
+│   │   │   │   │   ├── 11.webp
+│   │   │   │   │   ├── 12.webp
+│   │   │   │   │   ├── 13.webp
+│   │   │   │   │   ├── 14.webp
+│   │   │   │   │   ├── 15.webp
+│   │   │   │   │   ├── 16.webp
+│   │   │   │   │   ├── 17.webp
+│   │   │   │   │   ├── 18.webp
+│   │   │   │   │   ├── 2.webp
+│   │   │   │   │   ├── 3.webp
+│   │   │   │   │   ├── 4.webp
+│   │   │   │   │   ├── 5.webp
+│   │   │   │   │   ├── 6.webp
+│   │   │   │   │   ├── 7.webp
+│   │   │   │   │   ├── 8.webp
+│   │   │   │   │   ├── 9.webp
+│   │   │   │   ├── user
+│   │   │   │   │   ├── 1.webp
+│   │   │   │   │   ├── 10.webp
+│   │   │   │   │   ├── 11.webp
+│   │   │   │   │   ├── 12.webp
+│   │   │   │   │   ├── 13.webp
+│   │   │   │   │   ├── 14.webp
+│   │   │   │   │   ├── 15.webp
+│   │   │   │   │   ├── 16.webp
+│   │   │   │   │   ├── 17.webp
+│   │   │   │   │   ├── 18.webp
+│   │   │   │   │   ├── 2.webp
+│   │   │   │   │   ├── 3.webp
+│   │   │   │   │   ├── 4.webp
+│   │   │   │   │   ├── 5.webp
+│   │   │   │   │   ├── 6.webp
+│   │   │   │   │   ├── 7.webp
+│   │   │   │   │   ├── 8.webp
+│   │   │   │   │   ├── 9.webp
+│   │   │   │   ├── owner-bg.mp4
+│   │   ├── README.md
+│   ├── videos
+│   │   ├── README.md
+│   ├── README.md
+├── database
+│   ├── migrations
+│   │   ├── README.md
+│   ├── schema
+│   │   ├── README.md
+│   ├── seeds
+│   │   ├── README.md
+│   ├── README.md
+├── docs
+│   ├── architecture
+│   │   ├── README.md
+│   ├── decisions
+│   │   ├── README.md
+│   ├── telegram-guidelines
+│   │   ├── README.md
+│   ├── README.md
+├── infrastructure
+│   ├── cloudflare
+│   │   ├── README.md
+│   ├── deployment
+│   │   ├── README.md
+│   ├── monitoring
+│   │   ├── README.md
+│   ├── README.md
+├── modules
+│   ├── account
+│   │   ├── README.md
+│   ├── accounting
+│   │   ├── README.md
+│   ├── catalog
+│   │   ├── README.md
+│   ├── discounts
+│   │   ├── README.md
+│   ├── gifts
+│   │   ├── README.md
+│   ├── member-uploader
+│   │   ├── README.md
+│   ├── notifications
+│   │   ├── README.md
+│   ├── orders
+│   │   ├── README.md
+│   ├── payments
+│   │   ├── README.md
+│   ├── premium
+│   │   ├── README.md
+│   ├── reviews
+│   │   ├── README.md
+│   ├── stars
+│   │   ├── README.md
+│   ├── support
+│   │   ├── README.md
+│   ├── ton
+│   │   ├── README.md
+│   ├── wallet
+│   │   ├── README.md
+│   ├── README.md
+├── shared
+│   ├── auth
+│   │   ├── README.md
+│   ├── config
+│   │   ├── README.md
+│   ├── security
+│   │   ├── README.md
+│   ├── telegram
+│   │   ├── README.md
+│   ├── utils
+│   │   ├── README.md
+│   ├── README.md
+├── tests
+│   ├── e2e
+│   │   ├── README.md
+│   ├── integration
+│   │   ├── README.md
+│   ├── unit
+│   │   ├── README.md
+│   ├── README.md
+├── .gitignore
+├── package.json
+├── pnpm-lock.yaml
+├── pnpm-workspace.yaml
+├── tsconfig.base.json

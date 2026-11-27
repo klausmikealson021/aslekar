@@ -1,0 +1,24 @@
+
+.top-users-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  direction: rtl;
+  margin-top: 14px;
+}
+
+.top-users-list .top-user-card {
+  min-height: 68px;
+}
+
+@media (max-width: 360px) {
+  .top-users-list {
+    gap: 7px;
+    margin-top: 11px;
+  }
+
+  .top-users-list .top-user-card {
+    min-height: 58px;
+  }
+}

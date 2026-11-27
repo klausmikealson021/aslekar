@@ -1,0 +1,88 @@
+
+.gift-card-back {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 13px;
+  box-sizing: border-box;
+  color: #e1ded7;
+  background: #292a2d;
+  direction: rtl;
+}
+
+.gift-card-back__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #65686c;
+}
+
+.gift-card-back__header h3 {
+  margin: 0;
+  color: #e1ded7;
+  font-family: "Gulzar", sans-serif;
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.gift-card-back__header span {
+  color: #b1843e;
+  font-family: "Space Mono", monospace;
+  font-size: 11px;
+}
+
+.gift-card-back__details p {
+  margin: 0;
+  padding: 7px 8px;
+  color: #e1ded7;
+  background: #171719;
+  border: 1px solid #414246;
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.gift-card-back > button {
+  width: 100%;
+  min-height: 34px;
+  margin-top: auto;
+  color: #b1843e;
+  background: #171719;
+  border: 1px solid #65686c;
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.gift-card-back > button:hover {
+  border-color: #b1843e;
+}
+.gift-card-back__content {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 1px;
+  scrollbar-width: thin;
+  scrollbar-color: #65686c #171719;
+}
+
+.gift-card-back__content::-webkit-scrollbar {
+  width: 3px;
+}
+
+.gift-card-back__content::-webkit-scrollbar-thumb {
+  background: #65686c;
+  border-radius: 3px;
+}
+
+.gift-card-back__content::-webkit-scrollbar-track {
+  background: #171719;
+}

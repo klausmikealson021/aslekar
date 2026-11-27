@@ -1,0 +1,143 @@
+
+.review-card {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(76%, 340px);
+  min-width: 250px;
+  height: 340px;
+  transform-origin: center center;
+  transform-style: preserve-3d;
+  transition:
+    transform 650ms cubic-bezier(0.2, 0.75, 0.25, 1),
+    opacity 500ms ease;
+  will-change: transform, opacity;
+}
+
+.review-card--active {
+  pointer-events: auto;
+}
+
+.review-card--side {
+  pointer-events: none;
+}
+
+.review-card__frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 15px;
+  overflow: hidden;
+  border: 1px solid #65686c;
+  border-top: 2px solid #b1843e;
+  background:
+    linear-gradient(
+      145deg,
+      rgba(101, 104, 108, 0.12),
+      transparent 32%
+    ),
+    linear-gradient(160deg, #303135 0%, #222326 48%, #1b1c1f 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -12px 22px rgba(0, 0, 0, 0.18),
+    0 18px 35px rgba(0, 0, 0, 0.38);
+  backface-visibility: hidden;
+}
+
+.review-card__frame::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 45px;
+  height: 3px;
+  background: #692737;
+}
+
+.review-card__frame::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background:
+    linear-gradient(
+      90deg,
+      transparent,
+      #65686c 25%,
+      #b1843e 50%,
+      #65686c 75%,
+      transparent
+    );
+  opacity: 0.65;
+}
+
+.review-card__top,
+.review-card__bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  direction: ltr;
+  font-family: "Space Mono", monospace;
+}
+
+.review-card__top {
+  padding-bottom: 11px;
+  border-bottom: 1px solid rgba(101, 104, 108, 0.35);
+}
+
+.review-card__serial {
+  color: #b1843e;
+  font-size: 9px;
+  letter-spacing: 1px;
+}
+
+.review-card__number {
+  max-width: 90px;
+  overflow: hidden;
+  color: #777a7e;
+  font-size: 9px;
+  text-overflow: ellipsis;
+}
+
+.review-card__bottom {
+  margin-top: auto;
+  padding-top: 11px;
+  border-top: 1px solid rgba(101, 104, 108, 0.35);
+  color: #777a7e;
+  font-size: 8px;
+  letter-spacing: 0.7px;
+}
+
+.review-card__bottom-mark {
+  color: #b1843e;
+}
+
+@media (max-width: 480px) {
+  .review-card {
+    width: 78%;
+    min-width: 235px;
+    height: 325px;
+  }
+
+  .review-card__frame {
+    padding: 12px;
+  }
+
+  .review-card__serial,
+  .review-card__number {
+    font-size: 8px;
+  }
+}
+
+@media (max-width: 360px) {
+  .review-card {
+    width: 82%;
+    min-width: 220px;
+    height: 315px;
+  }
+}

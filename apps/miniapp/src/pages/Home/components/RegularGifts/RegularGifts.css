@@ -1,0 +1,21 @@
+
+.regular-gifts {
+  display: flex;
+  flex-direction: column;
+
+  width: 100%;
+  min-width: 0;
+
+  margin-top: 28px;
+  padding: 0 16px;
+
+  direction: rtl;
+}
+
+@media (min-width: 768px) {
+  .regular-gifts {
+    margin-top: 36px;
+    padding-right: 24px;
+    padding-left: 24px;
+  }
+}

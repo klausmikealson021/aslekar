@@ -1,0 +1,42 @@
+
+.collectible-gift-slider {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+}
+
+.collectible-gift-slider__track {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 2px 12px;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.collectible-gift-slider__track::-webkit-scrollbar {
+  display: none;
+}
+
+.collectible-gift-slider__track > * {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+}
+
+@media (max-width: 480px) {
+  .collectible-gift-slider__track {
+    gap: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .collectible-gift-slider__track {
+    scroll-behavior: auto;
+  }
+}

@@ -1,0 +1,53 @@
+
+.service-card {
+  width: 100%;
+  min-width: 0;
+  height: 215px;
+  perspective: 1000px;
+}
+
+.service-card__inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.65s ease;
+}
+
+.service-card--back .service-card__inner {
+  transform: rotateY(180deg);
+}
+
+.service-card__front,
+.service-card__back {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 9px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-sizing: border-box;
+}
+
+.service-card__front {
+  background: linear-gradient(145deg, #303135, #202124 65%, #191a1c);
+  border: 1px solid #48494c;
+}
+
+.service-card__back {
+  background: linear-gradient(145deg, #292a2d, #191a1c);
+  border: 1px solid #692737;
+  transform: rotateY(180deg);
+}
+
+.service-card--disabled {
+  opacity: 0.55;
+}
+
+@media (max-width: 360px) {
+  .service-card {
+    height: 200px;
+  }
+}

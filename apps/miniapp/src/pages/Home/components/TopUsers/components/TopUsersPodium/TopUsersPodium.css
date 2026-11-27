@@ -1,0 +1,82 @@
+
+.top-users-podium {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1.12fr 1fr;
+  align-items: end;
+  gap: 10px;
+  direction: rtl;
+}
+
+.top-users-podium__first {
+  order: 2;
+  position: relative;
+  z-index: 2;
+  padding-bottom: 14px;
+}
+
+.top-users-podium__second {
+  order: 1;
+}
+
+.top-users-podium__third {
+  order: 3;
+}
+
+.top-users-podium__first .top-user-card {
+  min-height: 245px;
+  padding-top: 28px;
+  padding-bottom: 24px;
+}
+
+.top-users-podium__second .top-user-card,
+.top-users-podium__third .top-user-card {
+  min-height: 215px;
+}
+
+.top-users-podium__first .top-user-card__avatar-wrapper {
+  width: 86px;
+  height: 86px;
+}
+
+.top-users-podium__first .top-user-card__score-value {
+  font-size: 23px;
+}
+
+@media (max-width: 480px) {
+  .top-users-podium {
+    gap: 6px;
+  }
+
+  .top-users-podium__first {
+    padding-bottom: 10px;
+  }
+
+  .top-users-podium__first .top-user-card {
+    min-height: 220px;
+    padding: 20px 8px;
+  }
+
+  .top-users-podium__second .top-user-card,
+  .top-users-podium__third .top-user-card {
+    min-height: 195px;
+    padding: 16px 7px;
+  }
+
+  .top-users-podium__first .top-user-card__avatar-wrapper {
+    width: 68px;
+    height: 68px;
+  }
+
+  .top-users-podium__first .top-user-card__score-value {
+    font-size: 18px;
+  }
+
+  .top-users-podium .top-user-card__name {
+    font-size: 11px;
+  }
+
+  .top-users-podium .top-user-card__username {
+    font-size: 8px;
+  }
+}

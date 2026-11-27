@@ -1,0 +1,171 @@
+
+.number-card-front {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background:
+    linear-gradient(145deg, rgba(177, 132, 62, 0.08), transparent 42%),
+    #171719;
+  color: #E1DED7;
+  direction: rtl;
+}
+
+.number-card-front::before {
+  content: "+888";
+  position: absolute;
+  left: -14px;
+  top: 105px;
+  color: rgba(177, 132, 62, 0.045);
+  font-family: "Space Mono", monospace;
+  font-size: 82px;
+  font-weight: 700;
+  direction: ltr;
+  pointer-events: none;
+}
+
+.number-card-front__top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.number-card-front__category {
+  color: #B1843E;
+  font-family: "Space Mono", monospace;
+  font-size: 8px;
+  letter-spacing: 0.8px;
+  direction: ltr;
+}
+
+.number-card-front__status {
+  padding: 5px 8px;
+  border: 1px solid #65686C;
+  border-radius: 3px;
+  color: #C7C4BD;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.number-card-front__status--for_sale,
+.number-card-front__status--available {
+  border-color: #24413D;
+  color: #91B9A8;
+}
+
+.number-card-front__status--auction {
+  border-color: #B1843E;
+  color: #D6B878;
+}
+
+.number-card-front__status--sold,
+.number-card-front__status--taken {
+  border-color: #692737;
+  color: #C98D98;
+}
+
+.number-card-front__identity {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 140px;
+  padding: 16px 4px;
+  border-top: 1px solid rgba(101, 104, 108, 0.4);
+  border-bottom: 1px solid rgba(101, 104, 108, 0.4);
+}
+
+.number-card-front__symbol {
+  color: #B1843E;
+  font-family: "Space Mono", monospace;
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1;
+  direction: ltr;
+}
+
+.number-card-front__number {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: #E1DED7;
+  font-family: "Space Mono", monospace;
+  font-size: clamp(18px, 5.5vw, 25px);
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: ltr;
+}
+
+.number-card-front__sale-type {
+  align-self: center;
+  padding: 5px 12px;
+  border: 1px solid #65686C;
+  color: #A9A9A6;
+  font-size: 10px;
+}
+
+.number-card-front__price {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 7px;
+  min-height: 48px;
+}
+
+.number-card-front__price-value {
+  color: #E1DED7;
+  font-size: 25px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.number-card-front__price-currency {
+  color: #B1843E;
+  font-size: 12px;
+}
+
+.number-card-front__price-unavailable {
+  color: #929397;
+  font-size: 13px;
+}
+
+.number-card-front__details-button {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px;
+  border: 1px solid #B1843E;
+  border-radius: 3px;
+  background: #292A2D;
+  color: #E1DED7;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.number-card-front__details-button:hover {
+  border-color: #D0A65F;
+  background: #35363A;
+}
+
+.number-card-front__details-button:focus-visible {
+  outline: 2px solid #B1843E;
+  outline-offset: 3px;
+}

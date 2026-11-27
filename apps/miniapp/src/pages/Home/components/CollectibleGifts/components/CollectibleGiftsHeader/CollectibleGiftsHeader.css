@@ -1,0 +1,99 @@
+
+.collectible-gifts-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  direction: rtl;
+  margin-bottom: 18px;
+}
+
+.collectible-gifts-header__info {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.collectible-gifts-header__icon {
+  width: 39px;
+  height: 39px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #b1843e;
+  background: #292a2d;
+  border: 1px solid #65686c;
+  border-radius: 9px;
+}
+
+.collectible-gifts-header__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.collectible-gifts-header__english {
+  color: #b1843e;
+  font-family: "Space Mono", monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  direction: ltr;
+  text-align: right;
+}
+
+.collectible-gifts-header__persian {
+  margin: 0;
+  color: #e1ded7;
+  font-family: "Gulzar", sans-serif;
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.collectible-gifts-header__view-all {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 8px 10px;
+  color: #b1843e;
+  background: transparent;
+  border: 1px solid #65686c;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.collectible-gifts-header__view-all:hover {
+  background: #292a2d;
+  border-color: #b1843e;
+}
+
+.collectible-gifts-header__view-all:focus-visible {
+  outline: 2px solid #b1843e;
+  outline-offset: 3px;
+}
+
+@media (max-width: 360px) {
+  .collectible-gifts-header__persian {
+    font-size: 15px;
+  }
+
+  .collectible-gifts-header__view-all {
+    padding: 7px 8px;
+    font-size: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .collectible-gifts-header__view-all {
+    transition: none;
+  }
+}

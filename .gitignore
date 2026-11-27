@@ -1,0 +1,30 @@
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+.wrangler/
+
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+# Generated TypeScript build files
+*.tsbuildinfo
+
+# Generated Vite config files
+apps/miniapp/vite.config.js
+apps/miniapp/vite.config.d.ts

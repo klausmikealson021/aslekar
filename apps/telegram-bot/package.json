@@ -1,0 +1,23 @@
+{
+    "name": "@original-net/telegram-bot",
+    "version": "1.0.0",
+    "description": "",
+    "main": "index.js",
+    "scripts": {
+        "test": "echo \"Error: no test specified\" && exit 1"
+    },
+    "keywords": [],
+    "author": "",
+    "license": "ISC",
+    "dependencies": {
+        "@grammyjs/conversations": "^2.1.1",
+        "@grammyjs/menu": "^1.5.0",
+        "@tma.js/init-data": "^0.2.22",
+        "grammy": "^1.46.0"
+    },
+    "private": true,
+    "type": "module",
+    "devDependencies": {
+        "@types/node": "^26.6.6"
+    }
+}
