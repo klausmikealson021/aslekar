@@ -28,3 +28,6 @@ Thumbs.db
 # Generated Vite config files
 apps/miniapp/vite.config.js
 apps/miniapp/vite.config.d.ts
+
+# Telegram MTProto session files
+apps/telegram-collector/sessions/

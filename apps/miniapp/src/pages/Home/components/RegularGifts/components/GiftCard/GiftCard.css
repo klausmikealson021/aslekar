@@ -39,6 +39,12 @@
   object-fit: contain;
 }
 
+.gift-card__animation {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .gift-card__media-placeholder {
   display: flex;
   flex-direction: column;

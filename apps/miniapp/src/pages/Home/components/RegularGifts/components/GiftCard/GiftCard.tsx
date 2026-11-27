@@ -1,21 +1,19 @@
 
 import { Gift, Star, Clock3, AlertCircle } from "lucide-react";
+import GiftAnimation from "../../../../../../components/GiftAnimation";
 import "./GiftCard.css";
 
 export type RegularGift = {
   id: string;
   title: string;
 
-  // آدرس فایل رسانه‌ای که از بک‌اند آماده شده است
   media: {
     type: "image" | "tgs" | "webm" | "unavailable";
     url?: string;
   };
 
-  // قیمت اصلی خرید گیفت در تلگرام
   telegramStarsPrice: number;
 
-  // قیمت‌های محاسبه‌شده توسط بک‌اند
   prices?: {
     toman?: string;
     usdt?: string;
@@ -32,7 +30,6 @@ export type RegularGift = {
   requiresPremium?: boolean;
   isBirthdayGift?: boolean;
 
-  // زمان آخرین به‌روزرسانی اطلاعات از منبع
   updatedAt?: string;
 };
 
@@ -49,6 +46,10 @@ export default function GiftCard({ gift }: GiftCardProps) {
       : "محدود"
     : "بدون محدودیت اعلام‌شده";
 
+  const animationFile = gift.media.url
+    ? gift.media.url.replace(/\.tgs$/i, "")
+    : gift.id;
+
   return (
     <article
       className={`gift-card ${
@@ -57,11 +58,7 @@ export default function GiftCard({ gift }: GiftCardProps) {
     >
       <div className="gift-card__media">
         {gift.media.type === "image" && gift.media.url && (
-          <img
-            src={gift.media.url}
-            alt={gift.title}
-            loading="lazy"
-          />
+          <img src={gift.media.url} alt={gift.title} loading="lazy" />
         )}
 
         {gift.media.type === "webm" && gift.media.url && (
@@ -74,29 +71,27 @@ export default function GiftCard({ gift }: GiftCardProps) {
           />
         )}
 
-        {(gift.media.type === "tgs" ||
-          gift.media.type === "unavailable" ||
-          !gift.media.url) && (
+        {gift.media.type === "tgs" && (
+          <GiftAnimation
+            gift={animationFile}
+            className="gift-card__animation"
+          />
+        )}
+
+        {(gift.media.type === "unavailable" ||
+          (!gift.media.url && gift.media.type !== "tgs")) && (
           <div className="gift-card__media-placeholder">
             <Gift size={34} strokeWidth={1.4} />
-            <span>
-              {gift.media.type === "tgs"
-                ? "انیمیشن گیفت"
-                : "تصویر در دسترس نیست"}
-            </span>
+            <span>تصویر در دسترس نیست</span>
           </div>
         )}
 
         {gift.isLimited && (
-          <span className="gift-card__limited">
-            محدود
-          </span>
+          <span className="gift-card__limited">محدود</span>
         )}
 
         {gift.isBirthdayGift && (
-          <span className="gift-card__occasion">
-            مناسبتی
-          </span>
+          <span className="gift-card__occasion">مناسبتی</span>
         )}
       </div>
 
@@ -111,9 +106,7 @@ export default function GiftCard({ gift }: GiftCardProps) {
         </div>
 
         <div className="gift-card__main-price">
-          <span className="gift-card__price-label">
-            قیمت فروش
-          </span>
+          <span className="gift-card__price-label">قیمت فروش</span>
 
           {gift.prices?.toman ? (
             <strong>{gift.prices.toman} تومان</strong>
@@ -125,17 +118,9 @@ export default function GiftCard({ gift }: GiftCardProps) {
         </div>
 
         <div className="gift-card__exchange-prices">
-          {gift.prices?.usdt && (
-            <span>USDT: {gift.prices.usdt}</span>
-          )}
-
-          {gift.prices?.gram && (
-            <span>GRAM: {gift.prices.gram}</span>
-          )}
-
-          {gift.prices?.stars && (
-            <span>STARS: {gift.prices.stars}</span>
-          )}
+          {gift.prices?.usdt && <span>USDT: {gift.prices.usdt}</span>}
+          {gift.prices?.gram && <span>GRAM: {gift.prices.gram}</span>}
+          {gift.prices?.stars && <span>STARS: {gift.prices.stars}</span>}
         </div>
 
         <div className="gift-card__details">
@@ -146,9 +131,7 @@ export default function GiftCard({ gift }: GiftCardProps) {
             </span>
           )}
 
-          {gift.requiresPremium && (
-            <span>نیازمند Premium</span>
-          )}
+          {gift.requiresPremium && <span>نیازمند Premium</span>}
         </div>
 
         {gift.availability === "sold_out" && (

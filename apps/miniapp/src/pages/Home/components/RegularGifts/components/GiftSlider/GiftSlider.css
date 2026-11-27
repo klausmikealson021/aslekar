@@ -25,7 +25,8 @@
 }
 
 .gift-slider__track > * {
-  flex: 0 0 auto;
+  flex: 0 0 calc((100% - 28px) / 3);
+  min-width: 0;
   scroll-snap-align: start;
 }
 
