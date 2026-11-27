@@ -41,3 +41,15 @@
   }
 }
 
+
+.gift-slider__message {
+  width: 100%;
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.gift-slider__message--error {
+  color: #e07878;
+}
