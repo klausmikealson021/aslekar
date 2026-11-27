@@ -2,6 +2,7 @@
 import GiftSectionHeader from "./components/GiftSectionHeader/GiftSectionHeader";
 import GiftSlider from "./components/GiftSlider/GiftSlider";
 import type { RegularGift } from "./components/GiftCard/GiftCard";
+import { regularGifts } from "./data/regularGifts.data";
 import "./RegularGifts.css";
 
 type RegularGiftsProps = {
@@ -12,7 +13,7 @@ type RegularGiftsProps = {
 };
 
 export default function RegularGifts({
-  gifts = [],
+  gifts = regularGifts,
   loading = false,
   error = false,
   onViewAll,
