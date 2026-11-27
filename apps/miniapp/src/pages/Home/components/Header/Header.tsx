@@ -1,3 +1,4 @@
+
 import "./Header.css";
 import headerLogo from "../../../../../../../assets/images/LOGO HEDER/ON-LOGO-HED1.png";
 
@@ -39,15 +40,34 @@ export default function Header() {
   const openPanel = (panel: HeaderPanel) => {
     setActivePanel(panel);
     setMenuOpen(false);
+    setSearchOpen(false);
+  };
+
+  const toggleSearch = () => {
+    setSearchOpen((current) => !current);
+    setSearchQuery("");
+    setMenuOpen(false);
+    setActivePanel(null);
+  };
+
+  const toggleMenu = () => {
+    setMenuOpen((current) => !current);
+    setSearchOpen(false);
+    setActivePanel(null);
   };
 
   return (
     <header className="site-header">
-      <div className="header-main">
+      {/* ردیف اول: لوگو و پروفایل */}
+      <div className="header-top-row">
         <button
           className="brand-button"
           aria-label="صفحه اصلی ORIGINAL NET"
-          onClick={() => setActivePanel(null)}
+          onClick={() => {
+            setActivePanel(null);
+            setMenuOpen(false);
+            setSearchOpen(false);
+          }}
         >
           <img
             className="header-logo"
@@ -56,62 +76,64 @@ export default function Header() {
           />
         </button>
 
-        <div className="header-actions">
-          <button
-            className="header-icon-button"
-            aria-label="کیف پول"
-            onClick={() => openPanel("wallet")}
-          >
-            <Wallet />
-          </button>
+        <button
+          className="header-profile"
+          aria-label="حساب کاربری"
+          onClick={() => openPanel("profile")}
+        >
+          <span className="profile-avatar">
+            <UserRound size={19} />
+          </span>
 
-          <button
-            className="header-icon-button"
-            aria-label="حساب کاربری"
-            onClick={() => openPanel("profile")}
-          >
-            <UserRound />
-          </button>
-
-          <button
-            className="header-icon-button"
-            aria-label="سبد خرید"
-            onClick={() => openPanel("cart")}
-          >
-            <ShoppingCart />
-          </button>
-
-          <span className="header-separator" />
-
-          <button
-            className={`header-icon-button ${menuOpen ? "is-active" : ""}`}
-            aria-label={menuOpen ? "بستن منو" : "باز کردن منو"}
-            aria-expanded={menuOpen}
-            onClick={() => {
-              setMenuOpen(!menuOpen);
-              setActivePanel(null);
-            }}
-          >
-            {menuOpen ? <X /> : <Menu />}
-          </button>
-
-          <button
-            className={`header-icon-button ${searchOpen ? "is-active" : ""}`}
-            aria-label={searchOpen ? "بستن جستجو" : "جستجو"}
-            aria-expanded={searchOpen}
-            onClick={() => {
-              setSearchOpen(!searchOpen);
-              setSearchQuery("");
-            }}
-          >
-            {searchOpen ? <X /> : <Search />}
-          </button>
-        </div>
+          <span className="profile-details">
+            <span className="profile-name">نام کاربر</span>
+            <span className="profile-caption">حساب تلگرام</span>
+          </span>
+        </button>
       </div>
 
+      {/* ردیف دوم: ابزارهای فروشگاه */}
+      <div className="header-bottom-row">
+        <button
+          className="header-icon-button"
+          aria-label="کیف پول"
+          onClick={() => openPanel("wallet")}
+        >
+          <Wallet />
+        </button>
+
+        <button
+          className="header-icon-button"
+          aria-label="سبد خرید"
+          onClick={() => openPanel("cart")}
+        >
+          <ShoppingCart />
+        </button>
+
+        <button
+          className={`header-icon-button ${searchOpen ? "is-active" : ""}`}
+          aria-label={searchOpen ? "بستن جستجو" : "جستجو"}
+          aria-expanded={searchOpen}
+          onClick={toggleSearch}
+        >
+          {searchOpen ? <X /> : <Search />}
+        </button>
+
+        <button
+          className={`header-icon-button ${menuOpen ? "is-active" : ""}`}
+          aria-label={menuOpen ? "بستن منو" : "باز کردن منو"}
+          aria-expanded={menuOpen}
+          onClick={toggleMenu}
+        >
+          {menuOpen ? <X /> : <Menu />}
+        </button>
+      </div>
+
+      {/* بخش جستجو */}
       <div className={`search-panel ${searchOpen ? "is-open" : ""}`}>
         <div className="search-field">
           <Search size={18} />
+
           <input
             type="search"
             value={searchQuery}
@@ -120,6 +142,7 @@ export default function Header() {
             aria-label="عبارت جستجو"
             tabIndex={searchOpen ? 0 : -1}
           />
+
           {searchQuery && (
             <button
               className="search-clear"
@@ -132,6 +155,7 @@ export default function Header() {
         </div>
       </div>
 
+      {/* منوی اصلی */}
       {menuOpen && (
         <>
           <button
@@ -167,10 +191,12 @@ export default function Header() {
         </>
       )}
 
+      {/* پنل‌های موقت */}
       {activePanel && (
         <div className="header-info-panel">
           <span>{panelTitles[activePanel]}</span>
           <span>این بخش در مراحل بعدی توسعه فعال می‌شود.</span>
+
           <button
             aria-label="بستن"
             onClick={() => setActivePanel(null)}

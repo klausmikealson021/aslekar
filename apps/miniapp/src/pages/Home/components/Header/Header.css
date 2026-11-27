@@ -1,8 +1,7 @@
 
-
 /* =========================================
    ORIGINAL NET
-   HOME PAGE — HEADER
+   HEADER — TWO ROW LAYOUT
    Dark Industrial / Premium
 ========================================= */
 
@@ -14,16 +13,16 @@
   border-bottom: 1px solid rgba(225, 222, 215, 0.12);
 }
 
-/* Header layout */
+/* Top row: Brand + Profile */
 
-.header-main {
+.header-top-row {
+  min-height: 65px;
   width: 100%;
-  min-height: 70px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 18px;
+  padding: 8px 18px;
 }
 
 .brand-button {
@@ -40,29 +39,91 @@
 .header-logo {
   display: block;
   width: 142px;
-  max-height: 48px;
+  max-height: 46px;
   object-fit: contain;
   object-position: right center;
 }
 
-/* Header actions */
+/* User profile */
 
-.header-actions {
+.header-profile {
+  min-width: 0;
   display: flex;
   align-items: center;
+  gap: 9px;
+  padding: 5px 8px 5px 5px;
+  color: #e1ded7;
+  background: rgba(225, 222, 215, 0.045);
+  border: 1px solid rgba(225, 222, 215, 0.09);
+  border-radius: 7px;
+  cursor: pointer;
+  transition:
+    background 180ms ease,
+    border-color 180ms ease;
+}
+
+.header-profile:hover {
+  background: rgba(105, 39, 55, 0.2);
+  border-color: rgba(105, 39, 55, 0.55);
+}
+
+.profile-avatar {
+  width: 35px;
+  height: 35px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #d8c5a5;
+  background: linear-gradient(145deg, #393238, #29272b);
+  border: 1px solid rgba(177, 132, 62, 0.4);
+  border-radius: 50%;
+}
+
+.profile-details {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 3px;
 }
 
+.profile-name {
+  max-width: 105px;
+  overflow: hidden;
+  color: #e1ded7;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-caption {
+  color: #929397;
+  font-size: 9px;
+}
+
+/* Bottom row: Store actions */
+
+.header-bottom-row {
+  min-height: 43px;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 8px;
+  padding: 4px 18px 9px;
+  border-top: 1px solid rgba(225, 222, 215, 0.07);
+}
+
 .header-icon-button {
-  width: 37px;
-  height: 37px;
+  width: 38px;
+  height: 34px;
   display: grid;
   place-items: center;
   flex-shrink: 0;
   color: #b9b7b2;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: 6px;
   cursor: pointer;
   transition:
     color 180ms ease,
@@ -80,14 +141,7 @@
 .header-icon-button.is-active {
   color: #e1ded7;
   background: rgba(105, 39, 55, 0.22);
-  border-color: rgba(105, 39, 55, 0.65);
-}
-
-.header-separator {
-  width: 1px;
-  height: 23px;
-  margin: 0 3px;
-  background: rgba(225, 222, 215, 0.16);
+  border-color: rgba(105, 39, 55, 0.55);
 }
 
 /* Search panel */
@@ -117,7 +171,7 @@
   gap: 10px;
   margin: 0 18px;
   color: #929397;
-  border-bottom: 1px solid rgba(225, 222, 215, 0.15);
+  border-top: 1px solid rgba(225, 222, 215, 0.1);
 }
 
 .search-field > svg {
@@ -257,7 +311,7 @@
   color: #b1843e;
 }
 
-/* Wallet, profile and cart temporary panels */
+/* Temporary information panels */
 
 .header-info-panel {
   display: flex;
@@ -291,28 +345,40 @@
 /* Responsive */
 
 @media (max-width: 380px) {
-  .header-main {
-    gap: 5px;
-    padding-inline: 9px;
-  }
-
-  .header-actions {
-    gap: 0;
-  }
-
-  .header-icon-button {
-    width: 33px;
-    height: 35px;
-  }
-
-  .header-icon-button svg {
-    width: 18px;
-    height: 18px;
+  .header-top-row {
+    min-height: 59px;
+    gap: 6px;
+    padding-inline: 10px;
   }
 
   .header-logo {
     width: 112px;
-    max-height: 42px;
+    max-height: 40px;
+  }
+
+  .header-profile {
+    gap: 6px;
+    padding: 4px 6px 4px 4px;
+  }
+
+  .profile-avatar {
+    width: 31px;
+    height: 31px;
+  }
+
+  .profile-name {
+    max-width: 75px;
+    font-size: 11px;
+  }
+
+  .header-bottom-row {
+    min-height: 40px;
+    padding-inline: 10px;
+  }
+
+  .header-icon-button {
+    width: 35px;
+    height: 33px;
   }
 }
 
