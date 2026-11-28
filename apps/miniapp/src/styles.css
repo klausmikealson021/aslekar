@@ -7,51 +7,65 @@
 /* Persian Fonts */
 @font-face {
   font-family: "Amiri";
-  src: url("../../../assets/fonts/persian/amiri/Amiri-Regular.ttf") format("truetype");
+  src: url("/fonts/persian/amiri/Amiri-Regular.ttf") format("truetype");
   font-weight: 400;
+  font-style: normal;
   font-display: swap;
 }
 
 @font-face {
   font-family: "Amiri";
-  src: url("../../../assets/fonts/persian/amiri/Amiri-Bold.ttf") format("truetype");
+  src: url("/fonts/persian/amiri/Amiri-Bold.ttf") format("truetype");
   font-weight: 700;
+  font-style: normal;
   font-display: swap;
 }
 
 @font-face {
   font-family: "Gulzar";
-  src: url("../../../assets/fonts/persian/gulzar/Gulzar-Regular.ttf") format("truetype");
+  src: url("/fonts/persian/golzar/Gulzar-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
   font-display: swap;
 }
 
 @font-face {
   font-family: "Jomhuria";
-  src: url("../../../assets/fonts/persian/jomhuria/Jomhuria-Regular.ttf") format("truetype");
+  src: url("/fonts/persian/jomhoria/Jomhuria-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
   font-display: swap;
 }
 
 /* English Fonts */
 @font-face {
   font-family: "Benne";
-  src: url("../../../assets/fonts/english/benne/Benne-Regular.ttf") format("truetype");
+  src: url("/fonts/english/benne/Benne-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
   font-display: swap;
 }
 
 @font-face {
   font-family: "Lateef";
-  src: url("../../../assets/fonts/english/lateef/Lateef-Regular.ttf") format("truetype");
+  src: url("/fonts/english/lateef/Lateef-Regular.ttf") format("truetype");
   font-weight: 400;
+  font-style: normal;
   font-display: swap;
 }
 
 /* Technical Font */
 @font-face {
   font-family: "Space Mono";
-  src: url("../../../assets/fonts/technical/space-mono/SpaceMono-Regular.ttf") format("truetype");
+  src: url("/fonts/technical/space-mono/SpaceMono-Regular.ttf") format("truetype");
   font-weight: 400;
+  font-style: normal;
   font-display: swap;
 }
+
+/* =========================================
+   ROOT VARIABLES
+========================================= */
 
 :root {
   color-scheme: dark;
@@ -89,7 +103,10 @@
   --radius-large: 14px;
 }
 
-/* Reset */
+/* =========================================
+   RESET
+========================================= */
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -147,6 +164,10 @@ svg {
   max-width: 100%;
 }
 
+/* =========================================
+   APP ROOT
+========================================= */
+
 #root {
   min-height: 100vh;
   isolation: isolate;
@@ -162,7 +183,10 @@ svg {
   );
 }
 
-/* English and technical text */
+/* =========================================
+   ENGLISH & TECHNICAL TEXT
+========================================= */
+
 [lang="en"],
 .technical-text {
   font-family: var(--font-technical);

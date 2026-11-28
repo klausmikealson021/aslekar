@@ -21,8 +21,8 @@ export default function GiftAnimation({
     async function loadAnimation() {
       try {
         const response = await fetch(
-          `/assets/gifts/normal/${gift}.tgs`
-        );
+  `/videos/normal/${gift}.tgs`
+);
 
         if (!response.ok) {
           throw new Error(`Failed to load ${gift}.tgs`);
