@@ -5,12 +5,38 @@ interface StarsPopupProps {
   onClose: () => void;
 }
 
+type Currency = "usd" | "ton";
+
 const MIN_STARS = 100;
 const MAX_STARS = 10_000_000;
+const STAR_PACKAGES = [
+  100, 250, 500, 750, 1000, 1500,
+  2000, 2500, 3000, 3500, 4000, 4500,
+  5000, 6000, 7000, 8000, 9000, 10000,
+  12000, 15000, 20000, 25000, 30000, 40000,
+  50000, 60000, 70000, 80000, 90000, 100000,
+];
+
+function CurrencyGlyph({ currency }: { currency: Currency }) {
+  const paths: Record<Currency, string> = {
+    usd: "M12 3v18 M17 7c-1-3-10-3-10 1s10 3 10 7-9 5-10 1",
+    ton: "M4 8l4-5h8l4 5-8 13z M4 8h16 M8 3l4 18 4-18",
+  };
+
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d={paths[currency]} />
+    </svg>
+  );
+}
 
 export default function StarsPopup({ onClose }: StarsPopupProps) {
   const [videoFailed, setVideoFailed] = useState(false);
-  const [starsAmount, setStarsAmount] = useState("100");
+const [starsAmount, setStarsAmount] = useState("100");
+const [showAllPackages, setShowAllPackages] = useState(false);
+const [activeCurrency, setActiveCurrency] = useState<Currency | null>(null);
+const [animatedPackage, setAnimatedPackage] = useState<number | null>(null);
+const [animationKey, setAnimationKey] = useState(0);
 
   const numericAmount =
     starsAmount.trim() === "" ? NaN : Number(starsAmount);
@@ -147,23 +173,47 @@ export default function StarsPopup({ onClose }: StarsPopupProps) {
           </div>
 
           <div className="stars-popup__packages">
-            {[100, 250, 500, 750, 1000, 1500].map((amount) => (
-              <button
-                type="button"
-                className="stars-package"
-                key={amount}
-              >
-                <span className="stars-package__icon">★</span>
-                <strong>{amount.toLocaleString("en-US")}</strong>
-                <small>STARS</small>
-              </button>
-            ))}
-          </div>
+  {STAR_PACKAGES.slice(
+    0,
+    showAllPackages ? STAR_PACKAGES.length : 6
+  ).map((amount) => (
+    <button
+      type="button"
+      className="stars-package"
+      key={amount}
+      onClick={() => {
+        setStarsAmount(String(amount));
+        setAnimatedPackage(amount);
+        setAnimationKey((prev) => prev + 1);
+      }}
+    >
+      <span
+        key={`${amount}-${animatedPackage === amount ? animationKey : 0}`}
+        className={`stars-package__icon-wrap ${
+          animatedPackage === amount ? "is-animating" : ""
+        }`}
+      >
+        <img
+          src="/images/home/icon o logo/stars-icon.png"
+          alt=""
+          className="stars-package__icon"
+        />
+      </span>
 
-          <button className="stars-popup__more" type="button">
-            نمایش بسته‌های بیشتر
-            <span>⌄</span>
-          </button>
+      <strong>{amount.toLocaleString("en-US")}</strong>
+      <small>STARS</small>
+    </button>
+  ))}
+</div>
+
+          <button
+  className="stars-popup__more"
+  type="button"
+  onClick={() => setShowAllPackages((prev) => !prev)}
+>
+  {showAllPackages ? "نمایش بسته‌های کمتر" : "نمایش بسته‌های بیشتر"}
+  <span>{showAllPackages ? "⌃" : "⌄"}</span>
+</button>
 
           <div className="stars-popup__username">
             <h3>نام کاربری مقصد</h3>
@@ -172,15 +222,74 @@ export default function StarsPopup({ onClose }: StarsPopupProps) {
             </div>
             <p>نام کاربری تلگرام خود را بدون اشتباه وارد کنید.</p>
           </div>
+<div className="stars-popup__price">
+  <span className="stars-popup__price-label">مبلغ قابل پرداخت</span>
 
-          <div className="product-popup__placeholder stars-popup__price">
-            <span>مبلغ قابل پرداخت</span>
-            <strong>--- تومان</strong>
-            <div>
-              <span>USD: --</span>
-              <span>TON: --</span>
-            </div>
-          </div>
+  <strong className="stars-popup__price-toman">
+    در انتظار محاسبه نرخ تومان
+  </strong>
+
+  <div className="stars-popup__price-currencies">
+    {(["usd", "ton"] as Currency[]).map((currency) => (
+      <button
+        type="button"
+        key={currency}
+        className={[
+          "stars-currency",
+          `stars-currency--${currency}`,
+          activeCurrency === currency ? "is-active" : "",
+        ].join(" ")}
+        onClick={() =>
+          setActiveCurrency(
+            activeCurrency === currency ? null : currency
+          )
+        }
+        aria-pressed={activeCurrency === currency}
+      >
+        <span className="stars-currency__icon">
+          <CurrencyGlyph currency={currency} />
+        </span>
+        <span>{currency.toUpperCase()}</span>
+      </button>
+    ))}
+  </div>
+
+  {activeCurrency && (
+    <div
+      key={activeCurrency}
+      className="stars-popup__price-reveal"
+      aria-live="polite"
+    >
+      <span>{activeCurrency.toUpperCase()}</span>
+      <strong>پس از اتصال نرخ محاسبه می‌شود</strong>
+    </div>
+  )}
+</div>
+
+<div className="stars-purchase">
+  <button
+    type="button"
+    className="stars-purchase__button"
+    aria-label="ثبت نهایی و خرید"
+  >
+    <span className="stars-purchase__icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 2-1.6L21 8H6" />
+        <path d="M10 20h.01M18 20h.01" />
+        <path d="m10 11 2 2 4-4" />
+      </svg>
+    </span>
+
+    <span className="stars-purchase__content">
+      <strong>ثبت نهایی و خرید</strong>
+      <small>آماده‌ای وارد مرحله ثبت سفارش بشی؟</small>
+    </span>
+
+    <span className="stars-purchase__arrow" aria-hidden="true">
+      ←
+    </span>
+  </button>
+</div>
         </div>
       </section>
     </div>
