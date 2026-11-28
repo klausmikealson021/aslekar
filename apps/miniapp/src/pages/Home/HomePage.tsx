@@ -11,10 +11,16 @@ import TopUsers from "./components/TopUsers/TopUsers";
 import CustomerReviews from "./components/CustomerReviews/CustomerReviews";
 import BottomNavigation from "./components/BottomNavigation/BottomNavigation";
 
+const SHOW_COLLECTIBLE_GIFTS = false;
 const SHOW_COLLECTIBLE_USERNAMES = false;
 const SHOW_ANONYMOUS_NUMBERS = false;
+
 const goToAllRegularGifts = () => {
   window.location.href = "/regular-gifts";
+};
+
+const goToAllCollectibleGifts = () => {
+  window.location.href = "/collectible-gifts";
 };
 
 export default function HomePage() {
@@ -23,10 +29,17 @@ export default function HomePage() {
       <Header />
       <HeroSlider />
       <ServicePanels />
+
       <RegularGifts onViewAll={goToAllRegularGifts} />
-      <CollectibleGifts />
+
+      {SHOW_COLLECTIBLE_GIFTS && (
+        <CollectibleGifts onViewAll={goToAllCollectibleGifts} />
+      )}
+
       {SHOW_COLLECTIBLE_USERNAMES && <CollectibleUsernames />}
+
       {SHOW_ANONYMOUS_NUMBERS && <AnonymousNumbers />}
+
       <ExclusiveServices />
       <TopUsers />
       <CustomerReviews />
