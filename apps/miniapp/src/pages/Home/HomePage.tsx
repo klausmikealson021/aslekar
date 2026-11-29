@@ -10,6 +10,7 @@ import ExclusiveServices from "./components/ExclusiveServices/ExclusiveServices"
 import TopUsers from "./components/TopUsers/TopUsers";
 import CustomerReviews from "./components/CustomerReviews/CustomerReviews";
 import BottomNavigation from "./components/BottomNavigation/BottomNavigation";
+import type { TelegramAuthUser } from "../../telegram/auth";
 
 const SHOW_COLLECTIBLE_GIFTS = false;
 const SHOW_COLLECTIBLE_USERNAMES = false;
@@ -23,10 +24,15 @@ const goToAllCollectibleGifts = () => {
   window.location.href = "/collectible-gifts";
 };
 
-export default function HomePage() {
+interface HomePageProps {
+  telegramUser: TelegramAuthUser | null;
+}
+
+export default function HomePage({ telegramUser }: HomePageProps) {
+  console.log("Telegram user:", telegramUser);
   return (
     <main className="app">
-      <Header />
+      <Header telegramUser={telegramUser} />
       <HeroSlider />
       <ServicePanels />
 

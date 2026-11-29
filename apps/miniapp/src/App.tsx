@@ -1,14 +1,17 @@
 ﻿
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import HomePage from "./pages/Home/HomePage";
 import AllRegularGiftsPage from "./pages/Home/components/RegularGifts/pages/AllRegularGiftsPage";
 import AllCollectibleGiftsPage from "./pages/Home/components/CollectibleGifts/pages/AllCollectibleGiftsPage";
 
 import { authenticateWithTelegram } from "./telegram/auth";
+import type { TelegramAuthUser } from "./telegram/auth";
 
 function App() {
   const authStarted = useRef(false);
+  const [telegramUser, setTelegramUser] =
+    useState<TelegramAuthUser | null>(null);
 
   useEffect(() => {
     if (authStarted.current) {
@@ -20,9 +23,10 @@ function App() {
     authenticateWithTelegram()
       .then((result) => {
         if (result) {
+          setTelegramUser(result.user);
+
           console.info(
-            "[Original Net] Session created:",
-            result.sessionId
+            "[Original Net] Telegram authentication successful."
           );
         }
       })
@@ -44,7 +48,7 @@ function App() {
     return <AllCollectibleGiftsPage />;
   }
 
-  return <HomePage />;
+  return <HomePage telegramUser={telegramUser} />;
 }
 
 export default App;

@@ -3,6 +3,8 @@ import "./Header.css";
 import headerLogo from "../../../../../../../assets/images/LOGO HEDER/ON-LOGO-HED1.png";
 
 import { useState } from "react";
+import type { TelegramAuthUser } from "../../../../telegram/auth";
+
 import {
   Wallet,
   UserRound,
@@ -15,6 +17,10 @@ import {
 
 type HeaderPanel = "wallet" | "profile" | "cart" | null;
 
+interface HeaderProps {
+  telegramUser: TelegramAuthUser | null;
+}
+
 const menuItems = [
   "صفحه اصلی",
   "خدمات تلگرام",
@@ -25,17 +31,30 @@ const menuItems = [
   "درباره ORIGINAL NET",
 ];
 
-export default function Header() {
+export default function Header({ telegramUser }: HeaderProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activePanel, setActivePanel] = useState<HeaderPanel>(null);
+  const [avatarError, setAvatarError] = useState(false);
 
   const panelTitles = {
     wallet: "کیف پول",
     profile: "حساب کاربری",
     cart: "سبد خرید",
   };
+
+  const displayName =
+    telegramUser?.firstName ||
+    telegramUser?.username ||
+    "مهمان";
+
+  const username = telegramUser?.username
+    ? `@${telegramUser.username}`
+    : "حساب تلگرام";
+
+  const showAvatar =
+    Boolean(telegramUser?.photoUrl) && !avatarError;
 
   const openPanel = (panel: HeaderPanel) => {
     setActivePanel(panel);
@@ -82,12 +101,20 @@ export default function Header() {
           onClick={() => openPanel("profile")}
         >
           <span className="profile-avatar">
-            <UserRound size={19} />
+            {showAvatar ? (
+              <img
+                src={telegramUser!.photoUrl}
+                alt={displayName}
+                onError={() => setAvatarError(true)}
+              />
+            ) : (
+              <UserRound size={19} />
+            )}
           </span>
 
           <span className="profile-details">
-            <span className="profile-name">نام کاربر</span>
-            <span className="profile-caption">حساب تلگرام</span>
+            <span className="profile-name">{displayName}</span>
+            <span className="profile-caption">{username}</span>
           </span>
         </button>
       </div>
