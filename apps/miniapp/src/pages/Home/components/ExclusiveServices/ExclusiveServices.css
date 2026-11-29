@@ -66,3 +66,20 @@
     font-size: 17px;
   }
 }
+
+/* حذف کامل نور کهربایی هنگام هاور */
+.service-card-front::after,
+.service-card-front:hover::after {
+  display: none !important;
+  opacity: 0 !important;
+  box-shadow: none !important;
+}
+
+.service-card-front:hover .service-card-front__icon {
+  border-color: inherit;
+  box-shadow: none !important;
+}
+
+.service-card-front:hover .service-card-front__icon img {
+  filter: none !important;
+}
