@@ -1,4 +1,6 @@
 
+import WalletPopup from "./Wallet/WalletPopup";
+
 import "./Header.css";
 import headerLogo from "../../../../../../../assets/images/LOGO HEDER/ON-LOGO-HED1.png";
 
@@ -15,7 +17,7 @@ import {
   ChevronLeft,
 } from "lucide-react";
 
-type HeaderPanel = "wallet" | "cart" | null;
+type HeaderPanel = "cart" | null;
 
 interface HeaderProps {
   telegramUser: TelegramAuthUser | null;
@@ -37,9 +39,9 @@ export default function Header({ telegramUser }: HeaderProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [activePanel, setActivePanel] = useState<HeaderPanel>(null);
   const [avatarError, setAvatarError] = useState(false);
+  const [walletOpen, setWalletOpen] = useState(false);
 
   const panelTitles = {
-  wallet: "کیف پول",
   cart: "سبد خرید",
 };
 
@@ -117,12 +119,18 @@ export default function Header({ telegramUser }: HeaderProps) {
       {/* ردیف دوم: ابزارهای فروشگاه */}
       <div className="header-bottom-row">
         <button
-          className="header-icon-button"
-          aria-label="کیف پول"
-          onClick={() => openPanel("wallet")}
-        >
-          <Wallet />
-        </button>
+  className={`header-icon-button ${walletOpen ? "is-active" : ""}`}
+  aria-label="کیف پول"
+  aria-expanded={walletOpen}
+  onClick={() => {
+    setWalletOpen(true);
+    setActivePanel(null);
+    setMenuOpen(false);
+    setSearchOpen(false);
+  }}
+>
+  <Wallet />
+</button>
 
         <button
           className="header-icon-button"
@@ -227,6 +235,10 @@ export default function Header({ telegramUser }: HeaderProps) {
           </button>
         </div>
       )}
+      <WalletPopup
+  isOpen={walletOpen}
+  onClose={() => setWalletOpen(false)}
+/>
     </header>
   );
 }
