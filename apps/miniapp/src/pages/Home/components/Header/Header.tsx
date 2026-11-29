@@ -15,7 +15,7 @@ import {
   ChevronLeft,
 } from "lucide-react";
 
-type HeaderPanel = "wallet" | "profile" | "cart" | null;
+type HeaderPanel = "wallet" | "cart" | null;
 
 interface HeaderProps {
   telegramUser: TelegramAuthUser | null;
@@ -39,10 +39,9 @@ export default function Header({ telegramUser }: HeaderProps) {
   const [avatarError, setAvatarError] = useState(false);
 
   const panelTitles = {
-    wallet: "کیف پول",
-    profile: "حساب کاربری",
-    cart: "سبد خرید",
-  };
+  wallet: "کیف پول",
+  cart: "سبد خرید",
+};
 
   const displayName =
     telegramUser?.firstName ||
@@ -95,11 +94,7 @@ export default function Header({ telegramUser }: HeaderProps) {
           />
         </button>
 
-        <button
-          className="header-profile"
-          aria-label="حساب کاربری"
-          onClick={() => openPanel("profile")}
-        >
+        <div className="header-profile">
           <span className="profile-avatar">
             {showAvatar ? (
               <img
@@ -116,7 +111,7 @@ export default function Header({ telegramUser }: HeaderProps) {
             <span className="profile-name">{displayName}</span>
             <span className="profile-caption">{username}</span>
           </span>
-        </button>
+        </div>
       </div>
 
       {/* ردیف دوم: ابزارهای فروشگاه */}
