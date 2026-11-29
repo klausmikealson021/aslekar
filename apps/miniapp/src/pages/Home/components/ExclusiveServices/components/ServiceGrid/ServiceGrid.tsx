@@ -19,12 +19,16 @@ export default function ServiceGrid({
 }: ServiceGridProps) {
   return (
     <div className="service-grid">
-      {services.map((service) => (
-        <ServiceCard
+      {services.map((service, index) => (
+        <div
           key={service.id}
-          service={service}
-          onClick={onServiceClick}
-        />
+          className={`service-grid__item service-grid__item--${(index % 4) + 1}`}
+        >
+          <ServiceCard
+            service={service}
+            onClick={onServiceClick}
+          />
+        </div>
       ))}
     </div>
   );

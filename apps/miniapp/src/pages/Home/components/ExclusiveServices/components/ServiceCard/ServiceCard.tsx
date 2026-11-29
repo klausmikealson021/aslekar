@@ -22,13 +22,14 @@ export default function ServiceCard({
 }: ServiceCardProps) {
   const [showBack, setShowBack] = useState(false);
 
-  const handleClick = () => {
-    if (!service.isActive) return;
+  const handleNavigate = () => {
+    if (!service.isActive || !onClick) return;
 
-    if (onClick) {
-      onClick(service);
-      return;
-    }
+    onClick(service);
+  };
+
+  const handleFlip = () => {
+    if (!service.isActive) return;
 
     setShowBack((current) => !current);
   };
@@ -43,7 +44,8 @@ export default function ServiceCard({
         <div className="service-card__front">
           <ServiceCardFront
             service={service}
-            onClick={handleClick}
+            onClick={handleNavigate}
+            onFlip={handleFlip}
           />
         </div>
 

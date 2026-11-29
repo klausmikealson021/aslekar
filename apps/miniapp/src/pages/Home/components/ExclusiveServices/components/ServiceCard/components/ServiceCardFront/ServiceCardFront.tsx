@@ -1,24 +1,33 @@
 
 import type { ExclusiveService } from "../../../../types/exclusiveService.types";
 
-import { ArrowUpLeft } from "lucide-react";
+import { ArrowUpLeft, RotateCcw } from "lucide-react";
+import "./ServiceCardFront.css";
 
 interface ServiceCardFrontProps {
   service: ExclusiveService;
   onClick: () => void;
+  onFlip: () => void;
 }
 
 export default function ServiceCardFront({
   service,
   onClick,
+  onFlip,
 }: ServiceCardFrontProps) {
   return (
-    <button
-      type="button"
-      className="service-card-front"
-      onClick={onClick}
-      disabled={!service.isActive}
-    >
+    <div className="service-card-front">
+      <button
+        type="button"
+        className="service-card-front__flip"
+        onClick={onFlip}
+        disabled={!service.isActive}
+        aria-label="مشاهده اطلاعات سرویس"
+        title="مشاهده پشت کارت"
+      >
+        <RotateCcw size={15} />
+      </button>
+
       <div className="service-card-front__icon">
         {service.icon ? (
           <img src={service.icon} alt="" />
@@ -39,10 +48,15 @@ export default function ServiceCardFront({
         </p>
       </div>
 
-      <span className="service-card-front__action">
-        <span>مشاهده سرویس</span>
+      <button
+        type="button"
+        className="service-card-front__action"
+        onClick={onClick}
+        disabled={!service.isActive}
+      >
+        <span>ورود به صفحه محصول</span>
         <ArrowUpLeft size={17} />
-      </span>
-    </button>
+      </button>
+    </div>
   );
 }

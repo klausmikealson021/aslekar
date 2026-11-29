@@ -7,27 +7,31 @@ import "./ExclusiveServices.css";
 
 const defaultServices = [
   {
-    id: "sender",
-    title: "خدمات سندر",
-    description: "خرید اشتراک خدمات سندر",
-    isActive: true,
-  },
+  id: "sender",
+  title: "خدمات سندر",
+  description: "خرید اشتراک خدمات سندر",
+  icon: "/images/home/sender/seder.png",
+  isActive: true,
+},
   {
-    id: "member-uploader",
-    title: "ممبر آپلودر",
-    description: "خدمات افزایش ممبر",
-    isActive: true,
-  },
+  id: "member-uploader",
+  title: "ممبر آپلودر",
+  description: "خدمات افزایش ممبر",
+  icon: "/images/home/uploder/uploader.png",
+  isActive: true,
+},
   {
     id: "group-manager",
     title: "ضد لینک و مدیریت گروه",
     description: "ابزارهای مدیریت گروه",
+    icon: "/images/home/manag/manag.png",
     isActive: true,
   },
   {
     id: "music-player",
     title: "موزیک پلیر",
     description: "خدمات پخش موسیقی",
+    icon: "/images/home/manag/music.png",
     isActive: true,
   },
 ] as const;

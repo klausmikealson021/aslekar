@@ -2,7 +2,7 @@
 .service-card {
   width: 100%;
   min-width: 0;
-  height: 215px;
+  height: 240px;
   perspective: 1000px;
 }
 
@@ -24,11 +24,20 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  overflow: hidden;
   border-radius: 9px;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   box-sizing: border-box;
+}
+
+/* Front: allow robot image to extend beyond the card */
+.service-card__front {
+  overflow: visible;
+}
+
+/* Back: keep its original clipping */
+.service-card__back {
+  overflow: hidden;
 }
 
 .service-card__front {
@@ -48,6 +57,6 @@
 
 @media (max-width: 360px) {
   .service-card {
-    height: 200px;
+    height: 225px;
   }
 }
