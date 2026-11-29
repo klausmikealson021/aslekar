@@ -15,6 +15,20 @@
       "when": 1795790009642,
       "tag": "0001_thin_mystique",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795968890644,
+      "tag": "0002_clammy_sugar_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795970193529,
+      "tag": "0003_sweet_stingray",
+      "breakpoints": true
     }
   ]
 }

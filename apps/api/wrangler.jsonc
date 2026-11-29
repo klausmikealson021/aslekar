@@ -1,40 +1,38 @@
-
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "original-net-api",
-  "main": "src/index.ts",
-  "compatibility_date": "2026-11-19",
-  "compatibility_flags": ["nodejs_compat"],
-
-  "env": {
-    "production": {
-      "vars": {
-        "APP_ENV": "production",
-        "APP_NAME": "Original Net API",
-        "OWNER_TELEGRAM_ID": "6006974147"
-      },
-      "d1_databases": [
-        {
-          "binding": "DB",
-          "database_name": "on-market-db",
-          "database_id": "3858dca4-8c4a-4a93-a9a3-9d944a858fc5"
-        }
-      ]
-    }
-  },
-
-  "vars": {
-    "APP_ENV": "development",
-    "APP_NAME": "Original Net API",
-    "OWNER_TELEGRAM_ID": "6006974147"
-  },
-
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "on-market-db-dev",
-      "database_id": "2d2db1c6-e225-45d8-8368-905aa358fd61",
-      "remote": true
-    }
-  ]
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "original-net-api",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-19",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"env": {
+		"production": {
+			"vars": {
+				"APP_ENV": "production",
+				"APP_NAME": "Original Net API",
+				"OWNER_TELEGRAM_ID": "6006974147"
+			},
+			"d1_databases": [
+				{
+					"binding": "DB",
+					"database_name": "on-market-db",
+					"database_id": "3858dca4-8c4a-4a93-a9a3-9d944a858fc5"
+				}
+			]
+		}
+	},
+	"vars": {
+		"APP_ENV": "development",
+		"APP_NAME": "Original Net API",
+		"OWNER_TELEGRAM_ID": "6006974147"
+	},
+	"d1_databases": [
+  {
+    "binding": "DB",
+    "database_name": "on-market-db-dev",
+    "database_id": "e3855226-bade-4936-959a-aa74a4d18f58",
+    "remote": true
+  }
+]
 }

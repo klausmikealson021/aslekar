@@ -2,7 +2,8 @@
   sqliteTable,
   text,
   integer,
-  uniqueIndex
+  uniqueIndex,
+  index
 } from "drizzle-orm/sqlite-core";
 
 export const telegramAccounts = sqliteTable("telegram_accounts", {
@@ -409,3 +410,167 @@ export const giftSyncLogs = sqliteTable("gift_sync_logs", {
     mode: "timestamp_ms"
   })
 });
+
+
+
+// ==========================================
+// TELEGRAM MINI APP USERS
+// ==========================================
+
+// 1. اطلاعات اصلی کاربران Mini App
+export const telegramMiniappUsers = sqliteTable(
+  "telegram_miniapp_users",
+  {
+    telegramUserId: text("telegram_user_id").primaryKey(),
+
+    firstName: text("first_name"),
+    lastName: text("last_name"),
+    username: text("username"),
+    languageCode: text("language_code"),
+    photoUrl: text("photo_url"),
+
+    isBot: integer("is_bot", { mode: "boolean" }),
+    isPremium: integer("is_premium", { mode: "boolean" }),
+
+    addedToAttachmentMenu: integer(
+      "added_to_attachment_menu",
+      { mode: "boolean" }
+    ),
+
+    allowsWriteToPm: integer(
+      "allows_write_to_pm",
+      { mode: "boolean" }
+    ),
+
+    firstSeenAt: integer("first_seen_at", {
+      mode: "timestamp_ms"
+    }).notNull(),
+
+    lastSeenAt: integer("last_seen_at", {
+      mode: "timestamp_ms"
+    }).notNull(),
+
+    profileUpdatedAt: integer("profile_updated_at", {
+      mode: "timestamp_ms"
+    }),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull(),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull()
+  }
+);
+
+
+// 2. اطلاعات هر بار ورود و محیط اجرای Mini App
+export const telegramMiniappSessions = sqliteTable(
+  "telegram_miniapp_sessions",
+  {
+    id: text("id").primaryKey(),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramMiniappUsers.telegramUserId),
+
+    // اطلاعات احراز هویت
+    authDate: integer("auth_date"),
+    canSendAfter: integer("can_send_after"),
+    queryId: text("query_id"),
+    chatJoinRequestQueryId: text("chat_join_request_query_id"),
+    startParam: text("start_param"),
+
+    // اطلاعات محیط و چت
+    launchChatType: text("launch_chat_type"),
+    chatInstance: text("chat_instance"),
+
+    chatId: text("chat_id"),
+    chatType: text("chat_type"),
+    chatTitle: text("chat_title"),
+    chatUsername: text("chat_username"),
+    chatPhotoUrl: text("chat_photo_url"),
+
+    // اطلاعات Receiver
+    receiverId: text("receiver_id"),
+    receiverFirstName: text("receiver_first_name"),
+    receiverLastName: text("receiver_last_name"),
+    receiverUsername: text("receiver_username"),
+    receiverLanguageCode: text("receiver_language_code"),
+    receiverIsBot: integer("receiver_is_bot", {
+      mode: "boolean"
+    }),
+    receiverIsPremium: integer("receiver_is_premium", {
+      mode: "boolean"
+    }),
+    receiverPhotoUrl: text("receiver_photo_url"),
+
+    // اطلاعات محیط اجرای تلگرام
+    platform: text("platform"),
+    telegramVersion: text("telegram_version"),
+    miniAppVersion: text("miniapp_version"),
+    colorScheme: text("color_scheme"),
+
+    // اطلاعات تکمیلی محیط اجرا به صورت JSON
+    themeParams: text("theme_params"),
+    viewportData: text("viewport_data"),
+    safeAreaData: text("safe_area_data"),
+    deviceCapabilities: text("device_capabilities"),
+    launchContext: text("launch_context"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull()
+  },
+  (table) => [
+    index("telegram_miniapp_sessions_user_idx")
+      .on(table.telegramUserId),
+
+    index("telegram_miniapp_sessions_auth_date_idx")
+      .on(table.authDate)
+  ]
+);
+
+
+// 3. اطلاعات تکمیلی، مجوزها و داده‌های قابل توسعه
+export const telegramMiniappUserData = sqliteTable(
+  "telegram_miniapp_user_data",
+  {
+    id: text("id").primaryKey(),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramMiniappUsers.telegramUserId),
+
+    dataKey: text("data_key").notNull(),
+    dataCategory: text("data_category").notNull(),
+
+    // string, number, boolean, object, array
+    dataType: text("data_type").notNull(),
+
+    // مقدار داده به صورت JSON
+    dataValue: text("data_value").notNull(),
+
+    // منبع دریافت داده
+    source: text("source").notNull(),
+
+    // وضعیت رضایت یا مجوز کاربر
+    permissionStatus: text("permission_status"),
+
+    collectedAt: integer("collected_at", {
+      mode: "timestamp_ms"
+    }).notNull(),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull()
+  },
+  (table) => [
+    index("telegram_miniapp_user_data_user_idx")
+      .on(table.telegramUserId),
+
+    index("telegram_miniapp_user_data_key_idx")
+      .on(table.telegramUserId, table.dataKey)
+  ]
+);

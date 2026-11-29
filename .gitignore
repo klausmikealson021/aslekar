@@ -33,3 +33,7 @@ apps/miniapp/vite.config.d.ts
 apps/telegram-collector/sessions/
 # Local design experiments
 apps/miniapp/src/design-lab/
+
+
+# Local release configuration
+LOCAL_RELEASE_CONFIG.md
