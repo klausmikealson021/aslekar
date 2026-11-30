@@ -1,6 +1,10 @@
 
 import WalletPopup from "./Wallet/WalletPopup";
 
+import CartPopup from "./Cart/CartPopup";
+
+import SearchBox from "./Search/SearchBox";
+
 import "./Header.css";
 import headerLogo from "../../../../../../../assets/images/LOGO HEDER/ON-LOGO-HED1.png";
 
@@ -37,10 +41,10 @@ const menuItems = [
 export default function Header({ telegramUser, sessionId }: HeaderProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
   const [activePanel, setActivePanel] = useState<HeaderPanel>(null);
   const [avatarError, setAvatarError] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
 
   const panelTitles = {
   cart: "سبد خرید",
@@ -134,12 +138,17 @@ export default function Header({ telegramUser, sessionId }: HeaderProps) {
 </button>
 
         <button
-          className="header-icon-button"
-          aria-label="سبد خرید"
-          onClick={() => openPanel("cart")}
-        >
-          <ShoppingCart />
-        </button>
+  className={`header-icon-button ${cartOpen ? "is-active" : ""}`}
+  aria-label="سبد خرید"
+  aria-expanded={cartOpen}
+  onClick={() => {
+    setCartOpen(true);
+    setMenuOpen(false);
+    setSearchOpen(false);
+  }}
+>
+  <ShoppingCart />
+</button>
 
         <button
           className={`header-icon-button ${searchOpen ? "is-active" : ""}`}
@@ -161,30 +170,10 @@ export default function Header({ telegramUser, sessionId }: HeaderProps) {
       </div>
 
       {/* بخش جستجو */}
-      <div className={`search-panel ${searchOpen ? "is-open" : ""}`}>
-        <div className="search-field">
-          <Search size={18} />
-
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="جستجو در ORIGINAL NET..."
-            aria-label="عبارت جستجو"
-            tabIndex={searchOpen ? 0 : -1}
-          />
-
-          {searchQuery && (
-            <button
-              className="search-clear"
-              aria-label="پاک کردن جستجو"
-              onClick={() => setSearchQuery("")}
-            >
-              <X size={16} />
-            </button>
-          )}
-        </div>
-      </div>
+      <SearchBox
+  isOpen={searchOpen}
+  onClose={() => setSearchOpen(false)}
+/>
 
       {/* منوی اصلی */}
       {menuOpen && (
@@ -241,6 +230,12 @@ export default function Header({ telegramUser, sessionId }: HeaderProps) {
   onClose={() => setWalletOpen(false)}
   sessionId={sessionId}
 />
+
+<CartPopup
+  isOpen={cartOpen}
+  onClose={() => setCartOpen(false)}
+/>
+
     </header>
   );
 }
