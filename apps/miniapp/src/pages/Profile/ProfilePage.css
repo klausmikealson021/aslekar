@@ -72,6 +72,39 @@
     linear-gradient(120deg, #080808 5%, #261a12 50%, #090909 100%);
 }
 
+/* Owner background video crossfade */
+
+.profile-banner__video {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.2s ease-in-out;
+}
+
+.profile-banner__video.is-active {
+  opacity: 1;
+}
+
+.profile-banner__video.is-outgoing {
+  opacity: 0;
+}
+
+.profile-banner__video.is-incoming {
+  opacity: 1;
+}
+
+.profile-banner--owner::before,
+.profile-banner--owner::after {
+  z-index: 1;
+}
+
 .profile-banner::before,
 .profile-banner::after {
   content: "";

@@ -302,10 +302,32 @@ app.get("/api/profile", async (c) => {
         404
       );
     }
+    // بررسی مالک اصلی بودن حساب تلگرام
+    const telegramAccount = await db
+      .select({
+        accountType: schema.telegramAccounts.accountType,
+        status: schema.telegramAccounts.status,
+      })
+      .from(schema.telegramAccounts)
+      .where(
+        eq(
+          schema.telegramAccounts.telegramUserId,
+          session.telegramUserId
+        )
+      )
+      .limit(1)
+      .get();
+
+    const isOwner =
+      telegramAccount?.accountType === "owner" &&
+      telegramAccount?.status === "active";
 
     return c.json({
       success: true,
-      profile,
+      profile: {
+        ...profile,
+        isOwner,
+      },
     });
   } catch (error) {
     console.error("Profile API error:", error);

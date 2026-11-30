@@ -31,6 +31,7 @@ export interface TelegramProfile {
   photoUrl: string | null;
   profileHeaderImage: string | null;
   isPremium: boolean | null;
+  isOwner: boolean;
   createdAt: string | null;
 }
 

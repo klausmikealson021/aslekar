@@ -1,8 +1,8 @@
-
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchTelegramProfile } from "../../telegram/auth";
 import type { TelegramProfile } from "../../telegram/auth";
 import premiumStarImage from "../../../../../assets/images/profile/profile heder/PremiumStar-for-heder-profile.png?url";
+import ownerBackgroundVideo from "../../../../../assets/images/profile/profile heder/owner-bg.mp4?url";
 
 import {
   UserRound,
@@ -36,7 +36,7 @@ const profileHeaderImages = import.meta.glob(
     eager: true,
     query: "?url",
     import: "default",
-  }
+  },
 ) as Record<string, string>;
 
 type ProfileTab = "orders" | "wallet";
@@ -236,48 +236,151 @@ function StatusBadge({ status }: { status: OrderStatus }) {
 }
 
 // سربرگ پروفایل با اطلاعات واقعی API
+
 function ProfileHeader({ profile }: { profile: TelegramProfile }) {
   const fullName = getFullName(profile);
-  const username = getUsername(profile.username);
   const isPremium = Boolean(profile.isPremium);
-  const profileHeaderImagePath = profile.profileHeaderImage
-  ? `../../../../../assets/images/profile/profile heder/user/${profile.profileHeaderImage}`
-  : "";
 
-const profileHeaderImageUrl = profileHeaderImages[profileHeaderImagePath];
+  const profileHeaderImagePath = profile.profileHeaderImage
+    ? `../../../../../assets/images/profile/profile heder/user/${profile.profileHeaderImage}`
+    : "";
+
+  const profileHeaderImageUrl = profileHeaderImages[profileHeaderImagePath];
+
+  const videoRefs = useRef<(HTMLVideoElement | null)[]>([null, null]);
+  const isTransitioning = useRef(false);
+
+  const [activeVideoIndex, setActiveVideoIndex] = useState(0);
+  const [isCrossfading, setIsCrossfading] = useState(false);
+
+  const fadeDuration = 1.2;
+
+  useEffect(() => {
+    if (!profile.isOwner) return;
+
+    const firstVideo = videoRefs.current[0];
+
+    if (firstVideo) {
+      firstVideo.play().catch((error) => {
+        console.warn("[Original Net] Owner video autoplay failed:", error);
+      });
+    }
+
+    return () => {
+      videoRefs.current.forEach((video) => {
+        video?.pause();
+      });
+      isTransitioning.current = false;
+    };
+  }, [profile.isOwner]);
+
+  function handleVideoTimeUpdate(index: number) {
+    if (!profile.isOwner || index !== activeVideoIndex) return;
+    if (isTransitioning.current) return;
+
+    const currentVideo = videoRefs.current[index];
+
+    if (!currentVideo || !Number.isFinite(currentVideo.duration)) return;
+
+    const remainingTime = currentVideo.duration - currentVideo.currentTime;
+
+    if (remainingTime <= fadeDuration) {
+      const nextIndex = index === 0 ? 1 : 0;
+      const nextVideo = videoRefs.current[nextIndex];
+
+      if (!nextVideo || nextVideo.readyState < 2) return;
+
+      isTransitioning.current = true;
+      nextVideo.currentTime = 0;
+      setIsCrossfading(true);
+
+      nextVideo.play().catch((error) => {
+        console.warn("[Original Net] Owner video transition failed:", error);
+        setIsCrossfading(false);
+        isTransitioning.current = false;
+      });
+    }
+  }
+
+  function handleVideoEnded(index: number) {
+    if (!profile.isOwner || !isTransitioning.current) return;
+
+    const nextIndex = index === 0 ? 1 : 0;
+    const oldVideo = videoRefs.current[index];
+
+    setActiveVideoIndex(nextIndex);
+    setIsCrossfading(false);
+
+    if (oldVideo) {
+      oldVideo.pause();
+      oldVideo.currentTime = 0;
+    }
+
+    isTransitioning.current = false;
+  }
 
   return (
     <section className="profile-hero">
       <div
-  className="profile-banner"
-  style={{
-    backgroundImage: profileHeaderImageUrl
-      ? `linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.35)), url("${profileHeaderImageUrl}")`
-      : undefined,
-    backgroundSize: "cover",
-    backgroundPosition: "center",
-    backgroundRepeat: "no-repeat",
-  }}
->
-        <div className="profile-brand">
-  <span className="profile-brand__symbol">✦</span>
-  <span>Original Net</span>
-</div>
+        className={`profile-banner${profile.isOwner ? " profile-banner--owner" : ""}`}
+        style={{
+          backgroundImage:
+            !profile.isOwner && profileHeaderImageUrl
+              ? `linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.35)), url("${profileHeaderImageUrl}")`
+              : undefined,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+          backgroundRepeat: "no-repeat",
+        }}
+      >
+        {profile.isOwner && (
+          <>
+            {[0, 1].map((index) => (
+              <video
+                key={index}
+                ref={(element) => {
+                  videoRefs.current[index] = element;
+                }}
+                className={[
+                  "profile-banner__video",
+                  index === activeVideoIndex ? "is-active" : "",
+                  index === activeVideoIndex && isCrossfading
+                    ? "is-outgoing"
+                    : "",
+                  index !== activeVideoIndex && isCrossfading
+                    ? "is-incoming"
+                    : "",
+                ].join(" ")}
+                src={ownerBackgroundVideo}
+                autoPlay={index === 0}
+                muted
+                playsInline
+                preload="auto"
+                onTimeUpdate={() => handleVideoTimeUpdate(index)}
+                onEnded={() => handleVideoEnded(index)}
+                aria-hidden="true"
+              />
+            ))}
+          </>
+        )}
 
-{isPremium && (
-  <div className="profile-banner__premium">
-    <span className="profile-premium">
-      <img
-        className="profile-premium__icon"
-        src={premiumStarImage}
-        alt=""
-      />
-      <span className="profile-premium__text">
-        Premium Member
-      </span>
-    </span>
-  </div>
-)}
+        <div className="profile-brand">
+          <span className="profile-brand__symbol">✦</span>
+          <span>Original Net</span>
+        </div>
+
+        {isPremium && (
+          <div className="profile-banner__premium">
+            <span className="profile-premium">
+              <img
+                className="profile-premium__icon"
+                src={premiumStarImage}
+                alt=""
+              />
+              <span className="profile-premium__text">Premium Member</span>
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="profile-hero__content">
@@ -328,11 +431,7 @@ const profileHeaderImageUrl = profileHeaderImages[profileHeaderImagePath];
 }
 
 // اطلاعات حساب کاربری با اطلاعات واقعی API
-function ProfileInformation({
-  profile,
-}: {
-  profile: TelegramProfile;
-}) {
+function ProfileInformation({ profile }: { profile: TelegramProfile }) {
   const fullName = getFullName(profile);
   const username = getUsername(profile.username);
   const language = getLanguageName(profile.languageCode);
@@ -437,9 +536,7 @@ function OrdersList() {
             <span dir="ltr">{order.price}</span>
           </div>
 
-          <time className="profile-order-row__date">
-            {order.date}
-          </time>
+          <time className="profile-order-row__date">{order.date}</time>
 
           <button
             className="profile-row-action"
@@ -494,9 +591,7 @@ function WalletList() {
               className="profile-row-action"
               type="button"
               aria-label={`جزئیات تراکنش ${transaction.id}`}
-              onClick={() =>
-                window.alert(`شماره تراکنش: ${transaction.id}`)
-              }
+              onClick={() => window.alert(`شماره تراکنش: ${transaction.id}`)}
             >
               <ChevronLeft size={19} />
             </button>
@@ -610,22 +705,21 @@ function ProfileSidebar() {
 export default function OriginalNetProfile({
   sessionId,
 }: OriginalNetProfileProps) {
-  const [profileData, setProfileData] =
-    useState<TelegramProfile | null>(null);
+  const [profileData, setProfileData] = useState<TelegramProfile | null>(null);
 
   const [loadingState, setLoadingState] =
     useState<ProfileLoadingState>("loading");
 
   useEffect(() => {
     if (!sessionId) {
-  setLoadingState("loading");
-  setProfileData(null);
-  return;
-}
+      setLoadingState("loading");
+      setProfileData(null);
+      return;
+    }
 
-const currentSessionId: string = sessionId;
+    const currentSessionId: string = sessionId;
 
-let isActive = true;
+    let isActive = true;
 
     async function loadProfile() {
       try {
@@ -638,10 +732,7 @@ let isActive = true;
           setLoadingState("success");
         }
       } catch (error) {
-        console.error(
-          "[Original Net] Profile loading error:",
-          error
-        );
+        console.error("[Original Net] Profile loading error:", error);
 
         if (isActive) {
           setProfileData(null);
