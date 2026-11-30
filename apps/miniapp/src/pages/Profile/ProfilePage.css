@@ -96,7 +96,7 @@
   position: absolute;
   z-index: 2;
   top: 13px;
-  right: 25px;
+  left: 25px;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -702,10 +702,10 @@
   }
 
   .profile-brand {
-    top: 10px;
-    right: 15px;
-    font-size: 11px;
-  }
+  top: 10px;
+  left: 15px;
+  font-size: 11px;
+}
 
   .profile-brand__symbol {
     font-size: 27px;

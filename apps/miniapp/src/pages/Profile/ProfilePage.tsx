@@ -262,10 +262,6 @@ const profileHeaderImageUrl = profileHeaderImages[profileHeaderImagePath];
           <span className="profile-brand__symbol">✦</span>
           <span>Original Net</span>
         </div>
-
-        <div className="profile-banner__plane" aria-hidden="true">
-          <Send size={66} strokeWidth={1.2} />
-        </div>
       </div>
 
       <div className="profile-hero__content">
