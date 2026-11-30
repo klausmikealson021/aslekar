@@ -69,11 +69,12 @@ export default function Header({ telegramUser, sessionId }: HeaderProps) {
   };
 
   const toggleSearch = () => {
-    setSearchOpen((current) => !current);
-    setSearchQuery("");
-    setMenuOpen(false);
-    setActivePanel(null);
-  };
+  setSearchOpen((current) => !current);
+  setMenuOpen(false);
+  setActivePanel(null);
+  setWalletOpen(false);
+  setCartOpen(false);
+};
 
   const toggleMenu = () => {
     setMenuOpen((current) => !current);
