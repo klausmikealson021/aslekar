@@ -18,6 +18,19 @@ type Bindings = {
 
 const app = new Hono<{ Bindings: Bindings }>();
 
+// Generate a unique public ID for Telegram users
+function generatePublicId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(5));
+
+  const suffix = Array.from(bytes, (byte) =>
+    byte.toString(16).padStart(2, "0")
+  )
+    .join("")
+    .toUpperCase();
+
+  return `ON-${suffix}`;
+}
+
 // CORS: اجازه ارتباط از دامنه Mini App
 app.use(
   "*",
@@ -129,6 +142,7 @@ app.post("/api/telegram/auth", async (c) => {
       .insert(schema.telegramMiniappUsers)
       .values({
         telegramUserId,
+        publicId: generatePublicId(),
         firstName: telegramUser.first_name ?? null,
         lastName: telegramUser.last_name ?? null,
         username: telegramUser.username ?? null,
@@ -218,6 +232,90 @@ app.post("/api/telegram/auth", async (c) => {
     );
   }
 });
+
+
+// دریافت اطلاعات پروفایل کاربر
+app.get("/api/profile", async (c) => {
+  try {
+    // دریافت شناسه نشست از هدر درخواست
+    const authorization = c.req.header("Authorization");
+    const sessionId = authorization?.startsWith("Bearer ")
+      ? authorization.slice(7).trim()
+      : "";
+
+    if (!sessionId) {
+      return c.json(
+        { success: false, message: "Authentication required" },
+        401
+      );
+    }
+
+    const db = createDb(c.env.DB);
+
+    // پیدا کردن کاربر از روی نشست
+    const session = await db
+      .select({
+        telegramUserId: schema.telegramMiniappSessions.telegramUserId,
+      })
+      .from(schema.telegramMiniappSessions)
+      .where(eq(schema.telegramMiniappSessions.id, sessionId))
+      .limit(1)
+      .get();
+
+    if (!session) {
+      return c.json(
+        { success: false, message: "Invalid session" },
+        401
+      );
+    }
+
+    // دریافت اطلاعات اصلی پروفایل از دیتابیس
+    const profile = await db
+      .select({
+        telegramUserId: schema.telegramMiniappUsers.telegramUserId,
+        publicId: schema.telegramMiniappUsers.publicId,
+        firstName: schema.telegramMiniappUsers.firstName,
+        lastName: schema.telegramMiniappUsers.lastName,
+        username: schema.telegramMiniappUsers.username,
+        languageCode: schema.telegramMiniappUsers.languageCode,
+        photoUrl: schema.telegramMiniappUsers.photoUrl,
+        isPremium: schema.telegramMiniappUsers.isPremium,
+        createdAt: schema.telegramMiniappUsers.createdAt,
+      })
+      .from(schema.telegramMiniappUsers)
+      .where(
+        eq(
+          schema.telegramMiniappUsers.telegramUserId,
+          session.telegramUserId
+        )
+      )
+      .limit(1)
+      .get();
+
+    if (!profile) {
+      return c.json(
+        { success: false, message: "User profile not found" },
+        404
+      );
+    }
+
+    return c.json({
+      success: true,
+      profile,
+    });
+  } catch (error) {
+    console.error("Profile API error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not load profile",
+      },
+      500
+    );
+  }
+});
+
 
 // دریافت اطلاعات کیف پول کاربر
 app.get("/api/wallet", async (c) => {

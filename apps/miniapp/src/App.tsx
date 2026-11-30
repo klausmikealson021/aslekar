@@ -2,8 +2,14 @@
 import { useEffect, useRef, useState } from "react";
 
 import HomePage from "./pages/Home/HomePage";
+
 import AllRegularGiftsPage from "./pages/Home/components/RegularGifts/pages/AllRegularGiftsPage";
+
 import AllCollectibleGiftsPage from "./pages/Home/components/CollectibleGifts/pages/AllCollectibleGiftsPage";
+
+import OriginalNetProfile from "./pages/Profile/ProfilePage";
+
+import BottomNavigation from "./pages/Home/components/BottomNavigation/BottomNavigation";
 
 import { authenticateWithTelegram } from "./telegram/auth";
 import type { TelegramAuthUser } from "./telegram/auth";
@@ -44,19 +50,29 @@ function App() {
 
   const currentPath = window.location.pathname;
 
-  if (currentPath === "/regular-gifts") {
-    return <AllRegularGiftsPage />;
-  }
+  let currentPage;
 
-  if (currentPath === "/collectible-gifts") {
-    return <AllCollectibleGiftsPage />;
+  if (currentPath === "/regular-gifts") {
+    currentPage = <AllRegularGiftsPage />;
+  } else if (currentPath === "/collectible-gifts") {
+    currentPage = <AllCollectibleGiftsPage />;
+  } else if (currentPath === "/profile") {
+  currentPage = <OriginalNetProfile sessionId={sessionId} />;
+  } else {
+    currentPage = (
+      <HomePage
+        telegramUser={telegramUser}
+        sessionId={sessionId}
+      />
+    );
   }
 
   return (
-    <HomePage
-      telegramUser={telegramUser}
-      sessionId={sessionId}
-    />
+    <div className="app-shell" style={{ paddingBottom: "110px" }}>
+      {currentPage}
+
+      <BottomNavigation />
+    </div>
   );
 }
 

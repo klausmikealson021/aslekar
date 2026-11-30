@@ -9,7 +9,6 @@ import AnonymousNumbers from "./components/AnonymousNumbers/AnonymousNumbers";
 import ExclusiveServices from "./components/ExclusiveServices/ExclusiveServices";
 import TopUsers from "./components/TopUsers/TopUsers";
 import CustomerReviews from "./components/CustomerReviews/CustomerReviews";
-import BottomNavigation from "./components/BottomNavigation/BottomNavigation";
 import type { TelegramAuthUser } from "../../telegram/auth";
 
 const SHOW_COLLECTIBLE_GIFTS = false;
@@ -58,7 +57,6 @@ export default function HomePage({
       <ExclusiveServices />
       <TopUsers />
       <CustomerReviews />
-      <BottomNavigation />
     </main>
   );
 }

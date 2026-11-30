@@ -423,6 +423,8 @@ export const telegramMiniappUsers = sqliteTable(
   {
     telegramUserId: text("telegram_user_id").primaryKey(),
 
+    publicId: text("public_id"),
+
     firstName: text("first_name"),
     lastName: text("last_name"),
     username: text("username"),
@@ -458,11 +460,17 @@ export const telegramMiniappUsers = sqliteTable(
       mode: "timestamp_ms"
     }).notNull(),
 
+    
     updatedAt: integer("updated_at", {
       mode: "timestamp_ms"
     }).notNull()
-  }
+  },
+  (table) => [
+    uniqueIndex("telegram_miniapp_users_public_id_unique")
+      .on(table.publicId)
+  ]
 );
+
 
 
 // 2. اطلاعات هر بار ورود و محیط اجرای Mini App

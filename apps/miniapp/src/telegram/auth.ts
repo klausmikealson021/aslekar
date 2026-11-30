@@ -21,6 +21,23 @@ export interface TelegramAuthResponse {
   user: TelegramAuthUser;
 }
 
+export interface TelegramProfile {
+  telegramUserId: string;
+  publicId: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  username: string | null;
+  languageCode: string | null;
+  photoUrl: string | null;
+  isPremium: boolean | null;
+  createdAt: string | null;
+}
+
+export interface TelegramProfileResponse {
+  success: boolean;
+  profile: TelegramProfile;
+}
+
 export async function authenticateWithTelegram(): Promise<TelegramAuthResponse | null> {
   // خارج از محیط تلگرام نیازی به احراز هویت نیست.
   if (!isTelegramSdkReady) {
@@ -62,4 +79,25 @@ export async function authenticateWithTelegram(): Promise<TelegramAuthResponse |
 
     throw error;
   }
+}
+
+export async function fetchTelegramProfile(
+  sessionId: string
+): Promise<TelegramProfile> {
+  const response = await fetch(`${API_BASE_URL}/api/profile`, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${sessionId}`,
+    },
+  });
+
+  const result = (await response.json()) as TelegramProfileResponse;
+
+  if (!response.ok || !result.success || !result.profile) {
+    throw new Error(
+      `Could not load profile (${response.status})`
+    );
+  }
+
+  return result.profile;
 }

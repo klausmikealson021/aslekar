@@ -1,12 +1,11 @@
 
-import { useState } from "react";
 import {
   Home,
   Send,
   UserRound,
-  Store,
-  Compass,
+  Headset,
 } from "lucide-react";
+
 import "./BottomNavigation.css";
 
 const navigationItems = [
@@ -14,47 +13,59 @@ const navigationItems = [
     id: "home",
     label: "خانه",
     icon: Home,
-    status: "active",
   },
   {
     id: "telegram",
     label: "تلگرام",
     icon: Send,
-    status: "active",
+    status: "coming",
   },
   {
     id: "profile",
     label: "پروفایل من",
     icon: UserRound,
-    status: "active",
   },
   {
-    id: "market",
-    label: "مارکت",
-    icon: Store,
-    status: "coming",
-  },
-  {
-    id: "explore",
-    label: "اکسپلور",
-    icon: Compass,
-    status: "coming",
+    id: "support",
+    label: "پشتیبانی",
+    icon: Headset,
   },
 ];
 
 export default function BottomNavigation() {
-  const [activeItem, setActiveItem] = useState("home");
+  const currentPath = window.location.pathname;
 
-  const handleNavigation = (id: string, status: string) => {
-    if (status !== "active") return;
+  const activeItem =
+    currentPath === "/profile" ? "profile" : "home";
 
-    setActiveItem(id);
+  const handleNavigation = (id: string) => {
+    if (id === "telegram" || id === "support") {
+      return;
+    }
 
-    // اتصال صفحات در مراحل بعدی توسعه انجام می‌شود.
+    if (id === "home") {
+      if (currentPath !== "/") {
+        window.location.href = "/";
+        return;
+      }
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
+
+      return;
+    }
+
+    if (id === "profile" && currentPath !== "/profile") {
+      window.location.href = "/profile";
+    }
   };
 
   return (
     <nav className="bottom-navigation" aria-label="منوی اصلی">
+      <div className="bottom-navigation__glow" />
+
       {navigationItems.map((item) => {
         const Icon = item.icon;
         const isActive = activeItem === item.id;
@@ -69,21 +80,25 @@ export default function BottomNavigation() {
               isActive ? "is-active" : "",
               isComing ? "is-coming" : "",
             ].join(" ")}
-            onClick={() => handleNavigation(item.id, item.status)}
+            onClick={() => handleNavigation(item.id)}
             aria-current={isActive ? "page" : undefined}
-            aria-disabled={isComing}
+            aria-label={
+              isComing ? `${item.label}، در حال توسعه` : item.label
+            }
           >
+            <span className="bottom-navigation__indicator" />
+
             <span className="bottom-navigation__icon">
-              <Icon size={20} strokeWidth={1.7} />
+              <Icon size={21} strokeWidth={1.8} />
             </span>
 
-            <span className="bottom-navigation__label">
-              {item.label}
-            </span>
-
-            {isComing && (
+            {isComing ? (
               <span className="bottom-navigation__status">
-                به‌زودی
+                در حال توسعه
+              </span>
+            ) : (
+              <span className="bottom-navigation__label">
+                {item.label}
               </span>
             )}
           </button>

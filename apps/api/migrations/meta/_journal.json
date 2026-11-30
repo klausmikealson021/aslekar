@@ -36,6 +36,13 @@
       "when": 1795995028915,
       "tag": "0004_fair_spectrum",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796043954657,
+      "tag": "0005_fixed_lily_hollister",
+      "breakpoints": true
     }
   ]
 }
