@@ -5,7 +5,7 @@ import { safeValidate } from "@tma.js/init-data";
 import { createDb } from "./db/index.js";
 import * as schema from "./db/schema.js";
 import type { D1Database } from "@cloudflare/workers-types";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 
 type Bindings = {
   DB: D1Database;
@@ -136,6 +136,7 @@ app.post("/api/telegram/auth", async (c) => {
     const db = createDb(c.env.DB);
     const now = new Date();
     const telegramUserId = String(telegramUser.id);
+    const profileHeaderImage = `${Math.floor(Math.random() * 18) + 1}.webp`;
 
     // ثبت یا به‌روزرسانی اطلاعات اصلی کاربر
     await db
@@ -148,6 +149,7 @@ app.post("/api/telegram/auth", async (c) => {
         username: telegramUser.username ?? null,
         languageCode: telegramUser.language_code ?? null,
         photoUrl: telegramUser.photo_url ?? null,
+        profileHeaderImage,
         isBot: telegramUser.is_bot ?? false,
         isPremium: telegramUser.is_premium ?? false,
         addedToAttachmentMenu:
@@ -167,6 +169,7 @@ app.post("/api/telegram/auth", async (c) => {
           username: telegramUser.username ?? null,
           languageCode: telegramUser.language_code ?? null,
           photoUrl: telegramUser.photo_url ?? null,
+          profileHeaderImage: sql`COALESCE(${schema.telegramMiniappUsers.profileHeaderImage}, ${profileHeaderImage})`,
           isBot: telegramUser.is_bot ?? false,
           isPremium: telegramUser.is_premium ?? false,
           addedToAttachmentMenu:
@@ -279,6 +282,7 @@ app.get("/api/profile", async (c) => {
         username: schema.telegramMiniappUsers.username,
         languageCode: schema.telegramMiniappUsers.languageCode,
         photoUrl: schema.telegramMiniappUsers.photoUrl,
+        profileHeaderImage: schema.telegramMiniappUsers.profileHeaderImage,
         isPremium: schema.telegramMiniappUsers.isPremium,
         createdAt: schema.telegramMiniappUsers.createdAt,
       })

@@ -29,6 +29,7 @@ export interface TelegramProfile {
   username: string | null;
   languageCode: string | null;
   photoUrl: string | null;
+  profileHeaderImage: string | null;
   isPremium: boolean | null;
   createdAt: string | null;
 }

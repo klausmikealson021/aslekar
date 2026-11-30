@@ -430,6 +430,7 @@ export const telegramMiniappUsers = sqliteTable(
     username: text("username"),
     languageCode: text("language_code"),
     photoUrl: text("photo_url"),
+    profileHeaderImage: text("profile_header_image"),
 
     isBot: integer("is_bot", { mode: "boolean" }),
     isPremium: integer("is_premium", { mode: "boolean" }),

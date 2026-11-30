@@ -29,6 +29,15 @@ import {
 
 import "./ProfilePage.css";
 
+const profileHeaderImages = import.meta.glob(
+  "../../../../../assets/images/profile/profile heder/user/*.webp",
+  {
+    eager: true,
+    query: "?url",
+    import: "default",
+  }
+) as Record<string, string>;
+
 type ProfileTab = "orders" | "wallet";
 
 type OrderStatus = "completed" | "pending" | "failed";
@@ -230,10 +239,25 @@ function ProfileHeader({ profile }: { profile: TelegramProfile }) {
   const fullName = getFullName(profile);
   const username = getUsername(profile.username);
   const isPremium = Boolean(profile.isPremium);
+  const profileHeaderImagePath = profile.profileHeaderImage
+  ? `../../../../../assets/images/profile/profile heder/user/${profile.profileHeaderImage}`
+  : "";
+
+const profileHeaderImageUrl = profileHeaderImages[profileHeaderImagePath];
 
   return (
     <section className="profile-hero">
-      <div className="profile-banner">
+      <div
+  className="profile-banner"
+  style={{
+    backgroundImage: profileHeaderImageUrl
+      ? `linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.35)), url("${profileHeaderImageUrl}")`
+      : undefined,
+    backgroundSize: "cover",
+    backgroundPosition: "center",
+    backgroundRepeat: "no-repeat",
+  }}
+>
         <div className="profile-brand">
           <span className="profile-brand__symbol">✦</span>
           <span>Original Net</span>
