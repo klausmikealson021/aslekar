@@ -139,7 +139,7 @@
   gap: 18px;
 }
 
-.profile-avatar {
+.profile-page .profile-avatar {
   position: relative;
   flex: 0 0 auto;
   width: 102px;

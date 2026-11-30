@@ -103,7 +103,7 @@ export default function Header({ telegramUser, sessionId }: HeaderProps) {
         </button>
 
         <div className="header-profile">
-          <span className="profile-avatar">
+          <span className="header-profile-avatar">
             {showAvatar ? (
               <img
                 src={telegramUser!.photoUrl}
