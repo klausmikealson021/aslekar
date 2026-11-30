@@ -134,15 +134,15 @@
 }
 
 .header-icon-button {
-  width: 38px;
-  height: 34px;
+  width: 42px;
+  height: 38px;
   display: grid;
   place-items: center;
   flex-shrink: 0;
   color: #b9b7b2;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 7px;
   cursor: pointer;
   transition:
     color 180ms ease,
@@ -151,9 +151,9 @@
 }
 
 .header-icon-button svg {
-  width: 19px;
-  height: 19px;
-  stroke-width: 1.7;
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.8;
 }
 
 .header-icon-button:hover,
@@ -348,5 +348,24 @@
   .site-header *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+
+/* منو فعلاً غیرفعال است؛ کد آن حفظ می‌شود */
+.header-menu-disabled {
+  display: none;
+}
+
+/* تنظیم اندازه آیکون‌ها در موبایل */
+@media (max-width: 380px) {
+  .header-icon-button {
+    width: 40px;
+    height: 36px;
+  }
+
+  .header-icon-button svg {
+    width: 20px;
+    height: 20px;
   }
 }

@@ -161,13 +161,13 @@ export default function Header({ telegramUser, sessionId }: HeaderProps) {
         </button>
 
         <button
-          className={`header-icon-button ${menuOpen ? "is-active" : ""}`}
-          aria-label={menuOpen ? "بستن منو" : "باز کردن منو"}
-          aria-expanded={menuOpen}
-          onClick={toggleMenu}
-        >
-          {menuOpen ? <X /> : <Menu />}
-        </button>
+  className={`header-icon-button header-menu-disabled ${menuOpen ? "is-active" : ""}`}
+  aria-label={menuOpen ? "بستن منو" : "باز کردن منو"}
+  aria-expanded={menuOpen}
+  onClick={toggleMenu}
+>
+  {menuOpen ? <X /> : <Menu />}
+</button>
       </div>
 
       {/* بخش جستجو */}
