@@ -26,13 +26,22 @@ const goToAllCollectibleGifts = () => {
 
 interface HomePageProps {
   telegramUser: TelegramAuthUser | null;
+  sessionId: string | null;
 }
 
-export default function HomePage({ telegramUser }: HomePageProps) {
+export default function HomePage({
+  telegramUser,
+  sessionId,
+}: HomePageProps) {
   console.log("Telegram user:", telegramUser);
+
   return (
     <main className="app">
-      <Header telegramUser={telegramUser} />
+      <Header
+        telegramUser={telegramUser}
+        sessionId={sessionId}
+      />
+
       <HeroSlider />
       <ServicePanels />
 

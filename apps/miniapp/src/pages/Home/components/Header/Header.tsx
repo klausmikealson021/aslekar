@@ -21,6 +21,7 @@ type HeaderPanel = "cart" | null;
 
 interface HeaderProps {
   telegramUser: TelegramAuthUser | null;
+  sessionId: string | null;
 }
 
 const menuItems = [
@@ -33,7 +34,7 @@ const menuItems = [
   "درباره ORIGINAL NET",
 ];
 
-export default function Header({ telegramUser }: HeaderProps) {
+export default function Header({ telegramUser, sessionId }: HeaderProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -238,6 +239,7 @@ export default function Header({ telegramUser }: HeaderProps) {
       <WalletPopup
   isOpen={walletOpen}
   onClose={() => setWalletOpen(false)}
+  sessionId={sessionId}
 />
     </header>
   );

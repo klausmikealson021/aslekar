@@ -1,5 +1,12 @@
 
-import { Gift, RotateCcw, ShoppingBag, TicketPercent } from "lucide-react";
+import {
+  Gift,
+  RotateCcw,
+  ShoppingBag,
+  TicketPercent,
+  Wallet,
+} from "lucide-react";
+
 import type { WalletTransaction } from "../data/walletMockData";
 
 interface WalletTransactionsProps {
@@ -15,6 +22,7 @@ const transactionIcons = {
   refund: RotateCcw,
   purchase: ShoppingBag,
   coupon: TicketPercent,
+  adjustment: Wallet,
 };
 
 export default function WalletTransactions({
@@ -45,17 +53,17 @@ export default function WalletTransactions({
                 className="wallet-transaction"
                 onClick={() => onSelect(transaction)}
               >
-                <span className={`wallet-transaction__icon wallet-transaction__icon--${transaction.type}`}>
+                <span
+                  className={`wallet-transaction__icon wallet-transaction__icon--${transaction.type}`}
+                >
                   <Icon size={18} />
                 </span>
 
                 <span className="wallet-transaction__info">
                   <strong>{transaction.title}</strong>
                   <small className="technical-text">
-  {transaction.date.replace(/[۰-۹]/g, (digit) =>
-    String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))
-  )}
-</small>
+                    {transaction.date}
+                  </small>
                 </span>
 
                 <span
@@ -64,9 +72,9 @@ export default function WalletTransactions({
                   }`}
                 >
                   <strong className="technical-text">
-  {isIncoming ? "+" : "−"}
-  {formatPrice(transaction.amount)}
-</strong>
+                    {isIncoming ? "+" : transaction.amount < 0 ? "−" : ""}
+                    {formatPrice(transaction.amount)}
+                  </strong>
                   <small>تومان</small>
                 </span>
               </button>

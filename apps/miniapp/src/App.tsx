@@ -10,8 +10,11 @@ import type { TelegramAuthUser } from "./telegram/auth";
 
 function App() {
   const authStarted = useRef(false);
+
   const [telegramUser, setTelegramUser] =
     useState<TelegramAuthUser | null>(null);
+
+  const [sessionId, setSessionId] = useState<string | null>(null);
 
   useEffect(() => {
     if (authStarted.current) {
@@ -24,6 +27,7 @@ function App() {
       .then((result) => {
         if (result) {
           setTelegramUser(result.user);
+          setSessionId(result.sessionId);
 
           console.info(
             "[Original Net] Telegram authentication successful."
@@ -48,7 +52,12 @@ function App() {
     return <AllCollectibleGiftsPage />;
   }
 
-  return <HomePage telegramUser={telegramUser} />;
+  return (
+    <HomePage
+      telegramUser={telegramUser}
+      sessionId={sessionId}
+    />
+  );
 }
 
 export default App;

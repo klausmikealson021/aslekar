@@ -574,3 +574,1110 @@ export const telegramMiniappUserData = sqliteTable(
       .on(table.telegramUserId, table.dataKey)
   ]
 );
+
+
+
+/* ==========================================
+   ORIGINAL NET — CURRENCIES
+========================================== */
+
+// 14. فهرست ارزهای قابل پشتیبانی
+export const currencies = sqliteTable(
+  "currencies",
+  {
+    code: text("code").primaryKey(),
+
+    name: text("name").notNull(),
+
+    symbol: text("symbol"),
+
+    // تعداد رقم اعشار ارز
+    // IRR: 0 | USD: 2 | USDT: 6 | TON: 9 | XTR: 0
+    decimalPlaces: integer("decimal_places").notNull(),
+
+    isActive: integer("is_active", {
+      mode: "boolean"
+    }).notNull().default(true),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  }
+);
+
+
+/* ==========================================
+   ORIGINAL NET — EXCHANGE RATE SOURCES
+========================================== */
+
+// 15. منابع دریافت نرخ ارز
+export const exchangeRateSources = sqliteTable(
+  "exchange_rate_sources",
+  {
+    id: text("id").primaryKey(),
+
+    sourceKey: text("source_key").notNull().unique(),
+
+    name: text("name").notNull(),
+
+    sourceType: text("source_type", {
+      enum: ["api", "manual"]
+    }).notNull(),
+
+    priority: integer("priority").notNull().default(100),
+
+    isActive: integer("is_active", {
+      mode: "boolean"
+    }).notNull().default(true),
+
+    description: text("description"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("exchange_rate_sources_active_idx")
+      .on(table.isActive, table.priority)
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — EXCHANGE RATES
+========================================== */
+
+// 16. تاریخچه نرخ تبدیل ارزها
+export const exchangeRates = sqliteTable(
+  "exchange_rates",
+  {
+    id: text("id").primaryKey(),
+
+    baseCurrencyCode: text("base_currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    quoteCurrencyCode: text("quote_currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    // نرخ تبدیل با دقت ثابت
+    // نرخ واقعی = rateValue / rateScale
+    rateValue: integer("rate_value").notNull(),
+
+    rateScale: integer("rate_scale").notNull().default(1000000000),
+
+    sourceId: text("source_id")
+      .notNull()
+      .references(() => exchangeRateSources.id),
+
+    isManual: integer("is_manual", {
+      mode: "boolean"
+    }).notNull().default(false),
+
+    isSelected: integer("is_selected", {
+      mode: "boolean"
+    }).notNull().default(false),
+
+    fetchedAt: integer("fetched_at", {
+      mode: "timestamp_ms"
+    }).notNull(),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("exchange_rates_pair_date_idx")
+      .on(
+        table.baseCurrencyCode,
+        table.quoteCurrencyCode,
+        table.fetchedAt
+      ),
+
+    index("exchange_rates_selected_idx")
+      .on(
+        table.baseCurrencyCode,
+        table.quoteCurrencyCode,
+        table.isSelected
+      )
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — EXCHANGE RATE UPDATE LOGS
+========================================== */
+
+// 17. گزارش اجرای دریافت نرخ ارز
+export const exchangeRateUpdateLogs = sqliteTable(
+  "exchange_rate_update_logs",
+  {
+    id: text("id").primaryKey(),
+
+    status: text("status", {
+      enum: ["running", "success", "partial", "failed"]
+    }).notNull(),
+
+    attemptCount: integer("attempt_count").notNull().default(0),
+
+    totalSources: integer("total_sources").notNull().default(0),
+
+    successfulSources: integer("successful_sources").notNull().default(0),
+
+    failedSources: integer("failed_sources").notNull().default(0),
+
+    totalRatesUpdated: integer("total_rates_updated").notNull().default(0),
+
+    errorMessage: text("error_message"),
+
+    metadata: text("metadata"),
+
+    startedAt: integer("started_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    finishedAt: integer("finished_at", {
+      mode: "timestamp_ms"
+    })
+  },
+  (table) => [
+    index("exchange_rate_update_logs_date_idx")
+      .on(table.startedAt),
+
+    index("exchange_rate_update_logs_status_idx")
+      .on(table.status)
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — WALLET SYSTEM
+========================================== */
+
+// 18. کیف پول هر کاربر
+export const wallets = sqliteTable(
+  "wallets",
+  {
+    id: text("id").primaryKey(),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramMiniappUsers.telegramUserId),
+
+    currency: text("currency")
+      .notNull()
+      .references(() => currencies.code),
+
+    // موجودی‌ها با کوچک‌ترین واحد قابل ذخیره ارز
+    giftBalance: integer("gift_balance").notNull().default(0),
+
+    refundBalance: integer("refund_balance").notNull().default(0),
+
+    purchasedBalance: integer("purchased_balance").notNull().default(0),
+
+    status: text("status", {
+      enum: ["active", "frozen", "closed"]
+    }).notNull().default("active"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    uniqueIndex("wallets_user_currency_unique")
+      .on(table.telegramUserId, table.currency),
+
+    index("wallets_user_idx")
+      .on(table.telegramUserId)
+  ]
+);
+
+
+// 19. دفتر تراکنش‌های کیف پول
+export const walletTransactions = sqliteTable(
+  "wallet_transactions",
+  {
+    id: text("id").primaryKey(),
+
+    walletId: text("wallet_id")
+      .notNull()
+      .references(() => wallets.id),
+
+      orderId: text("order_id")
+  .references(() => orders.id),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramMiniappUsers.telegramUserId),
+
+    balanceType: text("balance_type", {
+      enum: ["gift", "refund", "purchased"]
+    }).notNull(),
+
+    // مثبت = افزایش موجودی، منفی = کاهش موجودی
+    amount: integer("amount").notNull(),
+
+    sourceType: text("source_type", {
+      enum: [
+        "admin_gift",
+        "coupon",
+        "order_payment",
+        "order_refund",
+        "expiration",
+        "adjustment",
+        "reversal"
+      ]
+    }).notNull(),
+
+    sourceId: text("source_id"),
+
+    description: text("description"),
+
+    // جلوگیری از اجرای تکراری عملیات
+    idempotencyKey: text("idempotency_key").notNull(),
+
+    actorTelegramUserId: text("actor_telegram_user_id")
+      .references(() => telegramAccounts.telegramUserId),
+
+    metadata: text("metadata"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    uniqueIndex("wallet_transactions_idempotency_unique")
+      .on(table.idempotencyKey),
+
+    index("wallet_transactions_wallet_date_idx")
+      .on(table.walletId, table.createdAt),
+
+    index("wallet_transactions_user_date_idx")
+      .on(table.telegramUserId, table.createdAt),
+
+      index("wallet_transactions_order_idx")
+  .on(table.orderId),
+
+    index("wallet_transactions_source_idx")
+      .on(table.sourceType, table.sourceId)
+  ]
+);
+
+
+// 20. اعتبارهای دریافتی و امکان انقضای آن‌ها
+export const walletCreditLots = sqliteTable(
+  "wallet_credit_lots",
+  {
+    id: text("id").primaryKey(),
+
+    walletId: text("wallet_id")
+      .notNull()
+      .references(() => wallets.id),
+
+    creditTransactionId: text("credit_transaction_id")
+      .notNull()
+      .references(() => walletTransactions.id),
+
+    balanceType: text("balance_type", {
+      enum: ["gift", "refund", "purchased"]
+    }).notNull(),
+
+    originalAmount: integer("original_amount").notNull(),
+
+    remainingAmount: integer("remaining_amount").notNull(),
+
+    expiresAt: integer("expires_at", {
+      mode: "timestamp_ms"
+    }),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    uniqueIndex("wallet_credit_lots_transaction_unique")
+      .on(table.creditTransactionId),
+
+    index("wallet_credit_lots_wallet_idx")
+      .on(table.walletId),
+
+    index("wallet_credit_lots_expiration_idx")
+      .on(table.expiresAt)
+  ]
+);
+
+
+// 21. ارتباط اعتبار مصرف‌شده با منبع اصلی آن
+export const walletTransactionAllocations = sqliteTable(
+  "wallet_transaction_allocations",
+  {
+    id: text("id").primaryKey(),
+
+    debitTransactionId: text("debit_transaction_id")
+      .notNull()
+      .references(() => walletTransactions.id),
+
+    creditLotId: text("credit_lot_id")
+      .notNull()
+      .references(() => walletCreditLots.id),
+
+    amount: integer("amount").notNull(),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("wallet_allocations_debit_idx")
+      .on(table.debitTransactionId),
+
+    index("wallet_allocations_credit_lot_idx")
+      .on(table.creditLotId)
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — PREMIUM PRICING
+========================================== */
+
+// 22. قیمت‌گذاری تلگرام پریمیوم
+export const premiumPricing = sqliteTable(
+  "premium_pricing",
+  {
+    id: text("id").primaryKey(),
+
+    durationMonths: integer("duration_months").notNull(),
+
+    currencyCode: text("currency_code")
+      .notNull()
+      .references(() => currencies.code)
+      .default("USD"),
+
+    // مقادیر بر اساس کوچک‌ترین واحد ارز
+    purchasePrice: integer("purchase_price").notNull(),
+
+    profitAmount: integer("profit_amount").notNull(),
+
+    isActive: integer("is_active", {
+      mode: "boolean"
+    }).notNull().default(true),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    uniqueIndex("premium_duration_unique")
+      .on(table.durationMonths)
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — TELEGRAM STARS PRICING
+========================================== */
+
+// 23. قیمت‌گذاری تلگرام استارز
+export const telegramStarsPricing = sqliteTable(
+  "telegram_stars_pricing",
+  {
+    id: text("id").primaryKey(),
+
+    currencyCode: text("currency_code")
+      .notNull()
+      .references(() => currencies.code)
+      .default("USD"),
+
+    // تعداد استارز در هر واحد قیمت‌گذاری
+    pricingUnit: integer("pricing_unit").notNull().default(100),
+
+    // قیمت خرید و سود برای هر واحد
+    purchasePrice: integer("purchase_price").notNull(),
+
+    profitAmount: integer("profit_amount").notNull(),
+
+    minQuantity: integer("min_quantity").notNull().default(100),
+
+    maxQuantity: integer("max_quantity").notNull().default(10000000),
+
+    // روش گرد کردن مبلغ نهایی
+    roundingMode: text("rounding_mode", {
+      enum: ["ceil", "nearest", "floor"]
+    }).notNull().default("ceil"),
+
+    isActive: integer("is_active", {
+      mode: "boolean"
+    }).notNull().default(true),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  }
+);
+
+
+/* ==========================================
+   ORIGINAL NET — ORDINARY GIFT PRICING
+========================================== */
+
+// 24. سود فروش گیفت‌های معمولی
+export const ordinaryGiftPricing = sqliteTable(
+  "ordinary_gift_pricing",
+  {
+    id: text("id").primaryKey(),
+
+    giftModelId: text("gift_model_id")
+      .notNull()
+      .references(() => giftModels.id),
+
+    // سود Original Net بر اساس XTR
+    profitStars: integer("profit_stars").notNull(),
+
+    isActive: integer("is_active", {
+      mode: "boolean"
+    }).notNull().default(true),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    uniqueIndex("ordinary_gift_pricing_model_unique")
+      .on(table.giftModelId),
+
+    index("ordinary_gift_pricing_active_idx")
+      .on(table.isActive)
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — PRICING ENGINE
+========================================== */
+
+// 25. گزارش اجرای موتور محاسبه قیمت
+export const pricingRuns = sqliteTable(
+  "pricing_runs",
+  {
+    id: text("id").primaryKey(),
+
+    status: text("status", {
+      enum: ["running", "success", "partial", "failed"]
+    }).notNull(),
+
+    triggerType: text("trigger_type", {
+      enum: ["scheduled", "manual", "admin"]
+    }).notNull(),
+
+    totalProducts: integer("total_products").notNull().default(0),
+
+    totalCalculated: integer("total_calculated").notNull().default(0),
+
+    totalFailed: integer("total_failed").notNull().default(0),
+
+    errorMessage: text("error_message"),
+
+    metadata: text("metadata"),
+
+    startedAt: integer("started_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    finishedAt: integer("finished_at", {
+      mode: "timestamp_ms"
+    })
+  },
+  (table) => [
+    index("pricing_runs_date_idx")
+      .on(table.startedAt),
+
+    index("pricing_runs_status_idx")
+      .on(table.status)
+  ]
+);
+
+
+// 26. گزارش جزئیات عملیات موتور قیمت‌گذاری
+export const pricingRunLogs = sqliteTable(
+  "pricing_run_logs",
+  {
+    id: text("id").primaryKey(),
+
+    pricingRunId: text("pricing_run_id")
+      .notNull()
+      .references(() => pricingRuns.id),
+
+    level: text("level", {
+      enum: ["info", "warning", "error"]
+    }).notNull(),
+
+    productType: text("product_type"),
+
+    productRefId: text("product_ref_id"),
+
+    message: text("message").notNull(),
+
+    metadata: text("metadata"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("pricing_run_logs_run_idx")
+      .on(table.pricingRunId),
+
+    index("pricing_run_logs_product_idx")
+      .on(table.productType, table.productRefId)
+  ]
+);
+
+
+// 27. قیمت محاسبه‌شده و قابل نمایش فعلی هر محصول
+export const productPriceQuotes = sqliteTable(
+  "product_price_quotes",
+  {
+    id: text("id").primaryKey(),
+
+    productType: text("product_type", {
+      enum: ["premium", "telegram_stars", "ordinary_gift"]
+    }).notNull(),
+
+    // شناسه محصول یا گیفت
+    productRefId: text("product_ref_id").notNull(),
+
+    // مانند 3_months، 6_months، 100_stars یا gift_id
+    variantKey: text("variant_key").notNull(),
+
+    baseCurrencyCode: text("base_currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    quoteCurrencyCode: text("quote_currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    basePurchaseAmount: integer("base_purchase_amount").notNull(),
+
+    baseProfitAmount: integer("base_profit_amount").notNull(),
+
+    baseSellAmount: integer("base_sell_amount").notNull(),
+
+    quotePurchaseAmount: integer("quote_purchase_amount").notNull(),
+
+    quoteProfitAmount: integer("quote_profit_amount").notNull(),
+
+    quoteSellAmount: integer("quote_sell_amount").notNull(),
+
+    exchangeRateId: text("exchange_rate_id")
+      .references(() => exchangeRates.id),
+
+    pricingRunId: text("pricing_run_id")
+      .references(() => pricingRuns.id),
+
+    status: text("status", {
+      enum: ["valid", "stale", "unavailable"]
+    }).notNull().default("valid"),
+
+    calculatedAt: integer("calculated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    validUntil: integer("valid_until", {
+      mode: "timestamp_ms"
+    })
+  },
+  (table) => [
+    uniqueIndex("product_price_quotes_unique")
+      .on(
+        table.productType,
+        table.productRefId,
+        table.variantKey,
+        table.quoteCurrencyCode
+      ),
+
+    index("product_price_quotes_status_idx")
+      .on(table.status),
+
+    index("product_price_quotes_product_idx")
+      .on(table.productType, table.productRefId)
+  ]
+);
+
+
+// 28. تاریخچه قیمت‌های محاسبه‌شده
+export const productPriceHistory = sqliteTable(
+  "product_price_history",
+  {
+    id: text("id").primaryKey(),
+
+    productType: text("product_type", {
+      enum: ["premium", "telegram_stars", "ordinary_gift"]
+    }).notNull(),
+
+    productRefId: text("product_ref_id").notNull(),
+
+    variantKey: text("variant_key").notNull(),
+
+    baseCurrencyCode: text("base_currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    quoteCurrencyCode: text("quote_currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    basePurchaseAmount: integer("base_purchase_amount").notNull(),
+
+    baseProfitAmount: integer("base_profit_amount").notNull(),
+
+    baseSellAmount: integer("base_sell_amount").notNull(),
+
+    quotePurchaseAmount: integer("quote_purchase_amount").notNull(),
+
+    quoteProfitAmount: integer("quote_profit_amount").notNull(),
+
+    quoteSellAmount: integer("quote_sell_amount").notNull(),
+
+    exchangeRateId: text("exchange_rate_id")
+      .references(() => exchangeRates.id),
+
+    pricingRunId: text("pricing_run_id")
+      .references(() => pricingRuns.id),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("product_price_history_product_idx")
+      .on(table.productType, table.productRefId, table.createdAt),
+
+    index("product_price_history_currency_idx")
+      .on(table.quoteCurrencyCode, table.createdAt)
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — ORDERS
+========================================== */
+
+// 29. سفارش‌های کاربران
+export const orders = sqliteTable(
+  "orders",
+  {
+    id: text("id").primaryKey(),
+
+    orderNumber: text("order_number").notNull().unique(),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramMiniappUsers.telegramUserId),
+
+    status: text("status", {
+      enum: [
+        "pending_payment",
+        "paid",
+        "processing",
+        "completed",
+        "cancelled",
+        "expired",
+        "failed",
+        "partially_refunded",
+        "refunded"
+      ]
+    }).notNull().default("pending_payment"),
+
+    currencyCode: text("currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    subtotal: integer("subtotal").notNull(),
+
+    discountAmount: integer("discount_amount").notNull().default(0),
+
+    totalAmount: integer("total_amount").notNull(),
+
+    paidAmount: integer("paid_amount").notNull().default(0),
+
+    refundedAmount: integer("refunded_amount").notNull().default(0),
+
+    customerNote: text("customer_note"),
+
+    adminNote: text("admin_note"),
+
+    expiresAt: integer("expires_at", {
+      mode: "timestamp_ms"
+    }),
+
+    paidAt: integer("paid_at", {
+      mode: "timestamp_ms"
+    }),
+
+    completedAt: integer("completed_at", {
+      mode: "timestamp_ms"
+    }),
+
+    cancelledAt: integer("cancelled_at", {
+      mode: "timestamp_ms"
+    }),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("orders_user_date_idx")
+      .on(table.telegramUserId, table.createdAt),
+
+    index("orders_status_date_idx")
+      .on(table.status, table.createdAt),
+
+    index("orders_number_idx")
+      .on(table.orderNumber)
+  ]
+);
+
+
+// 30. اقلام هر سفارش با ذخیره تصویر لحظه خرید
+export const orderItems = sqliteTable(
+  "order_items",
+  {
+    id: text("id").primaryKey(),
+
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id),
+
+    productType: text("product_type", {
+      enum: ["premium", "telegram_stars", "ordinary_gift"]
+    }).notNull(),
+
+    // شناسه محصول اصلی
+    productRefId: text("product_ref_id").notNull(),
+
+    variantKey: text("variant_key"),
+
+    productTitle: text("product_title").notNull(),
+
+    quantity: integer("quantity").notNull(),
+
+    currencyCode: text("currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    unitPrice: integer("unit_price").notNull(),
+
+    totalPrice: integer("total_price").notNull(),
+
+    // اطلاعات قیمت مبنا در زمان ثبت سفارش
+    baseCurrencyCode: text("base_currency_code")
+      .references(() => currencies.code),
+
+    basePurchaseAmount: integer("base_purchase_amount"),
+
+    baseProfitAmount: integer("base_profit_amount"),
+
+    // اطلاعات کامل محصول و قیمت در زمان سفارش
+    productSnapshot: text("product_snapshot").notNull(),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("order_items_order_idx")
+      .on(table.orderId),
+
+    index("order_items_product_idx")
+      .on(table.productType, table.productRefId)
+  ]
+);
+
+
+// 31. تاریخچه وضعیت سفارش
+export const orderStatusHistory = sqliteTable(
+  "order_status_history",
+  {
+    id: text("id").primaryKey(),
+
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id),
+
+    previousStatus: text("previous_status"),
+
+    newStatus: text("new_status").notNull(),
+
+    changedBy: text("changed_by")
+      .references(() => telegramAccounts.telegramUserId),
+
+    description: text("description"),
+
+    metadata: text("metadata"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("order_status_history_order_idx")
+      .on(table.orderId, table.createdAt)
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — PAYMENTS
+========================================== */
+
+// 32. پرداخت‌های سفارش
+export const payments = sqliteTable(
+  "payments",
+  {
+    id: text("id").primaryKey(),
+
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id),
+
+      walletTransactionId: text("wallet_transaction_id")
+  .references(() => walletTransactions.id),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramMiniappUsers.telegramUserId),
+
+    paymentMethod: text("payment_method", {
+      enum: [
+        "wallet",
+        "card_to_card",
+        "crypto",
+        "admin_adjustment",
+        "other"
+      ]
+    }).notNull(),
+
+    provider: text("provider"),
+
+    status: text("status", {
+      enum: [
+        "pending",
+        "submitted",
+        "under_review",
+        "confirmed",
+        "rejected",
+        "failed",
+        "cancelled",
+        "expired",
+        "partially_refunded",
+        "refunded"
+      ]
+    }).notNull().default("pending"),
+
+    amount: integer("amount").notNull(),
+
+    currencyCode: text("currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    externalReference: text("external_reference"),
+
+    proofFileKey: text("proof_file_key"),
+
+    customerNote: text("customer_note"),
+
+    adminNote: text("admin_note"),
+
+    reviewedBy: text("reviewed_by")
+      .references(() => telegramAccounts.telegramUserId),
+
+    reviewedAt: integer("reviewed_at", {
+      mode: "timestamp_ms"
+    }),
+
+    paidAt: integer("paid_at", {
+      mode: "timestamp_ms"
+    }),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("payments_order_idx")
+      .on(table.orderId),
+
+      uniqueIndex("payments_wallet_transaction_unique")
+  .on(table.walletTransactionId),
+
+    index("payments_user_date_idx")
+      .on(table.telegramUserId, table.createdAt),
+
+    index("payments_status_idx")
+      .on(table.status),
+
+    index("payments_external_reference_idx")
+      .on(table.externalReference)
+  ]
+);
+
+
+// 33. رویدادهای پرداخت و تغییر وضعیت آن
+export const paymentEvents = sqliteTable(
+  "payment_events",
+  {
+    id: text("id").primaryKey(),
+
+    paymentId: text("payment_id")
+      .notNull()
+      .references(() => payments.id),
+
+    eventType: text("event_type").notNull(),
+
+    previousStatus: text("previous_status"),
+
+    newStatus: text("new_status"),
+
+    actorTelegramUserId: text("actor_telegram_user_id")
+      .references(() => telegramAccounts.telegramUserId),
+
+    description: text("description"),
+
+    metadata: text("metadata"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("payment_events_payment_idx")
+      .on(table.paymentId, table.createdAt)
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — REFUNDS
+========================================== */
+
+// 34. درخواست‌ها و عملیات بازپرداخت
+export const refunds = sqliteTable(
+  "refunds",
+  {
+    id: text("id").primaryKey(),
+
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id),
+
+    paymentId: text("payment_id")
+      .references(() => payments.id),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramMiniappUsers.telegramUserId),
+
+    amount: integer("amount").notNull(),
+
+    currencyCode: text("currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    refundMethod: text("refund_method", {
+      enum: ["wallet", "original_method", "manual"]
+    }).notNull(),
+
+    status: text("status", {
+      enum: [
+        "requested",
+        "approved",
+        "rejected",
+        "processing",
+        "completed",
+        "failed",
+        "cancelled"
+      ]
+    }).notNull().default("requested"),
+
+    reason: text("reason"),
+
+    adminNote: text("admin_note"),
+
+    reviewedBy: text("reviewed_by")
+      .references(() => telegramAccounts.telegramUserId),
+
+    reviewedAt: integer("reviewed_at", {
+      mode: "timestamp_ms"
+    }),
+
+    completedAt: integer("completed_at", {
+      mode: "timestamp_ms"
+    }),
+
+    // در صورت بازپرداخت به کیف پول
+    walletTransactionId: text("wallet_transaction_id")
+      .references(() => walletTransactions.id),
+
+    externalReference: text("external_reference"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("refunds_order_idx")
+      .on(table.orderId),
+
+    index("refunds_payment_idx")
+      .on(table.paymentId),
+
+    index("refunds_user_date_idx")
+      .on(table.telegramUserId, table.createdAt),
+
+      uniqueIndex("refunds_wallet_transaction_unique")
+  .on(table.walletTransactionId),
+
+    index("refunds_status_idx")
+      .on(table.status)
+  ]
+);

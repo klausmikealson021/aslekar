@@ -4,13 +4,10 @@ import {
   RotateCcw,
   ShoppingBag,
   TicketPercent,
+  Wallet,
   X,
   CalendarDays,
   Hash,
-  Clock3,
-  CheckCircle2,
-  AlertCircle,
-  XCircle,
 } from "lucide-react";
 
 import type { WalletTransaction } from "../data/walletMockData";
@@ -28,6 +25,7 @@ const typeLabels = {
   refund: "بازگشت وجه",
   purchase: "خرید",
   coupon: "کد تخفیف",
+  adjustment: "اصلاح موجودی",
 };
 
 const typeIcons = {
@@ -35,21 +33,7 @@ const typeIcons = {
   refund: RotateCcw,
   purchase: ShoppingBag,
   coupon: TicketPercent,
-};
-
-const statusConfig = {
-  completed: {
-    label: "موفق",
-    icon: CheckCircle2,
-  },
-  pending: {
-    label: "در انتظار",
-    icon: AlertCircle,
-  },
-  cancelled: {
-    label: "لغوشده",
-    icon: XCircle,
-  },
+  adjustment: Wallet,
 };
 
 export default function WalletTransactionDetails({
@@ -57,7 +41,6 @@ export default function WalletTransactionDetails({
   onClose,
 }: WalletTransactionDetailsProps) {
   const TypeIcon = typeIcons[transaction.type];
-  const StatusIcon = statusConfig[transaction.status].icon;
   const isIncoming = transaction.amount > 0;
 
   return (
@@ -97,11 +80,6 @@ export default function WalletTransactionDetails({
         <small>{typeLabels[transaction.type]}</small>
       </div>
 
-      <div className="wallet-transaction-details__status">
-        <StatusIcon size={17} />
-        <span>{statusConfig[transaction.status].label}</span>
-      </div>
-
       <div className="wallet-transaction-details__rows">
         <div>
           <CalendarDays size={17} />
@@ -118,16 +96,8 @@ export default function WalletTransactionDetails({
         {transaction.orderId && (
           <div>
             <ShoppingBag size={17} />
-            <span>شماره سفارش</span>
+            <span>شناسه سفارش</span>
             <strong>{transaction.orderId}</strong>
-          </div>
-        )}
-
-        {transaction.expiresAt && (
-          <div>
-            <Clock3 size={17} />
-            <span>تاریخ انقضا</span>
-            <strong>{transaction.expiresAt}</strong>
           </div>
         )}
       </div>

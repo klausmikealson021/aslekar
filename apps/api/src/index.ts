@@ -5,6 +5,7 @@ import { safeValidate } from "@tma.js/init-data";
 import { createDb } from "./db/index.js";
 import * as schema from "./db/schema.js";
 import type { D1Database } from "@cloudflare/workers-types";
+import { and, desc, eq } from "drizzle-orm";
 
 type Bindings = {
   DB: D1Database;
@@ -23,7 +24,7 @@ app.use(
   cors({
     origin: ["https://aslekar-dv1.pages.dev"],
     allowMethods: ["GET", "POST", "OPTIONS"],
-    allowHeaders: ["Content-Type"],
+    allowHeaders: ["Content-Type", "Authorization"],
     maxAge: 86400,
   })
 );
@@ -212,6 +213,117 @@ app.post("/api/telegram/auth", async (c) => {
       {
         success: false,
         message: "Could not save authentication data",
+      },
+      500
+    );
+  }
+});
+
+// دریافت اطلاعات کیف پول کاربر
+app.get("/api/wallet", async (c) => {
+  try {
+    // دریافت شناسه نشست از هدر درخواست
+    const authorization = c.req.header("Authorization");
+    const sessionId = authorization?.startsWith("Bearer ")
+      ? authorization.slice(7).trim()
+      : "";
+
+    if (!sessionId) {
+      return c.json(
+        { success: false, message: "Authentication required" },
+        401
+      );
+    }
+
+    const db = createDb(c.env.DB);
+
+    // پیدا کردن کاربر از روی نشست ثبت‌شده در دیتابیس
+    const session = await db
+      .select({
+        telegramUserId: schema.telegramMiniappSessions.telegramUserId,
+      })
+      .from(schema.telegramMiniappSessions)
+      .where(eq(schema.telegramMiniappSessions.id, sessionId))
+      .limit(1)
+      .get();
+
+    if (!session) {
+      return c.json(
+        { success: false, message: "Invalid session" },
+        401
+      );
+    }
+
+    // پیدا کردن کیف پول کاربر
+    const wallet = await db
+      .select()
+      .from(schema.wallets)
+      .where(eq(schema.wallets.telegramUserId, session.telegramUserId))
+      .limit(1)
+      .get();
+
+    // اگر کیف پولی وجود نداشته باشد، همه موجودی‌ها صفر هستند
+    if (!wallet) {
+      return c.json({
+        success: true,
+        wallet: {
+          currency: null,
+          balance: 0,
+          giftBalance: 0,
+          refundBalance: 0,
+          purchasedBalance: 0,
+        },
+        transactions: [],
+      });
+    }
+
+    // دریافت شش تراکنش آخر همین کیف پول
+    const transactions = await db
+      .select({
+        id: schema.walletTransactions.id,
+        balanceType: schema.walletTransactions.balanceType,
+        amount: schema.walletTransactions.amount,
+        sourceType: schema.walletTransactions.sourceType,
+        description: schema.walletTransactions.description,
+        orderId: schema.walletTransactions.orderId,
+        createdAt: schema.walletTransactions.createdAt,
+      })
+      .from(schema.walletTransactions)
+      .where(
+        and(
+          eq(schema.walletTransactions.walletId, wallet.id),
+          eq(
+            schema.walletTransactions.telegramUserId,
+            session.telegramUserId
+          )
+        )
+      )
+      .orderBy(desc(schema.walletTransactions.createdAt))
+      .limit(6)
+      .all();
+
+    const giftBalance = Number(wallet.giftBalance ?? 0);
+    const refundBalance = Number(wallet.refundBalance ?? 0);
+    const purchasedBalance = Number(wallet.purchasedBalance ?? 0);
+
+    return c.json({
+      success: true,
+      wallet: {
+        currency: wallet.currency,
+        balance: giftBalance + refundBalance + purchasedBalance,
+        giftBalance,
+        refundBalance,
+        purchasedBalance,
+      },
+      transactions,
+    });
+  } catch (error) {
+    console.error("Wallet API error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not load wallet",
       },
       500
     );
