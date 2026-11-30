@@ -258,7 +258,12 @@ const profileHeaderImageUrl = profileHeaderImages[profileHeaderImagePath];
     backgroundRepeat: "no-repeat",
   }}
 >
-        {isPremium && (
+        <div className="profile-brand">
+  <span className="profile-brand__symbol">✦</span>
+  <span>Original Net</span>
+</div>
+
+{isPremium && (
   <div className="profile-banner__premium">
     <span className="profile-premium">
       <Star size={14} fill="currentColor" />

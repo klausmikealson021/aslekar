@@ -673,7 +673,7 @@
 
   .profile-banner__premium {
   top: 10px;
-  left: 15px;
+  right: 15px;
 }
 
   .profile-layout {
@@ -974,7 +974,7 @@
   position: absolute;
   z-index: 2;
   top: 13px;
-  left: 25px;
+  right: 25px;
 }
 
 .profile-banner__premium .profile-premium {
