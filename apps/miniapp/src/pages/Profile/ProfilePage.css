@@ -189,16 +189,6 @@
   font-weight: 800;
 }
 
-.profile-user__identity {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0;
-  color: var(--profile-muted);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
 .profile-premium {
   display: inline-flex;
   align-items: center;
@@ -743,11 +733,6 @@
 
   .profile-user__details h1 {
     font-size: 19px;
-  }
-
-  .profile-user__identity {
-    justify-content: center;
-    font-size: 11px;
   }
 
   .profile-premium {

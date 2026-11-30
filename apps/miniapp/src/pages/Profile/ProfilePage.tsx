@@ -294,12 +294,6 @@ const profileHeaderImageUrl = profileHeaderImages[profileHeaderImagePath];
           <div className="profile-user__details">
             <h1>{fullName}</h1>
 
-            <p className="profile-user__identity" dir="ltr">
-              {username}
-              <span>·</span>
-              ID: {profile.telegramUserId}
-            </p>
-
             {isPremium && (
               <span className="profile-premium">
                 <Star size={14} fill="currentColor" />
