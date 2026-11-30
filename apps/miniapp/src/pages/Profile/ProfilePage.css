@@ -61,7 +61,8 @@
 
 .profile-banner {
   position: relative;
-  height: 82px;
+  height: auto;
+  aspect-ratio: 1980 / 1080;
   margin: 0 -24px;
   overflow: hidden;
   border-radius: 18px 18px 12px 12px;
@@ -696,7 +697,7 @@
   }
 
   .profile-banner {
-    height: 110px;
+    
     margin: 0 -12px;
   }
 
