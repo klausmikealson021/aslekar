@@ -15,18 +15,9 @@ import {
   CalendarDays,
   ShoppingBag,
   Wallet,
-  ChevronLeft,
-  Send,
-  Gift,
   RefreshCw,
   AlertTriangle,
   Package,
-  Crown,
-  Clock3,
-  CheckCircle2,
-  XCircle,
-  ArrowDownLeft,
-  ArrowUpRight,
 } from "lucide-react";
 
 import "./ProfilePage.css";
@@ -42,95 +33,11 @@ const profileHeaderImages = import.meta.glob(
 
 type ProfileTab = "orders" | "wallet";
 
-type OrderStatus = "completed" | "pending" | "failed";
-
-interface Order {
-  id: string;
-  title: string;
-  subtitle: string;
-  date: string;
-  amount: string;
-  price: string;
-  status: OrderStatus;
-  icon: "telegram" | "star" | "gift";
-}
-
-interface Transaction {
-  id: string;
-  title: string;
-  date: string;
-  amount: string;
-  description: string;
-  type: "deposit" | "purchase";
-}
-
 interface OriginalNetProfileProps {
   sessionId: string | null;
 }
 
 type ProfileLoadingState = "loading" | "success" | "error";
-
-// اطلاعات سفارش‌ها - فعلاً آزمایشی
-const orders: Order[] = [
-  {
-    id: "ON-1024",
-    title: "Telegram Premium",
-    subtitle: "اشتراک پریمیوم",
-    date: "1403/05/20",
-    amount: "100 Stars",
-    price: "4.99 $",
-    status: "completed",
-    icon: "telegram",
-  },
-  {
-    id: "ON-1023",
-    title: "Stars Package",
-    subtitle: "بسته ستاره",
-    date: "1403/05/18",
-    amount: "500 Stars",
-    price: "19.99 $",
-    status: "completed",
-    icon: "star",
-  },
-  {
-    id: "ON-1022",
-    title: "Premium Gift",
-    subtitle: "کادوی پریمیوم",
-    date: "1403/05/15",
-    amount: "250 Stars",
-    price: "9.99 $",
-    status: "pending",
-    icon: "gift",
-  },
-];
-
-// اطلاعات تراکنش‌ها - فعلاً آزمایشی
-const transactions: Transaction[] = [
-  {
-    id: "TR-2048",
-    title: "خرید بسته Stars",
-    date: "1403/05/20",
-    amount: "500 Stars",
-    description: "پرداخت سفارش ON-1023",
-    type: "purchase",
-  },
-  {
-    id: "TR-2047",
-    title: "واریز کیف پول",
-    date: "1403/05/18",
-    amount: "+ 20.00 $",
-    description: "افزایش موجودی کیف پول",
-    type: "deposit",
-  },
-  {
-    id: "TR-2046",
-    title: "خرید Telegram Premium",
-    date: "1403/05/15",
-    amount: "4.99 $",
-    description: "پرداخت سفارش ON-1024",
-    type: "purchase",
-  },
-];
 
 function getFullName(profile: TelegramProfile): string {
   const fullName = [profile.firstName, profile.lastName]
@@ -184,56 +91,6 @@ function getRegistrationDate(createdAt: string | null): string {
   }
 
   return date.toLocaleDateString("fa-IR");
-}
-
-function OrderIcon({ type }: { type: Order["icon"] }) {
-  if (type === "telegram") {
-    return (
-      <span className="profile-order-icon profile-order-icon--telegram">
-        <Send size={23} />
-      </span>
-    );
-  }
-
-  if (type === "gift") {
-    return (
-      <span className="profile-order-icon profile-order-icon--gift">
-        <Gift size={23} />
-      </span>
-    );
-  }
-
-  return (
-    <span className="profile-order-icon profile-order-icon--star">
-      <Star size={25} fill="currentColor" />
-    </span>
-  );
-}
-
-function StatusBadge({ status }: { status: OrderStatus }) {
-  const statusInfo = {
-    completed: {
-      label: "تکمیل‌شده",
-      icon: CheckCircle2,
-    },
-    pending: {
-      label: "در انتظار",
-      icon: Clock3,
-    },
-    failed: {
-      label: "ناموفق",
-      icon: XCircle,
-    },
-  }[status];
-
-  const Icon = statusInfo.icon;
-
-  return (
-    <span className={`profile-status profile-status--${status}`}>
-      <Icon size={12} />
-      {statusInfo.label}
-    </span>
-  );
 }
 
 // سربرگ پروفایل با اطلاعات واقعی API
@@ -524,91 +381,6 @@ function ProfileInformation({ profile }: { profile: TelegramProfile }) {
   );
 }
 
-function OrdersList() {
-  return (
-    <div className="profile-list">
-      {orders.map((order) => (
-        <article className="profile-order-row" key={order.id}>
-          <OrderIcon type={order.icon} />
-
-          <div className="profile-order-row__name">
-            <strong>{order.title}</strong>
-            <span>{order.subtitle}</span>
-          </div>
-
-          <StatusBadge status={order.status} />
-
-          <div className="profile-order-row__price">
-            <strong>{order.amount}</strong>
-            <span dir="ltr">{order.price}</span>
-          </div>
-
-          <time className="profile-order-row__date">{order.date}</time>
-
-          <button
-            className="profile-row-action"
-            type="button"
-            aria-label={`جزئیات سفارش ${order.id}`}
-            onClick={() => window.alert(`شماره سفارش: ${order.id}`)}
-          >
-            <ChevronLeft size={19} />
-          </button>
-        </article>
-      ))}
-    </div>
-  );
-}
-
-function WalletList() {
-  return (
-    <div className="profile-list">
-      {transactions.map((transaction) => {
-        const isDeposit = transaction.type === "deposit";
-
-        return (
-          <article className="profile-transaction-row" key={transaction.id}>
-            <span
-              className={[
-                "profile-transaction-icon",
-                isDeposit
-                  ? "profile-transaction-icon--deposit"
-                  : "profile-transaction-icon--purchase",
-              ].join(" ")}
-            >
-              {isDeposit ? (
-                <ArrowDownLeft size={21} />
-              ) : (
-                <ArrowUpRight size={21} />
-              )}
-            </span>
-
-            <div className="profile-transaction-row__name">
-              <strong>{transaction.title}</strong>
-              <span>{transaction.description}</span>
-            </div>
-
-            <div className="profile-transaction-row__amount">
-              <strong className={isDeposit ? "is-positive" : ""}>
-                {transaction.amount}
-              </strong>
-              <span>{transaction.date}</span>
-            </div>
-
-            <button
-              className="profile-row-action"
-              type="button"
-              aria-label={`جزئیات تراکنش ${transaction.id}`}
-              onClick={() => window.alert(`شماره تراکنش: ${transaction.id}`)}
-            >
-              <ChevronLeft size={19} />
-            </button>
-          </article>
-        );
-      })}
-    </div>
-  );
-}
-
 function ActivitySection() {
   const [activeTab, setActiveTab] = useState<ProfileTab>("orders");
 
@@ -639,7 +411,11 @@ function ActivitySection() {
       </div>
 
       <div className="profile-tab-content">
-        {activeTab === "orders" ? <OrdersList /> : <WalletList />}
+        {activeTab === "orders" ? (
+          <EmptyState type="orders" />
+        ) : (
+          <EmptyState type="wallet" />
+        )}
       </div>
     </section>
   );
@@ -695,17 +471,6 @@ function EmptyState({
         </button>
       )}
     </div>
-  );
-}
-
-function ProfileSidebar() {
-  return (
-    <aside className="profile-sidebar">
-      <EmptyState type="loading" />
-      <EmptyState type="orders" />
-      <EmptyState type="error" />
-      <EmptyState type="wallet" />
-    </aside>
   );
 }
 
@@ -773,8 +538,6 @@ export default function OriginalNetProfile({
 
           <ActivitySection />
         </div>
-
-        <ProfileSidebar />
       </div>
     </main>
   );
