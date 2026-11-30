@@ -671,6 +671,11 @@
     padding: 12px 10px 30px;
   }
 
+  .profile-banner__premium {
+  top: 10px;
+  left: 15px;
+}
+
   .profile-layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
@@ -963,4 +968,15 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+.profile-banner__premium {
+  position: absolute;
+  z-index: 2;
+  top: 13px;
+  left: 25px;
+}
+
+.profile-banner__premium .profile-premium {
+  margin-top: 0;
 }

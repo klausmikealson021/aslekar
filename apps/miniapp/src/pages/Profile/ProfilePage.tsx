@@ -258,10 +258,15 @@ const profileHeaderImageUrl = profileHeaderImages[profileHeaderImagePath];
     backgroundRepeat: "no-repeat",
   }}
 >
-        <div className="profile-brand">
-          <span className="profile-brand__symbol">✦</span>
-          <span>Original Net</span>
-        </div>
+        {isPremium && (
+  <div className="profile-banner__premium">
+    <span className="profile-premium">
+      <Star size={14} fill="currentColor" />
+      دارای Telegram Premium
+      <Crown size={12} />
+    </span>
+  </div>
+)}
       </div>
 
       <div className="profile-hero__content">
@@ -293,14 +298,6 @@ const profileHeaderImageUrl = profileHeaderImages[profileHeaderImagePath];
 
           <div className="profile-user__details">
             <h1>{fullName}</h1>
-
-            {isPremium && (
-              <span className="profile-premium">
-                <Star size={14} fill="currentColor" />
-                دارای Telegram Premium
-                <Crown size={12} />
-              </span>
-            )}
           </div>
         </div>
 
