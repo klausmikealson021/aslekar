@@ -130,7 +130,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  margin-top: -32px;
+  margin-top: -40px;
 }
 
 .profile-user {
@@ -715,7 +715,7 @@
     flex-direction: column;
     align-items: stretch;
     gap: 13px;
-    margin-top: -26px;
+    margin-top: -31px;
   }
 
   .profile-user {
