@@ -3,6 +3,7 @@ import { fetchTelegramProfile } from "../../telegram/auth";
 import type { TelegramProfile } from "../../telegram/auth";
 import premiumStarImage from "../../../../../assets/images/profile/profile heder/PremiumStar-for-heder-profile.png?url";
 import ownerBackgroundVideo from "../../../../../assets/images/profile/profile heder/owner-bg.mp4?url";
+import starsBoxIcon from "../../../../../assets/images/profile/stars-icon-for-stars-box.png?url";
 
 import {
   UserRound,
@@ -414,10 +415,16 @@ function ProfileHeader({ profile }: { profile: TelegramProfile }) {
             <h1>{fullName}</h1>
           </div>
         </div>
-
         <div className="profile-stars-card">
           <div className="profile-stars-card__icon">
-            <Star size={48} fill="currentColor" strokeWidth={1.2} />
+            <img
+              className="profile-stars-card__image"
+              src={starsBoxIcon}
+              alt="Telegram Stars"
+            />
+            <span className="profile-stars-card__sparkle profile-stars-card__sparkle--one" />
+            <span className="profile-stars-card__sparkle profile-stars-card__sparkle--two" />
+            <span className="profile-stars-card__sparkle profile-stars-card__sparkle--three" />
           </div>
 
           <div className="profile-stars-card__content">
