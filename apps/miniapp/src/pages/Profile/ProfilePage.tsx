@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { fetchTelegramProfile } from "../../telegram/auth";
 import type { TelegramProfile } from "../../telegram/auth";
+import premiumStarImage from "../../../../../assets/images/profile/profile heder/PremiumStar-for-heder-profile.png?url";
 
 import {
   UserRound,
@@ -266,9 +267,14 @@ const profileHeaderImageUrl = profileHeaderImages[profileHeaderImagePath];
 {isPremium && (
   <div className="profile-banner__premium">
     <span className="profile-premium">
-      <Star size={14} fill="currentColor" />
-      دارای Telegram Premium
-      <Crown size={12} />
+      <img
+        className="profile-premium__icon"
+        src={premiumStarImage}
+        alt=""
+      />
+      <span className="profile-premium__text">
+        Premium Member
+      </span>
     </span>
   </div>
 )}

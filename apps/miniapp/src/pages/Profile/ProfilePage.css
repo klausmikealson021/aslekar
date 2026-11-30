@@ -192,18 +192,42 @@
 .profile-premium {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
   margin-top: 10px;
-  padding: 5px 10px;
-  border: 1px solid rgba(177, 140, 255, 0.18);
-  border-radius: 20px;
-  color: #e7d9ff;
-  background: rgba(95, 62, 150, 0.17);
-  font-size: 10px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  color: #ffffff;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.9),
+    0 2px 5px rgba(0, 0, 0, 0.65),
+    0 0 10px rgba(255, 255, 255, 0.2);
 }
 
-.profile-premium svg:first-child {
-  color: #b58bff;
+.profile-premium__icon {
+  display: block;
+  width: 23px;
+  height: 23px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
+
+  animation:
+    premium-icon-float 9s ease-in-out infinite,
+    premium-icon-rotate 9s ease-in-out infinite,
+    premium-icon-glow 9s ease-in-out infinite;
+}
+
+.profile-premium__text {
+  display: inline-block;
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  animation: premium-text-type 9s steps(14, end) infinite;
 }
 
 .profile-stars-card {
@@ -979,4 +1003,67 @@
 
 .profile-banner__premium .profile-premium {
   margin-top: 0;
+}
+
+@keyframes premium-text-type {
+  0% {
+    max-width: 0;
+  }
+
+  33.333% {
+    max-width: 120px;
+  }
+
+  100% {
+    max-width: 120px;
+  }
+}
+
+@keyframes premium-icon-float {
+  0%,
+  33.333%,
+  100% {
+    translate: 0 0;
+  }
+
+  16.666% {
+    translate: 0 -3px;
+  }
+
+  50%,
+  83.333% {
+    translate: 0 0;
+  }
+}
+
+@keyframes premium-icon-rotate {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+
+  15% {
+    rotate: -8deg;
+  }
+
+  30% {
+    rotate: 8deg;
+  }
+
+  45% {
+    rotate: 0deg;
+  }
+}
+
+@keyframes premium-icon-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.65));
+  }
+
+  50% {
+    filter:
+      drop-shadow(0 0 5px rgba(255, 220, 130, 0.8))
+      drop-shadow(0 2px 5px rgba(0, 0, 0, 0.65));
+  }
 }
