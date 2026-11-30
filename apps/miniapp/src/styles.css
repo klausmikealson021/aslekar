@@ -92,10 +92,16 @@
   --font-english: "Benne", serif;
   --font-technical: "Space Mono", monospace;
 
-  /* Layout */
+/* Layout */
   --page-padding: 18px;
   --header-height: 68px;
-  --bottom-nav-height: 72px;
+
+  /* Bottom Navigation Safe Area */
+  --bottom-nav-height: 68px;
+  --bottom-nav-bottom-gap: 20px;
+  --bottom-nav-content-gap: 16px;
+
+  --bottom-nav-safe-space: calc(var(--bottom-nav-height) + var(--bottom-nav-bottom-gap) + var(--bottom-nav-content-gap) + env(safe-area-inset-bottom, 0px));
 
   /* Shape */
   --radius-small: 5px;
@@ -174,13 +180,11 @@ svg {
 }
 
 /* Main App Container */
-.app {
+.app,
+.app-shell {
   width: 100%;
   min-height: 100vh;
-  overflow: hidden;
-  padding-bottom: calc(
-    var(--bottom-nav-height) + env(safe-area-inset-bottom)
-  );
+  padding-bottom: var(--bottom-nav-safe-space);
 }
 
 /* =========================================

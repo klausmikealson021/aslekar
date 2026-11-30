@@ -1,5 +1,4 @@
-﻿
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 
 import HomePage from "./pages/Home/HomePage";
 
@@ -17,8 +16,9 @@ import type { TelegramAuthUser } from "./telegram/auth";
 function App() {
   const authStarted = useRef(false);
 
-  const [telegramUser, setTelegramUser] =
-    useState<TelegramAuthUser | null>(null);
+  const [telegramUser, setTelegramUser] = useState<TelegramAuthUser | null>(
+    null,
+  );
 
   const [sessionId, setSessionId] = useState<string | null>(null);
 
@@ -35,16 +35,11 @@ function App() {
           setTelegramUser(result.user);
           setSessionId(result.sessionId);
 
-          console.info(
-            "[Original Net] Telegram authentication successful."
-          );
+          console.info("[Original Net] Telegram authentication successful.");
         }
       })
       .catch((error) => {
-        console.error(
-          "[Original Net] Authentication error:",
-          error
-        );
+        console.error("[Original Net] Authentication error:", error);
       });
   }, []);
 
@@ -57,18 +52,15 @@ function App() {
   } else if (currentPath === "/collectible-gifts") {
     currentPage = <AllCollectibleGiftsPage />;
   } else if (currentPath === "/profile") {
-  currentPage = <OriginalNetProfile sessionId={sessionId} />;
+    currentPage = <OriginalNetProfile sessionId={sessionId} />;
   } else {
     currentPage = (
-      <HomePage
-        telegramUser={telegramUser}
-        sessionId={sessionId}
-      />
+      <HomePage telegramUser={telegramUser} sessionId={sessionId} />
     );
   }
 
   return (
-    <div className="app-shell" style={{ paddingBottom: "110px" }}>
+    <div className="app-shell">
       {currentPage}
 
       <BottomNavigation />

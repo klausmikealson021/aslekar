@@ -1,12 +1,10 @@
+import { useEffect, useRef, useState } from "react";
 
-import {
-  Home,
-  Send,
-  UserRound,
-  Headset,
-} from "lucide-react";
+import { Home, Send, UserRound, Headset } from "lucide-react";
 
 import "./BottomNavigation.css";
+
+import { openTelegramUrl } from "../../../../telegram/links";
 
 const navigationItems = [
   {
@@ -32,44 +30,96 @@ const navigationItems = [
   },
 ];
 
+const TRANSITION_DURATION = 650;
+
 export default function BottomNavigation() {
   const currentPath = window.location.pathname;
 
-  const activeItem =
-    currentPath === "/profile" ? "profile" : "home";
+  const activeItem = currentPath === "/profile" ? "profile" : "home";
+
+  const [transitioningItem, setTransitioningItem] = useState<string | null>(
+    null,
+  );
+
+  const transitionTimer = useRef<number | null>(null);
+
+  const displayedItem = transitioningItem ?? activeItem;
+
+  const activeIndex = navigationItems.findIndex(
+    (item) => item.id === displayedItem,
+  );
+
+  useEffect(() => {
+    return () => {
+      if (transitionTimer.current !== null) {
+        window.clearTimeout(transitionTimer.current);
+      }
+    };
+  }, []);
 
   const handleNavigation = (id: string) => {
-    if (id === "telegram" || id === "support") {
+    if (id === "support") {
+      openTelegramUrl("https://t.me/mikealson_og");
       return;
     }
 
-    if (id === "home") {
-      if (currentPath !== "/") {
-        window.location.href = "/";
+    if (id === "telegram") {
+      return;
+    }
+
+    if (transitionTimer.current !== null) {
+      return;
+    }
+
+    if (id === activeItem && id !== "home") {
+      return;
+    }
+
+    setTransitioningItem(id);
+
+    transitionTimer.current = window.setTimeout(() => {
+      transitionTimer.current = null;
+
+      if (id === "home") {
+        if (currentPath !== "/") {
+          window.location.href = "/";
+          return;
+        }
+
+        window.scrollTo({
+          top: 0,
+          behavior: "smooth",
+        });
+
+        setTransitioningItem(null);
         return;
       }
 
-      window.scrollTo({
-        top: 0,
-        behavior: "smooth",
-      });
-
-      return;
-    }
-
-    if (id === "profile" && currentPath !== "/profile") {
-      window.location.href = "/profile";
-    }
+      if (id === "profile" && currentPath !== "/profile") {
+        window.location.href = "/profile";
+      }
+    }, TRANSITION_DURATION);
   };
 
   return (
-    <nav className="bottom-navigation" aria-label="منوی اصلی">
+    <nav
+      className="bottom-navigation"
+      aria-label="منوی اصلی"
+      style={
+        {
+          "--active-index": activeIndex,
+        } as React.CSSProperties
+      }
+    >
       <div className="bottom-navigation__glow" />
+
+      <div className="bottom-navigation__indicator" aria-hidden="true" />
 
       {navigationItems.map((item) => {
         const Icon = item.icon;
-        const isActive = activeItem === item.id;
+        const isActive = displayedItem === item.id;
         const isComing = item.status === "coming";
+        const isTransitioning = transitioningItem === item.id;
 
         return (
           <button
@@ -79,27 +129,21 @@ export default function BottomNavigation() {
               "bottom-navigation__item",
               isActive ? "is-active" : "",
               isComing ? "is-coming" : "",
+              isTransitioning ? "is-transitioning" : "",
             ].join(" ")}
             onClick={() => handleNavigation(item.id)}
-            aria-current={isActive ? "page" : undefined}
-            aria-label={
-              isComing ? `${item.label}، در حال توسعه` : item.label
-            }
+            aria-current={activeItem === item.id ? "page" : undefined}
+            aria-label={isComing ? `${item.label}، در حال توسعه` : item.label}
+            disabled={transitioningItem !== null || isComing}
           >
-            <span className="bottom-navigation__indicator" />
-
             <span className="bottom-navigation__icon">
               <Icon size={21} strokeWidth={1.8} />
             </span>
 
             {isComing ? (
-              <span className="bottom-navigation__status">
-                در حال توسعه
-              </span>
+              <span className="bottom-navigation__status">در حال توسعه</span>
             ) : (
-              <span className="bottom-navigation__label">
-                {item.label}
-              </span>
+              <span className="bottom-navigation__label">{item.label}</span>
             )}
           </button>
         );

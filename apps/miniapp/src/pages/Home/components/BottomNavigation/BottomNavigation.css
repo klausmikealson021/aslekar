@@ -1,7 +1,7 @@
-
 .bottom-navigation {
   --nav-gold: #b1843e;
   --nav-burgundy: #692737;
+  --nav-transition: 650ms;
 
   position: fixed;
   z-index: 1000;
@@ -21,12 +21,10 @@
   isolation: isolate;
 
   background:
-    linear-gradient(
-      135deg,
+    linear-gradient(135deg,
       rgba(48, 48, 52, 0.91),
       rgba(25, 24, 27, 0.96) 55%,
-      rgba(43, 29, 34, 0.94)
-    );
+      rgba(43, 29, 34, 0.94));
 
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 22px;
@@ -51,12 +49,10 @@
   border-radius: inherit;
   pointer-events: none;
 
-  background: linear-gradient(
-    115deg,
-    transparent 15%,
-    rgba(255, 255, 255, 0.07) 48%,
-    transparent 80%
-  );
+  background: linear-gradient(115deg,
+      transparent 15%,
+      rgba(255, 255, 255, 0.07) 48%,
+      transparent 80%);
 }
 
 .bottom-navigation::after {
@@ -67,12 +63,10 @@
   right: 15%;
   height: 1px;
 
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(225, 190, 126, 0.55),
-    transparent
-  );
+  background: linear-gradient(90deg,
+      transparent,
+      rgba(225, 190, 126, 0.55),
+      transparent);
 }
 
 .bottom-navigation__glow {
@@ -90,8 +84,58 @@
   pointer-events: none;
 }
 
+/* نشانگر مشترک و متحرک */
+.bottom-navigation__indicator {
+  position: absolute;
+  z-index: 0;
+
+  top: 9px;
+  right: 8px;
+
+  width: calc((100% - 16px) / 4);
+  height: 35px;
+
+  pointer-events: none;
+
+  transform: translateX(calc(var(--active-index, 0) * -100%));
+
+  transition:
+    transform var(--nav-transition) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bottom-navigation__indicator::before {
+  content: "";
+  position: absolute;
+
+  top: 0;
+  left: 50%;
+
+  width: 43px;
+  height: 35px;
+
+  border: 1px solid rgba(218, 177, 105, 0.4);
+  border-radius: 12px;
+
+  background: linear-gradient(145deg,
+      rgba(177, 132, 62, 0.28),
+      rgba(105, 39, 55, 0.24));
+
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    0 0 13px rgba(177, 132, 62, 0.2),
+    0 0 23px rgba(105, 39, 55, 0.13);
+
+  transform: translateX(-50%);
+
+  transition:
+    box-shadow 350ms ease,
+    background 350ms ease;
+}
+
+/* دکمه‌ها */
 .bottom-navigation__item {
   position: relative;
+  z-index: 1;
 
   display: flex;
   align-items: center;
@@ -117,35 +161,12 @@
     transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.bottom-navigation__indicator {
-  position: absolute;
-  z-index: -1;
-
-  top: 3px;
-  left: 50%;
-
-  width: 43px;
-  height: 35px;
-
-  border: 1px solid transparent;
-  border-radius: 12px;
-
-  background: linear-gradient(
-    145deg,
-    rgba(177, 132, 62, 0.23),
-    rgba(105, 39, 55, 0.2)
-  );
-
-  opacity: 0;
-  transform: translateX(-50%) scale(0.65, 0.8);
-
-  transition:
-    opacity 250ms ease,
-    transform 450ms cubic-bezier(0.2, 1.4, 0.4, 1),
-    border-color 300ms ease,
-    box-shadow 350ms ease;
+.bottom-navigation__item:disabled {
+  opacity: 1;
+  cursor: default;
 }
 
+/* آیکون */
 .bottom-navigation__icon {
   display: flex;
   align-items: center;
@@ -160,6 +181,7 @@
     filter 300ms ease;
 }
 
+/* عنوان */
 .bottom-navigation__label {
   font-size: 12px;
   line-height: 1;
@@ -173,20 +195,9 @@
     transform 300ms ease;
 }
 
+/* دکمه فعال */
 .bottom-navigation__item.is-active {
   color: #f3e8d5;
-}
-
-.bottom-navigation__item.is-active .bottom-navigation__indicator {
-  opacity: 1;
-  transform: translateX(-50%) scale(1);
-
-  border-color: rgba(218, 177, 105, 0.4);
-
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.13),
-    0 0 13px rgba(177, 132, 62, 0.2),
-    0 0 23px rgba(105, 39, 55, 0.13);
 }
 
 .bottom-navigation__item.is-active .bottom-navigation__icon {
@@ -200,7 +211,21 @@
   transform: translateY(0);
 }
 
-/* برچسب تلگرام */
+/* انیمیشن ورود به دکمه مقصد */
+.bottom-navigation__item.is-transitioning {
+  color: #f3e8d5;
+}
+
+.bottom-navigation__item.is-transitioning .bottom-navigation__icon {
+  animation: navigation-icon-arrive 650ms cubic-bezier(0.2, 1, 0.3, 1) both;
+}
+
+.bottom-navigation__item.is-transitioning .bottom-navigation__label {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* برچسب تلگرام و پشتیبانی */
 .bottom-navigation__status {
   color: #d9b16e;
   font-size: 10px;
@@ -215,28 +240,29 @@
 }
 
 /* تعاملات */
-.bottom-navigation__item:active {
-  transform: scale(0.91);
+.bottom-navigation__item:active:not(:disabled) {
+  transform: scale(0.94);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .bottom-navigation__item:not(.is-active):hover {
+  .bottom-navigation__item:not(.is-active):not(:disabled):hover {
     color: #e7c58e;
     transform: translateY(-2px);
   }
 
-  .bottom-navigation__item:not(.is-active):hover .bottom-navigation__icon {
+  .bottom-navigation__item:not(.is-active):not(:disabled):hover .bottom-navigation__icon {
     transform: scale(1.12);
     filter: drop-shadow(0 0 5px rgba(177, 132, 62, 0.35));
   }
 
-  .bottom-navigation__item.is-active:hover .bottom-navigation__indicator {
+  .bottom-navigation__item.is-active:hover~.bottom-navigation__indicator::before {
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.17),
       0 0 20px rgba(177, 132, 62, 0.27);
   }
 }
 
+/* انیمیشن ورود منو */
 @keyframes navigation-enter {
   from {
     opacity: 0;
@@ -251,6 +277,29 @@
   }
 }
 
+/* انیمیشن آیکون مقصد */
+@keyframes navigation-icon-arrive {
+  0% {
+    transform: translateY(2px) scale(0.82);
+    filter: drop-shadow(0 0 0 transparent);
+  }
+
+  45% {
+    transform: translateY(-3px) scale(1.2);
+    filter: drop-shadow(0 0 10px rgba(218, 177, 105, 0.65));
+  }
+
+  75% {
+    transform: translateY(0) scale(0.97);
+  }
+
+  100% {
+    transform: translateY(-1px) scale(1.08);
+    filter: drop-shadow(0 0 6px rgba(177, 132, 62, 0.5));
+  }
+}
+
+/* نمایشگرهای کوچک */
 @media (max-width: 360px) {
   .bottom-navigation {
     width: calc(100% - 32px);
@@ -264,10 +313,13 @@
   }
 }
 
+/* کاهش حرکت برای تنظیمات دسترس‌پذیری */
 @media (prefers-reduced-motion: reduce) {
+
   .bottom-navigation,
   .bottom-navigation__item,
   .bottom-navigation__indicator,
+  .bottom-navigation__indicator::before,
   .bottom-navigation__icon,
   .bottom-navigation__label {
     animation: none !important;
