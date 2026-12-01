@@ -475,6 +475,7 @@ export const telegramMiniappUsers = sqliteTable(
 
 
 // 2. اطلاعات هر بار ورود و محیط اجرای Mini App
+
 export const telegramMiniappSessions = sqliteTable(
   "telegram_miniapp_sessions",
   {
@@ -490,6 +491,21 @@ export const telegramMiniappSessions = sqliteTable(
     queryId: text("query_id"),
     chatJoinRequestQueryId: text("chat_join_request_query_id"),
     startParam: text("start_param"),
+
+    // امنیت و مدیریت نشست
+    tokenHash: text("token_hash"),
+
+    expiresAt: integer("expires_at", {
+      mode: "timestamp_ms"
+    }),
+
+    lastActivityAt: integer("last_activity_at", {
+      mode: "timestamp_ms"
+    }),
+
+    revokedAt: integer("revoked_at", {
+      mode: "timestamp_ms"
+    }),
 
     // اطلاعات محیط و چت
     launchChatType: text("launch_chat_type"),
@@ -507,12 +523,15 @@ export const telegramMiniappSessions = sqliteTable(
     receiverLastName: text("receiver_last_name"),
     receiverUsername: text("receiver_username"),
     receiverLanguageCode: text("receiver_language_code"),
+
     receiverIsBot: integer("receiver_is_bot", {
       mode: "boolean"
     }),
+
     receiverIsPremium: integer("receiver_is_premium", {
       mode: "boolean"
     }),
+
     receiverPhotoUrl: text("receiver_photo_url"),
 
     // اطلاعات محیط اجرای تلگرام
@@ -537,9 +556,22 @@ export const telegramMiniappSessions = sqliteTable(
       .on(table.telegramUserId),
 
     index("telegram_miniapp_sessions_auth_date_idx")
-      .on(table.authDate)
+      .on(table.authDate),
+
+    uniqueIndex("telegram_miniapp_sessions_token_hash_unique")
+      .on(table.tokenHash),
+
+    index("telegram_miniapp_sessions_expires_at_idx")
+      .on(table.expiresAt),
+
+    index("telegram_miniapp_sessions_last_activity_idx")
+      .on(table.lastActivityAt),
+
+    index("telegram_miniapp_sessions_revoked_at_idx")
+      .on(table.revokedAt)
   ]
 );
+
 
 
 // 3. اطلاعات تکمیلی، مجوزها و داده‌های قابل توسعه

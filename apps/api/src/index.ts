@@ -1,5 +1,6 @@
 ﻿
 import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
 import { cors } from "hono/cors";
 import { safeValidate } from "@tma.js/init-data";
 import { createDb } from "./db/index.js";
@@ -15,8 +16,188 @@ type Bindings = {
   JWT_SECRET: string;
   TELEGRAM_BOT_TOKEN: string;
 };
+type AuthenticatedSession = {
+  id: string;
+  telegramUserId: string;
+  expiresAt: Date | null;
+  lastActivityAt: Date | null;
+  revokedAt: Date | null;
+};
 
-const app = new Hono<{ Bindings: Bindings }>();
+const app = new Hono<{
+  Bindings: Bindings;
+  Variables: {
+    session: AuthenticatedSession;
+  };
+}>();
+
+// Session configuration
+const SESSION_MAX_AGE_DAYS = 30;
+const SESSION_IDLE_TIMEOUT_DAYS = 7;
+const SESSION_ACTIVITY_UPDATE_INTERVAL_MINUTES = 15;
+
+type SessionValidityFields = {
+  expiresAt: Date | null;
+  lastActivityAt: Date | null;
+  revokedAt: Date | null;
+};
+
+// Generate a cryptographically secure session token
+function generateSessionToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+
+  return Array.from(bytes, (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
+// Generate SHA-256 hash of a session token
+async function hashSessionToken(token: string): Promise<string> {
+  const data = new TextEncoder().encode(token);
+  const hash = await crypto.subtle.digest("SHA-256", data);
+
+  return Array.from(new Uint8Array(hash), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
+// Check whether a session is invalid
+function isSessionInvalid(
+  session: SessionValidityFields,
+  now: Date
+): boolean {
+  if (session.revokedAt !== null) {
+    return true;
+  }
+
+  if (
+    !session.expiresAt ||
+    session.expiresAt.getTime() <= now.getTime()
+  ) {
+    return true;
+  }
+
+  const idleExpiration =
+    now.getTime() -
+    SESSION_IDLE_TIMEOUT_DAYS * 24 * 60 * 60 * 1000;
+
+  if (
+    !session.lastActivityAt ||
+    session.lastActivityAt.getTime() <= idleExpiration
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+
+const sessionAuth = createMiddleware<{
+  Bindings: Bindings;
+  Variables: {
+    session: AuthenticatedSession;
+  };
+}>(async (c, next) => {
+  try {
+    // دریافت توکن از هدر Authorization
+    const authorization = c.req.header("Authorization");
+
+    const sessionToken = authorization?.startsWith("Bearer ")
+      ? authorization.slice(7).trim()
+      : "";
+
+    if (!sessionToken) {
+      return c.json(
+        {
+          success: false,
+          message: "Authentication required",
+        },
+        401
+      );
+    }
+
+    // محاسبه هش توکن
+    const tokenHash = await hashSessionToken(sessionToken);
+
+    const db = createDb(c.env.DB);
+
+    // پیدا کردن نشست در دیتابیس
+    const session = await db
+      .select({
+        id: schema.telegramMiniappSessions.id,
+        telegramUserId:
+          schema.telegramMiniappSessions.telegramUserId,
+        expiresAt: schema.telegramMiniappSessions.expiresAt,
+        lastActivityAt:
+          schema.telegramMiniappSessions.lastActivityAt,
+        revokedAt: schema.telegramMiniappSessions.revokedAt,
+      })
+      .from(schema.telegramMiniappSessions)
+      .where(
+        eq(schema.telegramMiniappSessions.tokenHash, tokenHash)
+      )
+      .limit(1)
+      .get();
+
+    if (!session) {
+      return c.json(
+        {
+          success: false,
+          message: "Invalid session",
+        },
+        401
+      );
+    }
+
+    const now = new Date();
+
+    // بررسی انقضا، عدم فعالیت و لغو نشست
+    if (isSessionInvalid(session, now)) {
+      return c.json(
+        {
+          success: false,
+          message: "Session expired or revoked",
+        },
+        401
+      );
+    }
+
+    // به‌روزرسانی زمان فعالیت حداکثر هر ۱۵ دقیقه
+    const activityUpdateInterval =
+      SESSION_ACTIVITY_UPDATE_INTERVAL_MINUTES * 60 * 1000;
+
+    if (
+      session.lastActivityAt &&
+      now.getTime() - session.lastActivityAt.getTime() >=
+        activityUpdateInterval
+    ) {
+      await db
+        .update(schema.telegramMiniappSessions)
+        .set({ lastActivityAt: now })
+        .where(
+          eq(schema.telegramMiniappSessions.id, session.id)
+        );
+
+      session.lastActivityAt = now;
+    }
+
+    // انتقال اطلاعات نشست معتبر به مسیر بعدی
+    c.set("session", session);
+
+    await next();
+  } catch (error) {
+    console.error("Session authentication error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not authenticate session",
+      },
+      500
+    );
+  }
+});
+
 
 // Generate a unique public ID for Telegram users
 function generatePublicId(): string {
@@ -102,7 +283,10 @@ app.post("/api/telegram/auth", async (c) => {
 
   if (!c.env.TELEGRAM_BOT_TOKEN) {
     return c.json(
-      { success: false, message: "Authentication service is not configured" },
+      {
+        success: false,
+        message: "Authentication service is not configured",
+      },
       500
     );
   }
@@ -127,7 +311,10 @@ app.post("/api/telegram/auth", async (c) => {
 
   if (!telegramUser) {
     return c.json(
-      { success: false, message: "Telegram user information is missing" },
+      {
+        success: false,
+        message: "Telegram user information is missing",
+      },
       401
     );
   }
@@ -136,7 +323,8 @@ app.post("/api/telegram/auth", async (c) => {
     const db = createDb(c.env.DB);
     const now = new Date();
     const telegramUserId = String(telegramUser.id);
-    const profileHeaderImage = `${Math.floor(Math.random() * 18) + 1}.webp`;
+    const profileHeaderImage =
+      `${Math.floor(Math.random() * 18) + 1}.webp`;
 
     // ثبت یا به‌روزرسانی اطلاعات اصلی کاربر
     await db
@@ -183,6 +371,7 @@ app.post("/api/telegram/auth", async (c) => {
 
     // تاریخ احراز هویت تلگرام
     const authDateValue = result.data.auth_date;
+
     const authDate =
       authDateValue instanceof Date
         ? Math.floor(authDateValue.getTime() / 1000)
@@ -190,19 +379,83 @@ app.post("/api/telegram/auth", async (c) => {
           ? authDateValue
           : null;
 
-    // ثبت یک نشست جدید برای این ورود
-    const sessionId = crypto.randomUUID();
+    // ساخت توکن امن نشست
+    const sessionId = generateSessionToken();
 
-    await db.insert(schema.telegramMiniappSessions).values({
-      id: sessionId,
-      telegramUserId,
-      authDate,
-      canSendAfter: result.data.can_send_after ?? null,
-      queryId: result.data.query_id ?? null,
-      startParam: result.data.start_param ?? null,
-      chatInstance: result.data.chat_instance ?? null,
-      createdAt: now,
-    });
+    // محاسبه هش توکن برای ذخیره در دیتابیس
+    const tokenHash = await hashSessionToken(sessionId);
+
+    // تعیین حداکثر عمر نشست: ۳۰ روز
+    const expiresAt = new Date(
+      now.getTime() +
+        SESSION_MAX_AGE_DAYS * 24 * 60 * 60 * 1000
+    );
+
+// ساخت شناسه داخلی نشست
+const sessionRowId = crypto.randomUUID();
+
+// محاسبه مرز زمانی نشست‌های فعال
+const idleExpiration =
+  now.getTime() -
+  SESSION_IDLE_TIMEOUT_DAYS * 24 * 60 * 60 * 1000;
+
+// مرحله اول: باطل کردن نشست‌های قدیمی‌تر
+// فقط چهار نشست فعال و جدیدتر حفظ می‌شوند.
+const revokeOldSessions = c.env.DB.prepare(`
+  UPDATE telegram_miniapp_sessions
+  SET revoked_at = ?
+  WHERE id IN (
+    SELECT id
+    FROM telegram_miniapp_sessions
+    WHERE telegram_user_id = ?
+      AND revoked_at IS NULL
+      AND expires_at > ?
+      AND last_activity_at > ?
+    ORDER BY created_at DESC, id DESC
+    LIMIT -1 OFFSET 4
+  )
+`).bind(
+  now.getTime(),
+  telegramUserId,
+  now.getTime(),
+  idleExpiration
+);
+
+// مرحله دوم: ثبت نشست جدید
+const insertNewSession = c.env.DB.prepare(`
+  INSERT INTO telegram_miniapp_sessions (
+    id,
+    telegram_user_id,
+    token_hash,
+    last_activity_at,
+    expires_at,
+    auth_date,
+    can_send_after,
+    query_id,
+    start_param,
+    chat_instance,
+    created_at
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`).bind(
+  sessionRowId,
+  telegramUserId,
+  tokenHash,
+  now.getTime(),
+  expiresAt.getTime(),
+  authDate,
+  result.data.can_send_after ?? null,
+  result.data.query_id ?? null,
+  result.data.start_param ?? null,
+  result.data.chat_instance ?? null,
+  now.getTime()
+);
+
+// اجرای اتمیک هر دو عملیات در D1
+await c.env.DB.batch([
+  revokeOldSessions,
+  insertNewSession,
+]);
+
 
     return c.json({
       success: true,
@@ -236,41 +489,16 @@ app.post("/api/telegram/auth", async (c) => {
   }
 });
 
-
 // دریافت اطلاعات پروفایل کاربر
+app.use("/api/profile", sessionAuth);
+app.use("/api/wallet", sessionAuth);
+
 app.get("/api/profile", async (c) => {
   try {
-    // دریافت شناسه نشست از هدر درخواست
-    const authorization = c.req.header("Authorization");
-    const sessionId = authorization?.startsWith("Bearer ")
-      ? authorization.slice(7).trim()
-      : "";
+   // دریافت نشست تأییدشده توسط Middleware مرکزی
+const session = c.get("session");
 
-    if (!sessionId) {
-      return c.json(
-        { success: false, message: "Authentication required" },
-        401
-      );
-    }
-
-    const db = createDb(c.env.DB);
-
-    // پیدا کردن کاربر از روی نشست
-    const session = await db
-      .select({
-        telegramUserId: schema.telegramMiniappSessions.telegramUserId,
-      })
-      .from(schema.telegramMiniappSessions)
-      .where(eq(schema.telegramMiniappSessions.id, sessionId))
-      .limit(1)
-      .get();
-
-    if (!session) {
-      return c.json(
-        { success: false, message: "Invalid session" },
-        401
-      );
-    }
+const db = createDb(c.env.DB);
 
     // دریافت اطلاعات اصلی پروفایل از دیتابیس
     const profile = await db
@@ -282,7 +510,8 @@ app.get("/api/profile", async (c) => {
         username: schema.telegramMiniappUsers.username,
         languageCode: schema.telegramMiniappUsers.languageCode,
         photoUrl: schema.telegramMiniappUsers.photoUrl,
-        profileHeaderImage: schema.telegramMiniappUsers.profileHeaderImage,
+        profileHeaderImage:
+          schema.telegramMiniappUsers.profileHeaderImage,
         isPremium: schema.telegramMiniappUsers.isPremium,
         createdAt: schema.telegramMiniappUsers.createdAt,
       })
@@ -302,6 +531,7 @@ app.get("/api/profile", async (c) => {
         404
       );
     }
+
     // بررسی مالک اصلی بودن حساب تلگرام
     const telegramAccount = await db
       .select({
@@ -342,47 +572,21 @@ app.get("/api/profile", async (c) => {
   }
 });
 
-
 // دریافت اطلاعات کیف پول کاربر
 app.get("/api/wallet", async (c) => {
   try {
-    // دریافت شناسه نشست از هدر درخواست
-    const authorization = c.req.header("Authorization");
-    const sessionId = authorization?.startsWith("Bearer ")
-      ? authorization.slice(7).trim()
-      : "";
+    // دریافت نشست تأییدشده توسط Middleware مرکزی
+const session = c.get("session");
 
-    if (!sessionId) {
-      return c.json(
-        { success: false, message: "Authentication required" },
-        401
-      );
-    }
-
-    const db = createDb(c.env.DB);
-
-    // پیدا کردن کاربر از روی نشست ثبت‌شده در دیتابیس
-    const session = await db
-      .select({
-        telegramUserId: schema.telegramMiniappSessions.telegramUserId,
-      })
-      .from(schema.telegramMiniappSessions)
-      .where(eq(schema.telegramMiniappSessions.id, sessionId))
-      .limit(1)
-      .get();
-
-    if (!session) {
-      return c.json(
-        { success: false, message: "Invalid session" },
-        401
-      );
-    }
+const db = createDb(c.env.DB);
 
     // پیدا کردن کیف پول کاربر
     const wallet = await db
       .select()
       .from(schema.wallets)
-      .where(eq(schema.wallets.telegramUserId, session.telegramUserId))
+      .where(
+        eq(schema.wallets.telegramUserId, session.telegramUserId)
+      )
       .limit(1)
       .get();
 
@@ -434,7 +638,8 @@ app.get("/api/wallet", async (c) => {
       success: true,
       wallet: {
         currency: wallet.currency,
-        balance: giftBalance + refundBalance + purchasedBalance,
+        balance:
+          giftBalance + refundBalance + purchasedBalance,
         giftBalance,
         refundBalance,
         purchasedBalance,

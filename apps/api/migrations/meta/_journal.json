@@ -50,6 +50,13 @@
       "when": 1796059388329,
       "tag": "0006_classy_forgotten_one",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796112918344,
+      "tag": "0007_majestic_wallop",
+      "breakpoints": true
     }
   ]
 }
