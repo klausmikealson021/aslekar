@@ -1,4 +1,3 @@
-
 import "./WalletPopup.css";
 
 import { useCallback, useEffect, useState } from "react";
@@ -56,7 +55,7 @@ interface WalletData {
 }
 
 const API_BASE_URL =
-  "https://original-net-api.mute-king-746a.workers.dev";
+  "https://original-net-api-production.mute-king-746a.workers.dev";
 
 const emptyWallet: WalletData = {
   balance: 0,
@@ -78,24 +77,19 @@ const transactionTypeMap: Record<
   reversal: "adjustment",
 };
 
-const transactionTitleMap: Record<
-  WalletApiTransaction["sourceType"],
-  string
-> = {
-  admin_gift: "اعتبار هدیه",
-  coupon: "اعتبار کد تخفیف",
-  order_payment: "پرداخت سفارش",
-  order_refund: "بازگشت وجه سفارش",
-  expiration: "انقضای اعتبار",
-  adjustment: "اصلاح موجودی",
-  reversal: "برگشت تراکنش",
-};
+const transactionTitleMap: Record<WalletApiTransaction["sourceType"], string> =
+  {
+    admin_gift: "اعتبار هدیه",
+    coupon: "اعتبار کد تخفیف",
+    order_payment: "پرداخت سفارش",
+    order_refund: "بازگشت وجه سفارش",
+    expiration: "انقضای اعتبار",
+    adjustment: "اصلاح موجودی",
+    reversal: "برگشت تراکنش",
+  };
 
 function formatTransactionDate(value: string | number): string {
-  const date =
-    typeof value === "number"
-      ? new Date(value)
-      : new Date(value);
+  const date = typeof value === "number" ? new Date(value) : new Date(value);
 
   if (Number.isNaN(date.getTime())) {
     return "نامشخص";
@@ -110,21 +104,16 @@ function formatTransactionDate(value: string | number): string {
   }).format(date);
 }
 
-function mapTransaction(
-  transaction: WalletApiTransaction
-): WalletTransaction {
+function mapTransaction(transaction: WalletApiTransaction): WalletTransaction {
   return {
     id: transaction.id,
     type: transactionTypeMap[transaction.sourceType],
     title: transactionTitleMap[transaction.sourceType],
     description:
-      transaction.description ||
-      transactionTitleMap[transaction.sourceType],
+      transaction.description || transactionTitleMap[transaction.sourceType],
     amount: Number(transaction.amount),
     date: formatTransactionDate(transaction.createdAt),
-    ...(transaction.orderId
-      ? { orderId: transaction.orderId }
-      : {}),
+    ...(transaction.orderId ? { orderId: transaction.orderId } : {}),
   };
 }
 
@@ -143,8 +132,9 @@ export default function WalletPopup({
   const [selectedTransaction, setSelectedTransaction] =
     useState<WalletTransaction | null>(null);
 
-  const [activeAction, setActiveAction] =
-    useState<WalletActionType | null>(null);
+  const [activeAction, setActiveAction] = useState<WalletActionType | null>(
+    null,
+  );
 
   // دریافت اطلاعات واقعی کیف پول از دیتابیس
   useEffect(() => {
@@ -165,23 +155,19 @@ export default function WalletPopup({
       setWallet(emptyWallet);
 
       try {
-        const response = await fetch(
-          `${API_BASE_URL}/api/wallet`,
-          {
-            method: "GET",
-            headers: {
-              Authorization: `Bearer ${sessionId}`,
-            },
-            signal: controller.signal,
-          }
-        );
+        const response = await fetch(`${API_BASE_URL}/api/wallet`, {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${sessionId}`,
+          },
+          signal: controller.signal,
+        });
 
-        const result =
-          (await response.json()) as WalletApiResponse;
+        const result = (await response.json()) as WalletApiResponse;
 
         if (!response.ok || !result.success) {
           throw new Error(
-            result.message || "دریافت اطلاعات کیف پول ناموفق بود."
+            result.message || "دریافت اطلاعات کیف پول ناموفق بود.",
           );
         }
 
@@ -197,9 +183,7 @@ export default function WalletPopup({
         console.error("[Original Net] Wallet error:", error);
 
         setWallet(emptyWallet);
-        setLoadError(
-          "دریافت اطلاعات کیف پول با مشکل مواجه شد."
-        );
+        setLoadError("دریافت اطلاعات کیف پول با مشکل مواجه شد.");
       } finally {
         if (!controller.signal.aborted) {
           setIsLoading(false);
@@ -280,13 +264,7 @@ export default function WalletPopup({
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [
-    isOpen,
-    isMounted,
-    selectedTransaction,
-    activeAction,
-    handleClose,
-  ]);
+  }, [isOpen, isMounted, selectedTransaction, activeAction, handleClose]);
 
   // مدیریت بخش‌های داخلی کیف پول
   const handleAction = (action: WalletActionType) => {
@@ -331,9 +309,7 @@ export default function WalletPopup({
             </span>
 
             <div>
-              <span className="wallet-popup__eyebrow">
-                ORIGINAL NET
-              </span>
+              <span className="wallet-popup__eyebrow">ORIGINAL NET</span>
 
               <h2>کیف پول من</h2>
             </div>
@@ -369,14 +345,9 @@ export default function WalletPopup({
 
               <h3>{actionTitles[activeAction]}</h3>
 
-              <p>
-                این بخش در مرحله بعدی توسعه تکمیل می‌شود.
-              </p>
+              <p>این بخش در مرحله بعدی توسعه تکمیل می‌شود.</p>
 
-              <button
-                type="button"
-                onClick={() => setActiveAction(null)}
-              >
+              <button type="button" onClick={() => setActiveAction(null)}>
                 بازگشت به کیف پول
               </button>
             </section>
@@ -385,9 +356,7 @@ export default function WalletPopup({
               در حال دریافت اطلاعات کیف پول...
             </div>
           ) : loadError ? (
-            <div className="wallet-transactions__empty">
-              {loadError}
-            </div>
+            <div className="wallet-transactions__empty">{loadError}</div>
           ) : (
             <>
               <WalletBalance
@@ -409,9 +378,7 @@ export default function WalletPopup({
         <footer className="wallet-popup__footer">
           <ShieldCheck size={15} />
 
-          <span>
-            اعتبار کیف پول فقط برای خرید در ORIGINAL NET
-          </span>
+          <span>اعتبار کیف پول فقط برای خرید در ORIGINAL NET</span>
         </footer>
       </section>
     </div>

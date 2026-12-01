@@ -6,6 +6,11 @@ import "./BottomNavigation.css";
 
 import { openTelegramUrl } from "../../../../telegram/links";
 
+interface BottomNavigationProps {
+  currentPath: string;
+  onNavigate: (path: string) => void;
+}
+
 const navigationItems = [
   {
     id: "home",
@@ -32,9 +37,10 @@ const navigationItems = [
 
 const TRANSITION_DURATION = 650;
 
-export default function BottomNavigation() {
-  const currentPath = window.location.pathname;
-
+export default function BottomNavigation({
+  currentPath,
+  onNavigate,
+}: BottomNavigationProps) {
   const activeItem = currentPath === "/profile" ? "profile" : "home";
 
   const [transitioningItem, setTransitioningItem] = useState<string | null>(
@@ -82,7 +88,8 @@ export default function BottomNavigation() {
 
       if (id === "home") {
         if (currentPath !== "/") {
-          window.location.href = "/";
+          onNavigate("/");
+          setTransitioningItem(null);
           return;
         }
 
@@ -96,7 +103,8 @@ export default function BottomNavigation() {
       }
 
       if (id === "profile" && currentPath !== "/profile") {
-        window.location.href = "/profile";
+        onNavigate("/profile");
+        setTransitioningItem(null);
       }
     }, TRANSITION_DURATION);
   };

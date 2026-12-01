@@ -1,4 +1,6 @@
-﻿import {
+﻿import { sql } from "drizzle-orm";
+
+import {
   sqliteTable,
   text,
   integer,
@@ -632,8 +634,8 @@ export const currencies = sqliteTable(
 
     symbol: text("symbol"),
 
-    // تعداد رقم اعشار ارز
-    // IRR: 0 | USD: 2 | USDT: 6 | TON: 9 | XTR: 0
+    // تعداد رقم اعشار ارزها
+// USD: 2 | USDT: 4 | GRAM: 4 | TMN: 0 | XTR: 0
     decimalPlaces: integer("decimal_places").notNull(),
 
     isActive: integer("is_active", {
@@ -697,6 +699,7 @@ export const exchangeRateSources = sqliteTable(
 ========================================== */
 
 // 16. تاریخچه نرخ تبدیل ارزها
+
 export const exchangeRates = sqliteTable(
   "exchange_rates",
   {
@@ -710,11 +713,17 @@ export const exchangeRates = sqliteTable(
       .notNull()
       .references(() => currencies.code),
 
-    // نرخ تبدیل با دقت ثابت
+    // نوع نرخ از دید کسب‌وکار Original Net
+    rateSide: text("rate_side", {
+      enum: ["buy", "sell", "reference"]
+    }).notNull().default("reference"),
+
     // نرخ واقعی = rateValue / rateScale
     rateValue: integer("rate_value").notNull(),
 
-    rateScale: integer("rate_scale").notNull().default(1000000000),
+    rateScale: integer("rate_scale")
+      .notNull()
+      .default(1000000000),
 
     sourceId: text("source_id")
       .notNull()
@@ -728,13 +737,22 @@ export const exchangeRates = sqliteTable(
       mode: "boolean"
     }).notNull().default(false),
 
+    // زمان دریافت نرخ یا ثبت نرخ دستی
     fetchedAt: integer("fetched_at", {
       mode: "timestamp_ms"
     }).notNull(),
 
+    // زمان ثبت رکورد
     createdAt: integer("created_at", {
       mode: "timestamp_ms"
-    }).notNull().$defaultFn(() => new Date())
+    }).notNull().$defaultFn(() => new Date()),
+
+    // زمان پایان اعتبار نرخ؛ NULL یعنی بدون انقضای مشخص
+    expiresAt: integer("expires_at", {
+      mode: "timestamp_ms"
+    }),
+    // اطلاعات تکمیلی نرخ و منبع دریافت آن
+metadata: text("metadata"),
   },
   (table) => [
     index("exchange_rates_pair_date_idx")
@@ -744,15 +762,16 @@ export const exchangeRates = sqliteTable(
         table.fetchedAt
       ),
 
-    index("exchange_rates_selected_idx")
+    // برای هر جفت ارز و نوع نرخ فقط یک انتخاب فعال مجاز است
+    uniqueIndex("exchange_rates_one_selected_per_side_unique")
       .on(
         table.baseCurrencyCode,
         table.quoteCurrencyCode,
-        table.isSelected
+        table.rateSide
       )
+      .where(sql`${table.isSelected} = 1`)
   ]
 );
-
 
 /* ==========================================
    ORIGINAL NET — EXCHANGE RATE UPDATE LOGS

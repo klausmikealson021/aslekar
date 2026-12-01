@@ -1,4 +1,3 @@
-
 import Header from "./components/Header/Header";
 import HeroSlider from "./components/HeroSlider/HeroSlider";
 import ServicePanels from "./components/ServicePanels/ServicePanels";
@@ -15,43 +14,32 @@ const SHOW_COLLECTIBLE_GIFTS = false;
 const SHOW_COLLECTIBLE_USERNAMES = false;
 const SHOW_ANONYMOUS_NUMBERS = false;
 
-const goToAllRegularGifts = () => {
-  window.location.href = "/regular-gifts";
-};
-
-const goToAllCollectibleGifts = () => {
-  window.location.href = "/collectible-gifts";
-};
-
 interface HomePageProps {
   telegramUser: TelegramAuthUser | null;
   sessionId: string | null;
+  onNavigate: (path: string) => void;
 }
 
 export default function HomePage({
   telegramUser,
   sessionId,
+  onNavigate,
 }: HomePageProps) {
   console.log("Telegram user:", telegramUser);
 
   return (
     <main className="app">
-      <Header
-        telegramUser={telegramUser}
-        sessionId={sessionId}
-      />
-
+      <Header telegramUser={telegramUser} sessionId={sessionId} />
       <HeroSlider />
       <ServicePanels />
 
-      <RegularGifts onViewAll={goToAllRegularGifts} />
+      <RegularGifts onViewAll={() => onNavigate("/regular-gifts")} />
 
       {SHOW_COLLECTIBLE_GIFTS && (
-        <CollectibleGifts onViewAll={goToAllCollectibleGifts} />
+        <CollectibleGifts onViewAll={() => onNavigate("/collectible-gifts")} />
       )}
 
       {SHOW_COLLECTIBLE_USERNAMES && <CollectibleUsernames />}
-
       {SHOW_ANONYMOUS_NUMBERS && <AnonymousNumbers />}
 
       <ExclusiveServices />

@@ -1,12 +1,17 @@
-
 import GiftCard from "../components/GiftCard/GiftCard";
 import { regularGifts } from "../data/regularGifts.data";
 import "./AllRegularGiftsPage.css";
 
-export default function AllRegularGiftsPage() {
-  const goHome = () => {
-    window.location.href = "/";
-  };
+interface AllRegularGiftsPageProps {
+  onNavigate: (path: string) => void;
+}
+
+export default function AllRegularGiftsPage({
+  onNavigate,
+}: AllRegularGiftsPageProps) {
+  interface AllRegularGiftsPageProps {
+    onNavigate: (path: string) => void;
+  }
 
   return (
     <main className="all-regular-gifts">
@@ -14,7 +19,7 @@ export default function AllRegularGiftsPage() {
         <button
           type="button"
           className="all-regular-gifts__back"
-          onClick={goHome}
+          onClick={() => onNavigate("/")}
         >
           بازگشت
         </button>

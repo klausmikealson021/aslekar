@@ -1,4 +1,3 @@
-
 import { useMemo, useState } from "react";
 import {
   ArrowLeft,
@@ -101,7 +100,13 @@ const DEMO_GIFTS: GiftItem[] = [
 
 type FilterType = "all" | "black";
 
-export default function AllCollectibleGiftsPage() {
+interface AllCollectibleGiftsPageProps {
+  onNavigate: (path: string) => void;
+}
+
+export default function AllCollectibleGiftsPage({
+  onNavigate,
+}: AllCollectibleGiftsPageProps) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterType>("all");
   const [sort, setSort] = useState("featured");
@@ -116,25 +121,20 @@ export default function AllCollectibleGiftsPage() {
         gift.number.includes(query) ||
         gift.model.toLowerCase().includes(query);
 
-      const matchesFilter =
-        filter === "all" || gift.backdrop === "Black";
+      const matchesFilter = filter === "all" || gift.backdrop === "Black";
 
       return matchesSearch && matchesFilter;
     });
 
     if (sort === "price-low") {
       result = [...result].sort(
-        (a, b) =>
-          Number(a.price.split(" ")[0]) -
-          Number(b.price.split(" ")[0]),
+        (a, b) => Number(a.price.split(" ")[0]) - Number(b.price.split(" ")[0]),
       );
     }
 
     if (sort === "price-high") {
       result = [...result].sort(
-        (a, b) =>
-          Number(b.price.split(" ")[0]) -
-          Number(a.price.split(" ")[0]),
+        (a, b) => Number(b.price.split(" ")[0]) - Number(a.price.split(" ")[0]),
       );
     }
 
@@ -148,9 +148,7 @@ export default function AllCollectibleGiftsPage() {
       <header className="all-collectible__topbar">
         <button
           className="all-collectible__back"
-          onClick={() => {
-            window.location.href = "/";
-          }}
+          onClick={() => onNavigate("/")}
           aria-label="بازگشت به صفحه اصلی"
         >
           <ArrowLeft size={19} />
@@ -163,9 +161,7 @@ export default function AllCollectibleGiftsPage() {
           <span>ORIGINAL NET</span>
         </div>
 
-        <span className="all-collectible__edition">
-          COLLECTOR'S MARKET
-        </span>
+        <span className="all-collectible__edition">COLLECTOR'S MARKET</span>
       </header>
 
       <section className="all-collectible__hero">
@@ -182,8 +178,8 @@ export default function AllCollectibleGiftsPage() {
           </h1>
 
           <p>
-            دنیایی از دارایی‌های دیجیتال کمیاب؛
-            هر شماره، یک داستان و هر ویژگی، یک امضا.
+            دنیایی از دارایی‌های دیجیتال کمیاب؛ هر شماره، یک داستان و هر ویژگی،
+            یک امضا.
           </p>
 
           <div className="all-collectible__hero-meta">
@@ -210,9 +206,7 @@ export default function AllCollectibleGiftsPage() {
             <br />
             BY DESIGN
           </span>
-          <span className="all-collectible__hero-art-number">
-            001 / ON
-          </span>
+          <span className="all-collectible__hero-art-number">001 / ON</span>
         </div>
       </section>
 
@@ -286,9 +280,7 @@ export default function AllCollectibleGiftsPage() {
             >
               <div className="collector-card__visual">
                 <div className="collector-card__visual-noise" />
-                <span className="collector-card__serial">
-                  #{gift.number}
-                </span>
+                <span className="collector-card__serial">#{gift.number}</span>
 
                 <div
                   className={`collector-card__artifact collector-card__artifact--${gift.art}`}
@@ -302,9 +294,7 @@ export default function AllCollectibleGiftsPage() {
                   {gift.art === "potion" && "✧"}
                 </div>
 
-                <span className="collector-card__rarity">
-                  {gift.rarity}
-                </span>
+                <span className="collector-card__rarity">{gift.rarity}</span>
 
                 <span className="collector-card__visual-caption">
                   ORIGINAL NET
@@ -320,9 +310,7 @@ export default function AllCollectibleGiftsPage() {
                     </span>
                     <h3>{gift.name}</h3>
                   </div>
-                  <span className="collector-card__number">
-                    #{gift.number}
-                  </span>
+                  <span className="collector-card__number">#{gift.number}</span>
                 </div>
 
                 <div className="collector-card__attributes">

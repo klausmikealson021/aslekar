@@ -16,6 +16,7 @@ type Bindings = {
   JWT_SECRET: string;
   TELEGRAM_BOT_TOKEN: string;
 };
+
 type AuthenticatedSession = {
   id: string;
   telegramUserId: string;
@@ -90,7 +91,6 @@ function isSessionInvalid(
 
   return false;
 }
-
 
 const sessionAuth = createMiddleware<{
   Bindings: Bindings;
@@ -197,7 +197,6 @@ const sessionAuth = createMiddleware<{
     );
   }
 });
-
 
 // Generate a unique public ID for Telegram users
 function generatePublicId(): string {
@@ -391,71 +390,70 @@ app.post("/api/telegram/auth", async (c) => {
         SESSION_MAX_AGE_DAYS * 24 * 60 * 60 * 1000
     );
 
-// ساخت شناسه داخلی نشست
-const sessionRowId = crypto.randomUUID();
+    // ساخت شناسه داخلی نشست
+    const sessionRowId = crypto.randomUUID();
 
-// محاسبه مرز زمانی نشست‌های فعال
-const idleExpiration =
-  now.getTime() -
-  SESSION_IDLE_TIMEOUT_DAYS * 24 * 60 * 60 * 1000;
+    // محاسبه مرز زمانی نشست‌های فعال
+    const idleExpiration =
+      now.getTime() -
+      SESSION_IDLE_TIMEOUT_DAYS * 24 * 60 * 60 * 1000;
 
-// مرحله اول: باطل کردن نشست‌های قدیمی‌تر
-// فقط چهار نشست فعال و جدیدتر حفظ می‌شوند.
-const revokeOldSessions = c.env.DB.prepare(`
-  UPDATE telegram_miniapp_sessions
-  SET revoked_at = ?
-  WHERE id IN (
-    SELECT id
-    FROM telegram_miniapp_sessions
-    WHERE telegram_user_id = ?
-      AND revoked_at IS NULL
-      AND expires_at > ?
-      AND last_activity_at > ?
-    ORDER BY created_at DESC, id DESC
-    LIMIT -1 OFFSET 4
-  )
-`).bind(
-  now.getTime(),
-  telegramUserId,
-  now.getTime(),
-  idleExpiration
-);
+    // مرحله اول: باطل کردن نشست‌های قدیمی‌تر
+    // فقط چهار نشست فعال و جدیدتر حفظ می‌شوند.
+    const revokeOldSessions = c.env.DB.prepare(`
+      UPDATE telegram_miniapp_sessions
+      SET revoked_at = ?
+      WHERE id IN (
+        SELECT id
+        FROM telegram_miniapp_sessions
+        WHERE telegram_user_id = ?
+          AND revoked_at IS NULL
+          AND expires_at > ?
+          AND last_activity_at > ?
+        ORDER BY created_at DESC, id DESC
+        LIMIT -1 OFFSET 4
+      )
+    `).bind(
+      now.getTime(),
+      telegramUserId,
+      now.getTime(),
+      idleExpiration
+    );
 
-// مرحله دوم: ثبت نشست جدید
-const insertNewSession = c.env.DB.prepare(`
-  INSERT INTO telegram_miniapp_sessions (
-    id,
-    telegram_user_id,
-    token_hash,
-    last_activity_at,
-    expires_at,
-    auth_date,
-    can_send_after,
-    query_id,
-    start_param,
-    chat_instance,
-    created_at
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-`).bind(
-  sessionRowId,
-  telegramUserId,
-  tokenHash,
-  now.getTime(),
-  expiresAt.getTime(),
-  authDate,
-  result.data.can_send_after ?? null,
-  result.data.query_id ?? null,
-  result.data.start_param ?? null,
-  result.data.chat_instance ?? null,
-  now.getTime()
-);
+    // مرحله دوم: ثبت نشست جدید
+    const insertNewSession = c.env.DB.prepare(`
+      INSERT INTO telegram_miniapp_sessions (
+        id,
+        telegram_user_id,
+        token_hash,
+        last_activity_at,
+        expires_at,
+        auth_date,
+        can_send_after,
+        query_id,
+        start_param,
+        chat_instance,
+        created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+      sessionRowId,
+      telegramUserId,
+      tokenHash,
+      now.getTime(),
+      expiresAt.getTime(),
+      authDate,
+      result.data.can_send_after ?? null,
+      result.data.query_id ?? null,
+      result.data.start_param ?? null,
+      result.data.chat_instance ?? null,
+      now.getTime()
+    );
 
-// اجرای اتمیک هر دو عملیات در D1
-await c.env.DB.batch([
-  revokeOldSessions,
-  insertNewSession,
-]);
-
+    // اجرای اتمیک هر دو عملیات در D1
+    await c.env.DB.batch([
+      revokeOldSessions,
+      insertNewSession,
+    ]);
 
     return c.json({
       success: true,
@@ -495,10 +493,10 @@ app.use("/api/wallet", sessionAuth);
 
 app.get("/api/profile", async (c) => {
   try {
-   // دریافت نشست تأییدشده توسط Middleware مرکزی
-const session = c.get("session");
+    // دریافت نشست تأییدشده توسط Middleware مرکزی
+    const session = c.get("session");
 
-const db = createDb(c.env.DB);
+    const db = createDb(c.env.DB);
 
     // دریافت اطلاعات اصلی پروفایل از دیتابیس
     const profile = await db
@@ -576,9 +574,9 @@ const db = createDb(c.env.DB);
 app.get("/api/wallet", async (c) => {
   try {
     // دریافت نشست تأییدشده توسط Middleware مرکزی
-const session = c.get("session");
+    const session = c.get("session");
 
-const db = createDb(c.env.DB);
+    const db = createDb(c.env.DB);
 
     // پیدا کردن کیف پول کاربر
     const wallet = await db
