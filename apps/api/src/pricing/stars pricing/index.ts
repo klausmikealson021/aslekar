@@ -13,6 +13,7 @@ import {
   calculateStarsOrder,
   calculateStarsReferencePrice,
   convertTmnToStars,
+  convertUsdtToStars,
 } from "./calculator.js";
 
 import {
@@ -28,6 +29,7 @@ export {
   calculateStarsOrder,
   calculateStarsReferencePrice,
   convertTmnToStars,
+  convertUsdtToStars,
 };
 
 type Database = ReturnType<typeof createDb>;
@@ -144,6 +146,21 @@ export async function getProductPriceInStars(
 
   return convertTmnToStars(
     productPriceTmn,
+    reference
+  );
+}
+
+/**
+ * Converts a product price in USDT to Stars.
+ */
+export async function getProductPriceInStarsUsdt(
+  db: Database,
+  productPriceUsdt: number
+) {
+  const reference = await getStarsReference(db);
+
+  return convertUsdtToStars(
+    productPriceUsdt,
     reference
   );
 }

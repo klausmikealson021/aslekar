@@ -6,6 +6,7 @@ import {
   getStarsOrderPrice,
   getStarsReference,
   getProductPriceInStars,
+  getProductPriceInStarsUsdt,
 } from "./pricing/stars pricing/index.js";
 
 import { Hono } from "hono";
@@ -530,6 +531,52 @@ app.get("/api/pricing/stars/convert", async (c) => {
   }
 });
 
+// تبدیل قیمت USDT محصول به تعداد Stars
+app.get("/api/pricing/stars/convert-usdt", async (c) => {
+  const amountParam = c.req.query("amount");
+  const amount = Number(amountParam);
+
+  if (
+    !amountParam ||
+    !Number.isFinite(amount) ||
+    amount <= 0
+  ) {
+    return c.json(
+      {
+        success: false,
+        message: "Amount must be a positive number",
+      },
+      400
+    );
+  }
+
+  try {
+    const db = createDb(c.env.DB);
+
+    const conversion = await getProductPriceInStarsUsdt(
+      db,
+      amount
+    );
+
+    return c.json({
+      success: true,
+      conversion,
+    });
+  } catch (error) {
+    console.error(
+      "USDT to Stars conversion API error:",
+      error
+    );
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not convert USDT price to Stars",
+      },
+      503
+    );
+  }
+});
 
 // Telegram Mini App Authentication
 app.post("/api/telegram/auth", async (c) => {

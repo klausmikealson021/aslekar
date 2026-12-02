@@ -40,6 +40,11 @@ interface ExchangeRatesResponse {
   };
 }
 
+interface StarsConversionResponse {
+  success: boolean;
+  conversion: number;
+}
+
 const API_BASE_URL =
   "https://original-net-api-production.mute-king-746a.workers.dev";
 
@@ -75,6 +80,31 @@ async function fetchExchangeRates(): Promise<ExchangeRatesResponse["rates"]> {
   }
 
   return result.rates;
+}
+
+async function fetchStarsConversion(
+  amountUsdt: number,
+  signal: AbortSignal,
+): Promise<number> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/pricing/stars/convert-usdt?amount=${encodeURIComponent(
+      String(amountUsdt),
+    )}`,
+    { signal },
+  );
+
+  const result = (await response.json()) as StarsConversionResponse;
+
+  if (
+    !response.ok ||
+    !result.success ||
+    !Number.isFinite(result.conversion) ||
+    result.conversion <= 0
+  ) {
+    throw new Error("تبدیل قیمت پریمیوم به Stars ناموفق بود");
+  }
+
+  return result.conversion;
 }
 
 const plans = [
@@ -525,6 +555,10 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
   const [ratesLoading, setRatesLoading] = useState(true);
   const [ratesError, setRatesError] = useState(false);
 
+  const [starsPrice, setStarsPrice] = useState<number | null>(null);
+  const [starsLoading, setStarsLoading] = useState(false);
+  const [starsError, setStarsError] = useState(false);
+
   const selectedPlan = plans.find((plan) => plan.id === selectedPlanId);
 
   const selectedPrice = premiumPrices.find(
@@ -603,6 +637,51 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
     };
   }, []);
 
+  useEffect(() => {
+    if (activeCurrency !== "stars" || !selectedPrice) {
+      setStarsPrice(null);
+      setStarsLoading(false);
+      setStarsError(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const amountUsdt = selectedPrice.sellPrice;
+
+    async function loadStarsPrice() {
+      try {
+        setStarsPrice(null);
+        setStarsLoading(true);
+        setStarsError(false);
+
+        const result = await fetchStarsConversion(
+          amountUsdt,
+          controller.signal,
+        );
+
+        if (!controller.signal.aborted) {
+          setStarsPrice(result);
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+
+        console.error("[Original Net] Stars conversion error:", error);
+
+        setStarsError(true);
+      } finally {
+        if (!controller.signal.aborted) {
+          setStarsLoading(false);
+        }
+      }
+    }
+
+    loadStarsPrice();
+
+    return () => {
+      controller.abort();
+    };
+  }, [activeCurrency, selectedPrice?.sellPrice]);
+
   const selectPlan = (id: string) => {
     if (switchTimer.current) clearTimeout(switchTimer.current);
 
@@ -633,15 +712,21 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
   };
 
   const getCurrencyPrice = () => {
-    if (activeCurrency === "stars") {
-      return "به‌زودی";
-    }
-
     if (pricesLoading) return "در حال دریافت قیمت...";
 
     if (pricesError) return "خطا در دریافت قیمت";
 
     if (!selectedPrice) return "قیمت این پلن موجود نیست";
+
+    if (activeCurrency === "stars") {
+      if (starsLoading) return "در حال محاسبه Stars...";
+
+      if (starsError) return "خطا در محاسبه Stars";
+
+      if (starsPrice === null) return "قیمت Stars موجود نیست";
+
+      return `${new Intl.NumberFormat("fa-IR").format(starsPrice)} STARS`;
+    }
 
     if (activeCurrency === "usdt") {
       return `${selectedPrice.sellPrice.toFixed(2)} USDT`;
@@ -827,7 +912,7 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
                         {currency === "usdt"
                           ? "USDT"
                           : currency === "ton"
-                            ? "TON"
+                            ? "GRAM"
                             : "STARS"}
                       </span>
                     </button>

@@ -311,3 +311,35 @@ export function convertTmnToStars(
 
   return Math.ceil(stars);
 }
+
+/**
+ * Converts a product price in USDT to Stars.
+ * Uses the central reference price, without adding order fees.
+ * Rounds upward to avoid undervaluing the product.
+ */
+export function convertUsdtToStars(
+  productPriceUsdt: number,
+  reference: StarsReferencePrice
+): number {
+  assertPositiveNumber(
+    productPriceUsdt,
+    "productPriceUsdt"
+  );
+
+  assertPositiveNumber(
+    reference.perStar.usdt,
+    "referencePricePerStarUsdt"
+  );
+
+  const stars =
+    productPriceUsdt / reference.perStar.usdt;
+
+  if (!Number.isFinite(stars) || stars <= 0) {
+    throw new StarsPricingError(
+      "Product to Stars conversion failed",
+      "PRODUCT_STARS_CONVERSION_FAILED"
+    );
+  }
+
+  return Math.ceil(stars);
+}
