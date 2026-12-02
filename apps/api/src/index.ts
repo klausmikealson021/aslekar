@@ -1,12 +1,26 @@
 ﻿
+import { collectPricingRates } from "./pricing/index.js";
+import { persistPricingRates } from "./pricing/persist.js";
+
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { cors } from "hono/cors";
 import { safeValidate } from "@tma.js/init-data";
 import { createDb } from "./db/index.js";
 import * as schema from "./db/schema.js";
-import type { D1Database } from "@cloudflare/workers-types";
-import { and, desc, eq, sql } from "drizzle-orm";
+import type {
+  D1Database,
+  ScheduledController,
+} from "@cloudflare/workers-types";
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 
 type Bindings = {
   DB: D1Database;
@@ -259,6 +273,7 @@ app.get("/health/database", async (c) => {
 
 // دریافت قیمت پلن‌های تلگرام پریمیوم
 app.get("/api/pricing/premium", async (c) => {
+
   try {
     const db = createDb(c.env.DB);
 
@@ -300,6 +315,105 @@ app.get("/api/pricing/premium", async (c) => {
       {
         success: false,
         message: "Could not load premium prices",
+      },
+      500
+    );
+  }
+});
+
+// دریافت نرخ‌های منتخب ارز برای نمایش قیمت محصولات
+app.get("/api/pricing/exchange-rates", async (c) => {
+  try {
+    const db = createDb(c.env.DB);
+    const now = new Date();
+
+    const selectedRates = await db
+      .select({
+        baseCurrencyCode: schema.exchangeRates.baseCurrencyCode,
+        quoteCurrencyCode: schema.exchangeRates.quoteCurrencyCode,
+        rateSide: schema.exchangeRates.rateSide,
+        rateValue: schema.exchangeRates.rateValue,
+        rateScale: schema.exchangeRates.rateScale,
+        fetchedAt: schema.exchangeRates.fetchedAt,
+        expiresAt: schema.exchangeRates.expiresAt,
+      })
+      .from(schema.exchangeRates)
+      .where(
+        and(
+          eq(schema.exchangeRates.isSelected, true),
+          or(
+            and(
+              eq(schema.exchangeRates.baseCurrencyCode, "USDT"),
+              eq(schema.exchangeRates.quoteCurrencyCode, "TMN")
+            ),
+            and(
+              eq(schema.exchangeRates.baseCurrencyCode, "GRAM"),
+              eq(schema.exchangeRates.quoteCurrencyCode, "USDT")
+            )
+          ),
+          or(
+            isNull(schema.exchangeRates.expiresAt),
+            gt(schema.exchangeRates.expiresAt, now)
+          )
+        )
+      )
+      .all();
+
+    const getRate = (
+      base: string,
+      quote: string,
+      side: "buy" | "sell"
+    ) => {
+      const item = selectedRates.find(
+        (rate) =>
+          rate.baseCurrencyCode === base &&
+          rate.quoteCurrencyCode === quote &&
+          rate.rateSide === side
+      );
+
+      if (!item || item.rateScale <= 0) {
+        return null;
+      }
+
+      return {
+        value: item.rateValue / item.rateScale,
+        fetchedAt: item.fetchedAt,
+        expiresAt: item.expiresAt,
+      };
+    };
+
+    const rates = {
+      usdtTmn: {
+        buy: getRate("USDT", "TMN", "buy"),
+        sell: getRate("USDT", "TMN", "sell"),
+      },
+      gramUsdt: {
+        buy: getRate("GRAM", "USDT", "buy"),
+        sell: getRate("GRAM", "USDT", "sell"),
+      },
+    };
+
+    const complete =
+      rates.usdtTmn.sell !== null &&
+      rates.gramUsdt.sell !== null;
+
+    return c.json({
+      success: true,
+      complete,
+      rates,
+      pricingRules: {
+        toman: "productUsdtPrice * usdtTmn.sell.value",
+        gram: "productUsdtPrice / gramUsdt.sell.value",
+      },
+      fetchedAt: now,
+    });
+  } catch (error) {
+    console.error("Exchange rates API error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not load exchange rates",
       },
       500
     );
@@ -706,6 +820,43 @@ app.get("/api/wallet", async (c) => {
   }
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+
+  async scheduled(
+    controller: ScheduledController,
+    env: Bindings
+  ) {
+    try {
+      console.log(
+        "Pricing update started:",
+        controller.cron,
+        new Date(controller.scheduledTime).toISOString()
+      );
+
+      const db = createDb(env.DB);
+
+      const pricingResult = await collectPricingRates();
+
+      const saveResult = await persistPricingRates(
+        db,
+        pricingResult
+      );
+
+      console.log(
+        "Pricing update completed:",
+        JSON.stringify(saveResult)
+      );
+
+      if (!saveResult.success) {
+        throw new Error("No exchange rates were saved");
+      }
+    } catch (error) {
+      console.error("Scheduled pricing update failed:", error);
+      throw error;
+    }
+  },
+};
 
 export type App = typeof app;
+

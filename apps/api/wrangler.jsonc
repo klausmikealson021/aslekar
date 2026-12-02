@@ -9,6 +9,9 @@
   ],
   "env": {
     "production": {
+      "triggers": {
+  "crons": ["0 */3 * * *"]
+},
       "vars": {
         "APP_ENV": "production",
         "APP_NAME": "Original Net API",

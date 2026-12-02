@@ -21,6 +21,25 @@ interface PremiumPricingResponse {
   prices: PremiumPrice[];
 }
 
+interface ExchangeRate {
+  value: number;
+  fetchedAt: string;
+  expiresAt: string | null;
+}
+
+interface ExchangeRatesResponse {
+  success: boolean;
+  complete: boolean;
+  rates: {
+    usdtTmn: {
+      sell: ExchangeRate;
+    };
+    gramUsdt: {
+      sell: ExchangeRate;
+    };
+  };
+}
+
 const API_BASE_URL =
   "https://original-net-api-production.mute-king-746a.workers.dev";
 
@@ -34,6 +53,28 @@ async function fetchPremiumPrices(): Promise<PremiumPrice[]> {
   }
 
   return result.prices;
+}
+
+async function fetchExchangeRates(): Promise<ExchangeRatesResponse["rates"]> {
+  const response = await fetch(`${API_BASE_URL}/api/pricing/exchange-rates`);
+
+  const result = (await response.json()) as ExchangeRatesResponse;
+
+  if (
+    !response.ok ||
+    !result.success ||
+    !result.complete ||
+    !result.rates?.usdtTmn?.sell ||
+    !result.rates?.gramUsdt?.sell ||
+    !Number.isFinite(result.rates.usdtTmn.sell.value) ||
+    !Number.isFinite(result.rates.gramUsdt.sell.value) ||
+    result.rates.usdtTmn.sell.value <= 0 ||
+    result.rates.gramUsdt.sell.value <= 0
+  ) {
+    throw new Error("دریافت نرخ ارز ناموفق بود");
+  }
+
+  return result.rates;
 }
 
 const plans = [
@@ -478,6 +519,11 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
   const [premiumPrices, setPremiumPrices] = useState<PremiumPrice[]>([]);
   const [pricesLoading, setPricesLoading] = useState(true);
   const [pricesError, setPricesError] = useState(false);
+  const [exchangeRates, setExchangeRates] = useState<
+    ExchangeRatesResponse["rates"] | null
+  >(null);
+  const [ratesLoading, setRatesLoading] = useState(true);
+  const [ratesError, setRatesError] = useState(false);
 
   const selectedPlan = plans.find((plan) => plan.id === selectedPlanId);
 
@@ -524,6 +570,39 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadExchangeRates() {
+      try {
+        setRatesLoading(true);
+        setRatesError(false);
+
+        const rates = await fetchExchangeRates();
+
+        if (!cancelled) {
+          setExchangeRates(rates);
+        }
+      } catch (error) {
+        console.error("[Original Net] Exchange rates error:", error);
+
+        if (!cancelled) {
+          setRatesError(true);
+        }
+      } finally {
+        if (!cancelled) {
+          setRatesLoading(false);
+        }
+      }
+    }
+
+    loadExchangeRates();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const selectPlan = (id: string) => {
     if (switchTimer.current) clearTimeout(switchTimer.current);
 
@@ -554,6 +633,10 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
   };
 
   const getCurrencyPrice = () => {
+    if (activeCurrency === "stars") {
+      return "به‌زودی";
+    }
+
     if (pricesLoading) return "در حال دریافت قیمت...";
 
     if (pricesError) return "خطا در دریافت قیمت";
@@ -564,8 +647,17 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
       return `${selectedPrice.sellPrice.toFixed(2)} USDT`;
     }
 
-    if (activeCurrency === "ton" || activeCurrency === "stars") {
-      return "به‌زودی";
+    if (activeCurrency === "ton") {
+      if (ratesLoading) return "در حال دریافت نرخ ارز...";
+
+      if (ratesError || !exchangeRates) {
+        return "خطا در دریافت نرخ ارز";
+      }
+
+      const gramPrice =
+        selectedPrice.sellPrice / exchangeRates.gramUsdt.sell.value;
+
+      return `${gramPrice.toFixed(4)} GRAM`;
     }
 
     return "";
@@ -697,9 +789,18 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
                     ? "در حال دریافت قیمت..."
                     : pricesError
                       ? "خطا در دریافت قیمت"
-                      : selectedPrice
-                        ? `${selectedPrice.sellPrice.toFixed(2)} USDT`
-                        : "قیمت این پلن موجود نیست"}
+                      : !selectedPrice
+                        ? "قیمت این پلن موجود نیست"
+                        : ratesLoading
+                          ? "در حال دریافت نرخ ارز..."
+                          : ratesError || !exchangeRates
+                            ? "خطا در دریافت نرخ ارز"
+                            : `${new Intl.NumberFormat("fa-IR").format(
+                                Math.round(
+                                  selectedPrice.sellPrice *
+                                    exchangeRates.usdtTmn.sell.value,
+                                ),
+                              )} تومان`}
                 </strong>
 
                 <div className="premium-price__currencies">
