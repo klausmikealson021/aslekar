@@ -1056,29 +1056,41 @@ export const premiumPricing = sqliteTable(
 ========================================== */
 
 // 23. قیمت‌گذاری تلگرام استارز
+
+/* ==========================================
+   ORIGINAL NET — TELEGRAM STARS PRICING
+========================================== */
+
+// تنظیمات اصلی موتور قیمت‌گذاری Stars
 export const telegramStarsPricing = sqliteTable(
   "telegram_stars_pricing",
   {
     id: text("id").primaryKey(),
 
+    // ارز مبنای هزینه تأمین
     currencyCode: text("currency_code")
       .notNull()
       .references(() => currencies.code)
-      .default("USD"),
+      .default("USDT"),
 
-    // تعداد استارز در هر واحد قیمت‌گذاری
+    // هزینه خرید هر 100 استارز با مقیاس 10000
+    // مثال: 1.50 USDT = 15000
     pricingUnit: integer("pricing_unit").notNull().default(100),
 
-    // قیمت خرید و سود برای هر واحد
     purchasePrice: integer("purchase_price").notNull(),
 
-    profitAmount: integer("profit_amount").notNull(),
+    // هزینه ثابت هر سفارش به تومان
+    fixedOrderFee: integer("fixed_order_fee").notNull().default(20000),
+
+    fixedOrderFeeCurrencyCode: text("fixed_order_fee_currency_code")
+      .notNull()
+      .references(() => currencies.code)
+      .default("TMN"),
 
     minQuantity: integer("min_quantity").notNull().default(100),
 
     maxQuantity: integer("max_quantity").notNull().default(10000000),
 
-    // روش گرد کردن مبلغ نهایی
     roundingMode: text("rounding_mode", {
       enum: ["ceil", "nearest", "floor"]
     }).notNull().default("ceil"),
@@ -1097,6 +1109,38 @@ export const telegramStarsPricing = sqliteTable(
   }
 );
 
+// بازه‌های سود قابل تنظیم برای تعدادهای مختلف Stars
+export const telegramStarsPricingTiers = sqliteTable(
+  "telegram_stars_pricing_tiers",
+  {
+    id: text("id").primaryKey(),
+
+    minQuantity: integer("min_quantity").notNull(),
+
+    maxQuantity: integer("max_quantity").notNull(),
+
+    // درصد سود با مقیاس 100
+    // مثال: 12 درصد = 1200
+    profitPercent: integer("profit_percent").notNull(),
+
+    isActive: integer("is_active", {
+      mode: "boolean"
+    }).notNull().default(true),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => ({
+    minQuantityUnique: uniqueIndex(
+      "telegram_stars_pricing_tiers_min_quantity_unique"
+    ).on(table.minQuantity)
+  })
+);
 
 /* ==========================================
    ORIGINAL NET — ORDINARY GIFT PRICING

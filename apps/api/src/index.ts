@@ -2,6 +2,12 @@
 import { collectPricingRates } from "./pricing/index.js";
 import { persistPricingRates } from "./pricing/persist.js";
 
+import {
+  getStarsOrderPrice,
+  getStarsReference,
+  getProductPriceInStars,
+} from "./pricing/stars pricing/index.js";
+
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { cors } from "hono/cors";
@@ -419,6 +425,111 @@ app.get("/api/pricing/exchange-rates", async (c) => {
     );
   }
 });
+
+
+// قیمت مرجع هر ستاره برای تبدیل قیمت محصولات
+app.get("/api/pricing/stars", async (c) => {
+  try {
+    const db = createDb(c.env.DB);
+    const reference = await getStarsReference(db);
+
+    return c.json({
+      success: true,
+      reference,
+    });
+  } catch (error) {
+    console.error("Stars reference API error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not calculate Stars reference price",
+      },
+      503
+    );
+  }
+});
+
+// محاسبه قیمت سفارش واقعی Stars
+app.get("/api/pricing/stars/order", async (c) => {
+  const quantityParam = c.req.query("quantity");
+  const quantity = Number(quantityParam);
+
+  if (
+    !quantityParam ||
+    !Number.isSafeInteger(quantity) ||
+    quantity <= 0
+  ) {
+    return c.json(
+      {
+        success: false,
+        message: "Quantity must be a positive integer",
+      },
+      400
+    );
+  }
+
+  try {
+    const db = createDb(c.env.DB);
+    const order = await getStarsOrderPrice(db, quantity);
+
+    return c.json({
+      success: true,
+      order,
+    });
+  } catch (error) {
+    console.error("Stars order pricing API error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not calculate Stars order price",
+      },
+      503
+    );
+  }
+});
+
+// تبدیل قیمت تومانی محصول به تعداد Stars
+app.get("/api/pricing/stars/convert", async (c) => {
+  const amountParam = c.req.query("amount");
+  const amount = Number(amountParam);
+
+  if (
+    !amountParam ||
+    !Number.isFinite(amount) ||
+    amount <= 0
+  ) {
+    return c.json(
+      {
+        success: false,
+        message: "Amount must be a positive number",
+      },
+      400
+    );
+  }
+
+  try {
+    const db = createDb(c.env.DB);
+    const conversion = await getProductPriceInStars(db, amount);
+
+    return c.json({
+      success: true,
+      conversion,
+    });
+  } catch (error) {
+    console.error("Stars conversion API error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not convert product price to Stars",
+      },
+      503
+    );
+  }
+});
+
 
 // Telegram Mini App Authentication
 app.post("/api/telegram/auth", async (c) => {

@@ -64,6 +64,20 @@
       "when": 1796161374120,
       "tag": "0008_nostalgic_moon_knight",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796226024883,
+      "tag": "0009_nice_firedrake",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796228339759,
+      "tag": "0010_windy_storm",
+      "breakpoints": true
     }
   ]
 }

@@ -3,6 +3,7 @@ import { getNerkharaRates } from "./sources/nerkhara/index.js";
 import { getWallexRates } from "./sources/wallex/index.js";
 import { getGateRates } from "./sources/gate-io/index.js";
 
+
 const MAX_USDT_DIFFERENCE_PERCENT = 1;
 const MAX_GRAM_DIFFERENCE_USDT = 0.04;
 
