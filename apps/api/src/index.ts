@@ -257,6 +257,55 @@ app.get("/health/database", async (c) => {
   }
 });
 
+// دریافت قیمت پلن‌های تلگرام پریمیوم
+app.get("/api/pricing/premium", async (c) => {
+  try {
+    const db = createDb(c.env.DB);
+
+    const prices = await db
+      .select({
+        id: schema.premiumPricing.id,
+        durationMonths: schema.premiumPricing.durationMonths,
+        currencyCode: schema.premiumPricing.currencyCode,
+        purchasePrice: schema.premiumPricing.purchasePrice,
+        profitAmount: schema.premiumPricing.profitAmount,
+      })
+      .from(schema.premiumPricing)
+      .where(
+        and(
+          eq(schema.premiumPricing.isActive, true),
+          eq(schema.premiumPricing.currencyCode, "USDT")
+        )
+      )
+      .orderBy(schema.premiumPricing.durationMonths)
+      .all();
+
+    return c.json({
+      success: true,
+      currency: "USDT",
+      prices: prices.map((item) => ({
+        id: item.id,
+        durationMonths: item.durationMonths,
+        currencyCode: item.currencyCode,
+        purchasePrice: item.purchasePrice / 10000,
+        profitAmount: item.profitAmount / 10000,
+        sellPrice:
+          (item.purchasePrice + item.profitAmount) / 10000,
+      })),
+    });
+  } catch (error) {
+    console.error("Premium pricing API error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not load premium prices",
+      },
+      500
+    );
+  }
+});
+
 // Telegram Mini App Authentication
 app.post("/api/telegram/auth", async (c) => {
   let body: { initData?: unknown };
