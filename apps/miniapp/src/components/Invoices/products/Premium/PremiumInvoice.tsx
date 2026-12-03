@@ -115,7 +115,16 @@ export default function PremiumInvoice({
         onClick={(event) => event.stopPropagation()}
         dir="rtl"
       >
-        <div className="premium-invoice__frame">
+        <div
+          className="premium-invoice__frame"
+          style={{
+            backgroundImage:
+              'url("/assets/images/home/FAKTOR/Gothic%20Molten%20Fortress%20Frame.png")',
+            backgroundSize: "100% 100%",
+            backgroundPosition: "center",
+            backgroundRepeat: "no-repeat",
+          }}
+        >
           <div className="premium-invoice__content">
             <header className="premium-invoice__header">
               <div className="premium-invoice__eyebrow">
