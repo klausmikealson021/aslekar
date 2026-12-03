@@ -107,6 +107,32 @@ async function fetchStarsConversion(
   return result.conversion;
 }
 
+function getUsernameError(value: string): string | null {
+  const username = value.startsWith("@") ? value.slice(1) : value;
+
+  if (!username) {
+    return "نام کاربری را وارد کنید.";
+  }
+
+  if (username.length < 5) {
+    return "نام کاربری باید حداقل ۵ کاراکتر داشته باشد.";
+  }
+
+  if (username.length > 32) {
+    return "نام کاربری نمی‌تواند بیشتر از ۳۲ کاراکتر باشد.";
+  }
+
+  if (!/^[a-zA-Z]/.test(username)) {
+    return "نام کاربری باید با یک حرف انگلیسی شروع شود.";
+  }
+
+  if (!/^[a-zA-Z0-9_]+$/.test(username)) {
+    return "فقط حروف انگلیسی، اعداد و آندرلاین (_) مجاز هستند.";
+  }
+
+  return null;
+}
+
 const plans = [
   {
     id: "3",
@@ -541,6 +567,10 @@ function CurrencyGlyph({ currency }: { currency: Currency }) {
 
 export default function PremiumPopup({ onClose }: PremiumPopupProps) {
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+  const [username, setUsername] = useState("");
+  const [usernameWarning, setUsernameWarning] = useState(false);
+  const [usernameHelpOpen, setUsernameHelpOpen] = useState(false);
+  const [usernameTouched, setUsernameTouched] = useState(false);
   const [closingCard, setClosingCard] = useState(false);
   const [activeCurrency, setActiveCurrency] = useState<Currency | null>(null);
   const [expandedFeature, setExpandedFeature] = useState<number | null>(null);
@@ -560,6 +590,8 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
   const [starsError, setStarsError] = useState(false);
 
   const selectedPlan = plans.find((plan) => plan.id === selectedPlanId);
+  const usernameError = getUsernameError(username);
+  const showUsernameError = usernameTouched && !!usernameError;
 
   const selectedPrice = premiumPrices.find(
     (price) => price.durationMonths === Number(selectedPlanId),
@@ -684,6 +716,7 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
 
   const selectPlan = (id: string) => {
     if (switchTimer.current) clearTimeout(switchTimer.current);
+    setUsernameWarning(false);
 
     if (selectedPlanId === id) {
       setClosingCard(true);
@@ -987,10 +1020,111 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
 
           <div className="premium-popup__username">
             <h3>نام کاربری مقصد</h3>
-            <div className="premium-popup__input-placeholder">
-              <span>@username</span>
+
+            <div
+              className={[
+                "premium-popup__username-input-wrap",
+                showUsernameError ? "has-error" : "",
+              ].join(" ")}
+            >
+              <button
+                type="button"
+                className="premium-popup__at-icon"
+                aria-label="راهنمای نام کاربری"
+                aria-expanded={usernameHelpOpen}
+                aria-controls="premium-username-help"
+                onClick={() => setUsernameHelpOpen((open) => !open)}
+              >
+                @
+              </button>
+
+              <input
+                type="text"
+                className={[
+                  "premium-popup__input-placeholder",
+                  !selectedPlan ? "is-locked" : "",
+                  showUsernameError ? "is-invalid" : "",
+                ].join(" ")}
+                placeholder="@username"
+                value={username}
+                readOnly={!selectedPlan}
+                maxLength={33}
+                onChange={(event) => {
+                  setUsername(event.target.value);
+                  setUsernameTouched(true);
+                }}
+                onClick={() => {
+                  if (!selectedPlan) {
+                    setUsernameWarning(true);
+                  }
+                }}
+                onBlur={() => {
+                  if (username.length > 0) {
+                    setUsernameTouched(true);
+                  }
+                }}
+                aria-label="نام کاربری تلگرام مقصد"
+                aria-disabled={!selectedPlan}
+                aria-invalid={showUsernameError}
+                autoComplete="off"
+                spellCheck={false}
+                dir="ltr"
+              />
+              {usernameHelpOpen && (
+                <div
+                  className="premium-popup__help-panel"
+                  id="premium-username-help"
+                  role="dialog"
+                  aria-label="راهنمای قوانین نام کاربری"
+                  dir="rtl"
+                >
+                  <div className="premium-popup__help-header">
+                    <span className="premium-popup__help-title">
+                      راهنمای نام کاربری
+                    </span>
+
+                    <button
+                      type="button"
+                      className="premium-popup__help-close"
+                      aria-label="بستن راهنما"
+                      onClick={() => setUsernameHelpOpen(false)}
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <p className="premium-popup__help-intro">
+                    برای ثبت درست نام کاربری، این چند نکته رو رعایت کن:
+                  </p>
+
+                  <ul className="premium-popup__help-list">
+                    <li>نام کاربری باید با یک حرف انگلیسی شروع بشه.</li>
+                    <li>حداقل ۵ و حداکثر ۳۲ کاراکتر داشته باشه.</li>
+                    <li>فقط حروف انگلیسی، عدد و آندرلاین (_) مجازه.</li>
+                    <li>علامت @ رو می‌تونی وارد کنی یا ننویسی.</li>
+                  </ul>
+
+                  <div className="premium-popup__help-example">
+                    <span>نمونه درست:</span>
+                    <strong dir="ltr">@original_net</strong>
+                  </div>
+                </div>
+              )}
             </div>
+
             <p>نام کاربری تلگرام خود را بدون اشتباه وارد کنید.</p>
+
+            {usernameWarning && !selectedPlan && (
+              <p className="premium-popup__username-warning" role="alert">
+                ابتدا یکی از پلن‌های پریمیوم را انتخاب کنید.
+              </p>
+            )}
+
+            {showUsernameError && selectedPlan && (
+              <p className="premium-popup__username-error" role="alert">
+                {usernameError}
+              </p>
+            )}
           </div>
 
           {selectedPlan && (
