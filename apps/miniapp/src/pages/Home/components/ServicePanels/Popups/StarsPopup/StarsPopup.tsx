@@ -1,3 +1,5 @@
+import StarsInvoice from "../../../../../../components/Invoices/products/Stars/StarsInvoice";
+
 import { useEffect, useState } from "react";
 import "./StarsPopup.css";
 
@@ -89,6 +91,7 @@ function getUsernameError(value: string) {
 
 export default function StarsPopup({ onClose }: StarsPopupProps) {
   const [videoFailed, setVideoFailed] = useState(false);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [starsAmount, setStarsAmount] = useState("100");
   const [showAllPackages, setShowAllPackages] = useState(false);
   const [activeCurrency, setActiveCurrency] = useState<Currency | null>(null);
@@ -526,6 +529,16 @@ export default function StarsPopup({ onClose }: StarsPopupProps) {
               type="button"
               className="stars-purchase__button"
               aria-label="ثبت نهایی و خرید"
+              disabled={
+                !isValidAmount || !starsPrice || priceLoading || !!priceError
+              }
+              onClick={() => {
+                setUsernameTouched(true);
+
+                if (usernameError) return;
+
+                setInvoiceOpen(true);
+              }}
             >
               <span className="stars-purchase__icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none">
@@ -547,6 +560,28 @@ export default function StarsPopup({ onClose }: StarsPopupProps) {
           </div>
         </div>
       </section>
+
+      {invoiceOpen && starsPrice && (
+        <StarsInvoice
+          quantity={numericAmount}
+          prices={{
+            TMN: starsPrice.tmn,
+            USDT: starsPrice.usdt,
+            GRAM: starsPrice.gram,
+          }}
+          username={username}
+          onClose={() => setInvoiceOpen(false)}
+          onConfirm={(data) => {
+            console.log("Stars checkout data:", {
+              productType: "telegram_stars",
+              quantity: numericAmount,
+              username: data.username,
+              note: data.note,
+              currency: data.currency,
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

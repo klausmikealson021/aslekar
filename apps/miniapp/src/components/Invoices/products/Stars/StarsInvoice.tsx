@@ -1,0 +1,439 @@
+import { openTelegramUrl } from "../../../../telegram/links";
+import { useEffect, useState } from "react";
+import "./StarsInvoice.css";
+
+type InvoiceCurrency = "TMN" | "USDT" | "GRAM";
+type PaymentCurrency = "TMN" | "GRAM";
+
+interface StarsInvoiceProps {
+  quantity: number;
+  prices: {
+    TMN: number;
+    USDT: number;
+    GRAM: number;
+  };
+  username: string;
+  onClose: () => void;
+  onConfirm: (data: {
+    username: string;
+    note: string;
+    currency: PaymentCurrency;
+  }) => void;
+}
+
+const currencies: {
+  code: InvoiceCurrency;
+  label: string;
+  symbol: string;
+  icon: string;
+}[] = [
+  { code: "TMN", label: "تومان", symbol: "تومان", icon: "ت" },
+  { code: "USDT", label: "تتر", symbol: "USDT", icon: "₮" },
+  { code: "GRAM", label: "گرام", symbol: "GRAM", icon: "◈" },
+];
+
+const paymentCurrencies: PaymentCurrency[] = ["TMN", "GRAM"];
+
+function formatPrice(value: number, currency: InvoiceCurrency) {
+  if (!Number.isFinite(value)) return "ناموجود";
+
+  return new Intl.NumberFormat("fa-IR", {
+    maximumFractionDigits: currency === "USDT" || currency === "GRAM" ? 4 : 0,
+    minimumFractionDigits: 0,
+  }).format(value);
+}
+
+function validateUsername(value: string) {
+  const username = value.trim().replace(/^@/, "");
+
+  return (
+    username.length >= 5 &&
+    username.length <= 32 &&
+    /^[a-zA-Z][a-zA-Z0-9_]*$/.test(username)
+  );
+}
+
+export default function StarsInvoice({
+  quantity,
+  prices,
+  username: initialUsername,
+  onClose,
+  onConfirm,
+}: StarsInvoiceProps) {
+  const [username, setUsername] = useState(
+    initialUsername.startsWith("@")
+      ? initialUsername.slice(1)
+      : initialUsername,
+  );
+  const [note, setNote] = useState("");
+  const [currency, setCurrency] = useState<PaymentCurrency>("TMN");
+  const [previewCurrency, setPreviewCurrency] =
+    useState<InvoiceCurrency | null>(null);
+  const [showUsernameError, setShowUsernameError] = useState(false);
+
+  const usernameValid = validateUsername(username);
+  const selectedPrice = prices[currency];
+
+  const canContinue =
+    Number.isInteger(quantity) &&
+    quantity >= 100 &&
+    usernameValid &&
+    Number.isFinite(selectedPrice) &&
+    selectedPrice > 0 &&
+    Number.isFinite(prices.TMN) &&
+    prices.TMN > 0;
+
+  useEffect(() => {
+    if (!previewCurrency) return;
+
+    const timeout = window.setTimeout(() => {
+      setPreviewCurrency(null);
+    }, 16000);
+
+    return () => window.clearTimeout(timeout);
+  }, [previewCurrency]);
+
+  const handleConfirm = () => {
+    setShowUsernameError(true);
+
+    if (!canContinue) return;
+
+    const cleanUsername = username.trim().replace(/^@/, "");
+
+    const formatAmount = (value: number, digits = 0) =>
+      new Intl.NumberFormat("fa-IR", {
+        maximumFractionDigits: digits,
+        minimumFractionDigits: 0,
+      }).format(value);
+
+    const trackingCode = `ON-${Date.now().toString(36).toUpperCase()}`;
+
+    const lines = [
+      "🧾 سفارش خرید Telegram Stars",
+      "",
+      `👤 گیرنده: @${cleanUsername}`,
+      `⭐ تعداد استارز: ${formatAmount(quantity)}`,
+      `🔖 کد پیگیری: ${trackingCode}`,
+    ];
+
+    if (currency === "TMN") {
+      lines.push(
+        "",
+        `💰 مبلغ قابل پرداخت: ${formatAmount(prices.TMN)} تومان`,
+        "",
+        "💳 اطلاعات پرداخت",
+        "شماره کارت:",
+        "6219861938954152",
+        "به نام: یزدانی",
+      );
+    }
+
+    if (currency === "GRAM") {
+      lines.push(
+        "",
+        `💎 مبلغ قابل پرداخت: ${formatAmount(prices.GRAM, 4)} GRAM`,
+        `💰 معادل تومانی: ${formatAmount(prices.TMN)} تومان`,
+        "",
+        "💳 آدرس کیف پول:",
+        "UQCk6feDocVWU3VY0UT0GjpJKHMdvBtC8YfgCGVyDHIXz0Pa",
+      );
+    }
+
+    if (note.trim()) {
+      lines.push("", `📝 توضیحات: ${note.trim()}`);
+    }
+
+    lines.push(
+      "",
+      "📩 پس از واریز، تصویر رسید پرداخت را همین‌جا ارسال کنید تا سفارش بررسی و تأیید شود.",
+      "",
+      "🌐 شبکه اصلی: https://t.me/ORGNETCO",
+    );
+
+    onConfirm({
+      username: cleanUsername,
+      note: note.trim(),
+      currency,
+    });
+
+    openTelegramUrl(
+      `https://t.me/CHETBE?text=${encodeURIComponent(lines.join("\n"))}`,
+    );
+  };
+
+  const date = new Intl.DateTimeFormat("fa-IR", {
+    dateStyle: "long",
+    timeStyle: "short",
+  }).format(new Date());
+
+  const activePreview = currencies.find(
+    (item) => item.code === previewCurrency,
+  );
+
+  return (
+    <div className="stars-invoice-overlay" onClick={onClose}>
+      <section
+        className="stars-invoice"
+        role="dialog"
+        aria-modal="true"
+        aria-label="فاکتور تلگرام استارز"
+        onClick={(event) => event.stopPropagation()}
+        dir="rtl"
+      >
+        <div className="stars-invoice__frame">
+          <div className="stars-invoice__content">
+            <header className="stars-invoice__header">
+              <div className="stars-invoice__eyebrow">
+                ORIGINAL NET · MARKET
+              </div>
+
+              <h2>فاکتور خرید</h2>
+              <p>TELEGRAM STARS</p>
+
+              <span className="stars-invoice__status">
+                پیش‌فاکتور · در انتظار تأیید
+              </span>
+            </header>
+
+            <div className="stars-invoice__scroll">
+              {/* مشخصات سفارش */}
+              <section className="stars-invoice__section">
+                <div className="stars-invoice__section-title">
+                  <span>۰۱</span>
+                  <h3>مشخصات سفارش</h3>
+                </div>
+
+                <div className="stars-invoice__product">
+                  <div className="stars-invoice__product-icon">
+                    <span>★</span>
+                  </div>
+
+                  <div className="stars-invoice__product-info">
+                    <strong>Telegram Stars</strong>
+                    <span>بسته اختصاصی استارز</span>
+                    <small>شارژ مستقیم حساب تلگرام</small>
+                  </div>
+
+                  <div className="stars-invoice__quantity">
+                    <small>تعداد</small>
+                    <strong>{formatPrice(quantity, "TMN")}</strong>
+                  </div>
+                </div>
+
+                <div className="stars-invoice__meta">
+                  <span>تاریخ صدور پیش‌فاکتور</span>
+                  <strong>{date}</strong>
+                </div>
+
+                <div className="stars-invoice__meta">
+                  <span>شماره سفارش</span>
+                  <strong className="is-pending">پس از ثبت سفارش</strong>
+                </div>
+              </section>
+
+              {/* ارزش سفارش */}
+              <section className="stars-invoice__section stars-invoice__value-section">
+                <div className="stars-invoice__section-title">
+                  <span>۰۲</span>
+                  <h3>ارزش سفارش</h3>
+                </div>
+
+                <div className="stars-invoice__currency-preview">
+                  <div className="stars-invoice__currency-icons">
+                    {currencies.map((item) => (
+                      <button
+                        type="button"
+                        key={item.code}
+                        className={[
+                          "stars-invoice__currency-icon",
+                          previewCurrency === item.code ? "is-active" : "",
+                        ].join(" ")}
+                        onClick={() =>
+                          setPreviewCurrency((current) =>
+                            current === item.code ? null : item.code,
+                          )
+                        }
+                        aria-label={`نمایش قیمت به ${item.label}`}
+                        aria-expanded={previewCurrency === item.code}
+                        title={`قیمت به ${item.label}`}
+                      >
+                        <span>{item.icon}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {previewCurrency && activePreview && (
+                    <div
+                      key={previewCurrency}
+                      className="stars-invoice__preview-card"
+                      role="status"
+                    >
+                      <div className="stars-invoice__preview-heading">
+                        <span className="stars-invoice__preview-icon">
+                          {activePreview.icon}
+                        </span>
+                        <span>قیمت به {activePreview.label}</span>
+                      </div>
+
+                      <strong>
+                        {formatPrice(prices[previewCurrency], previewCurrency)}
+                        <small>{activePreview.symbol}</small>
+                      </strong>
+                    </div>
+                  )}
+                </div>
+
+                <div className="stars-invoice__total">
+                  <div className="stars-invoice__total-label">
+                    <span>مبلغ قابل پرداخت</span>
+                    <small>
+                      {currency === "TMN"
+                        ? "قیمت نهایی سفارش"
+                        : "مبلغ GRAM و معادل تومانی"}
+                    </small>
+                  </div>
+
+                  <div className="stars-invoice__total-values">
+                    <strong>
+                      {formatPrice(prices[currency], currency)}
+                      <small>{currency === "TMN" ? "تومان" : "GRAM"}</small>
+                    </strong>
+
+                    {currency === "GRAM" && (
+                      <span>{formatPrice(prices.TMN, "TMN")} تومان</span>
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              {/* اطلاعات گیرنده */}
+              <section className="stars-invoice__section">
+                <div className="stars-invoice__section-title">
+                  <span>۰۳</span>
+                  <h3>اطلاعات گیرنده</h3>
+                </div>
+
+                <label
+                  className="stars-invoice__field-label"
+                  htmlFor="stars-invoice-username"
+                >
+                  نام کاربری تلگرام
+                </label>
+
+                <div className="stars-invoice__username">
+                  <span>@</span>
+                  <input
+                    id="stars-invoice-username"
+                    type="text"
+                    value={username}
+                    maxLength={32}
+                    placeholder="username"
+                    dir="ltr"
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(event) => {
+                      setUsername(event.target.value);
+                      setShowUsernameError(false);
+                    }}
+                  />
+                </div>
+
+                {showUsernameError && !usernameValid && (
+                  <p className="stars-invoice__error">
+                    نام کاربری واردشده معتبر نیست.
+                  </p>
+                )}
+
+                <label
+                  className="stars-invoice__field-label"
+                  htmlFor="stars-invoice-note"
+                >
+                  توضیحات سفارش
+                  <small>اختیاری</small>
+                </label>
+
+                <textarea
+                  id="stars-invoice-note"
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                  maxLength={500}
+                  rows={3}
+                  placeholder="اگر توضیحی برای سفارش داری، اینجا بنویس..."
+                />
+              </section>
+
+              {/* روش پرداخت */}
+              <section className="stars-invoice__section">
+                <div className="stars-invoice__section-title">
+                  <span>۰۴</span>
+                  <h3>روش پرداخت</h3>
+                </div>
+
+                <div className="stars-invoice__currency-grid">
+                  {paymentCurrencies.map((code) => {
+                    const item = currencies.find(
+                      (currencyItem) => currencyItem.code === code,
+                    )!;
+
+                    return (
+                      <button
+                        type="button"
+                        key={item.code}
+                        className={[
+                          "stars-invoice__currency",
+                          currency === item.code ? "is-active" : "",
+                        ].join(" ")}
+                        onClick={() => {
+                          if (item.code === "TMN" || item.code === "GRAM") {
+                            setCurrency(item.code);
+                          }
+                        }}
+                        aria-pressed={currency === item.code}
+                      >
+                        <strong>{item.code}</strong>
+                        <small>{item.label}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <p className="stars-invoice__payment-hint">
+                  روش و اطلاعات پرداخت پس از تأیید سفارش نمایش داده می‌شود.
+                </p>
+              </section>
+            </div>
+
+            <footer className="stars-invoice__footer">
+              <button
+                type="button"
+                className="stars-invoice__confirm"
+                disabled={!canContinue}
+                onClick={handleConfirm}
+              >
+                <span>تأیید اطلاعات و ادامه</span>
+                <span aria-hidden="true">←</span>
+              </button>
+
+              <button
+                type="button"
+                className="stars-invoice__cancel"
+                onClick={onClose}
+              >
+                بازگشت
+              </button>
+            </footer>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="stars-invoice__close"
+          onClick={onClose}
+          aria-label="بستن فاکتور"
+        >
+          ×
+        </button>
+      </section>
+    </div>
+  );
+}
