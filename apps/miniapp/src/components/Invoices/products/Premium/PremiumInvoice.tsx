@@ -1,6 +1,8 @@
 import { useState } from "react";
 import "./PremiumInvoice.css";
 
+import invoiceFrame from "../../../../../../../assets/images/home/FAKTOR/Gothic Molten Fortress Frame.png";
+
 type InvoiceCurrency = "TMN" | "USDT" | "GRAM" | "XTR";
 
 interface PremiumInvoiceProps {
@@ -118,8 +120,7 @@ export default function PremiumInvoice({
         <div
           className="premium-invoice__frame"
           style={{
-            backgroundImage:
-              'url("/assets/images/home/FAKTOR/Gothic%20Molten%20Fortress%20Frame.png")',
+            backgroundImage: `url(${invoiceFrame})`,
             backgroundSize: "100% 100%",
             backgroundPosition: "center",
             backgroundRepeat: "no-repeat",
