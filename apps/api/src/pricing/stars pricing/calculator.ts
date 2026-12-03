@@ -232,14 +232,14 @@ export function calculateStarsOrder(
  * Uses the tier containing 1000 Stars.
  * Does NOT include the fixed order fee.
  */
+
+/**
+ * Calculates the reference price of Stars using purchase cost only.
+ * Does NOT include tier profit or fixed order fees.
+ */
 export function calculateStarsReferencePrice(
   context: StarsPricingContext
 ): StarsReferencePrice {
-  const tier = getTier(
-    context.tiers,
-    REFERENCE_QUANTITY
-  );
-
   const supplyCostUsdt = getSupplyCostUsdt(
     REFERENCE_QUANTITY,
     context
@@ -250,26 +250,15 @@ export function calculateStarsReferencePrice(
     context
   );
 
-  const referenceTotalTmn = applyProfit(
-    supplyCost.tmn,
-    tier.profitPercent
-  );
-
-  const referenceTotalUsdt =
-    referenceTotalTmn / context.rates.usdtTmn;
-
-  const referenceTotalGram =
-    referenceTotalUsdt / context.rates.gramUsdt;
-
   const total: StarsMoney = {
-    tmn: referenceTotalTmn,
-    usdt: referenceTotalUsdt,
-    gram: referenceTotalGram,
+    tmn: supplyCost.tmn,
+    usdt: supplyCost.usdt,
+    gram: supplyCost.gram,
   };
 
   return {
     referenceQuantity: REFERENCE_QUANTITY,
-    profitPercent: tier.profitPercent,
+    profitPercent: 0,
     total,
 
     perStar: {
@@ -279,6 +268,7 @@ export function calculateStarsReferencePrice(
     },
   };
 }
+
 
 /**
  * Converts a product price in TMN to Stars.
