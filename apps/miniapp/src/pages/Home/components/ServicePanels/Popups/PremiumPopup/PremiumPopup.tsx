@@ -1,3 +1,5 @@
+import PremiumInvoice from "../../../../../../components/Invoices/products/Premium/PremiumInvoice";
+
 import { useEffect, useRef, useState } from "react";
 import "./PremiumPopup.css";
 
@@ -7,7 +9,17 @@ interface PremiumPopupProps {
 
 type Currency = "usdt" | "ton" | "stars";
 
+type InvoiceCurrency = "TMN" | "USDT" | "GRAM" | "XTR";
+
+interface InvoicePrices {
+  TMN: number | null;
+  USDT: number | null;
+  GRAM: number | null;
+  XTR: number | null;
+}
+
 interface PremiumPrice {
+  id: string;
   durationMonths: number;
   currencyCode: "USDT";
   purchasePrice: number;
@@ -566,6 +578,18 @@ function CurrencyGlyph({ currency }: { currency: Currency }) {
 }
 
 export default function PremiumPopup({ onClose }: PremiumPopupProps) {
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
+
+  const [invoicePrices, setInvoicePrices] = useState<InvoicePrices>({
+    TMN: null,
+    USDT: null,
+    GRAM: null,
+    XTR: null,
+  });
+
+  const [invoiceLoading, setInvoiceLoading] = useState(false);
+  const [invoiceError, setInvoiceError] = useState("");
+
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [username, setUsername] = useState("");
   const [usernameWarning, setUsernameWarning] = useState(false);
@@ -779,6 +803,54 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
     }
 
     return "";
+  };
+
+  const openPremiumInvoice = async () => {
+    if (!selectedPlan || !selectedPrice) return;
+
+    if (usernameError) {
+      setUsernameTouched(true);
+      return;
+    }
+
+    try {
+      setInvoiceLoading(true);
+      setInvoiceError("");
+
+      // دریافت نرخ ارز در صورت نبودن اطلاعات
+      const rates = exchangeRates ?? (await fetchExchangeRates());
+
+      if (!exchangeRates) {
+        setExchangeRates(rates);
+      }
+
+      // محاسبه قیمت‌ها
+      const usdt = selectedPrice.sellPrice;
+
+      const tmn = Math.round(usdt * rates.usdtTmn.sell.value);
+
+      const gram = Number((usdt / rates.gramUsdt.sell.value).toFixed(4));
+
+      // دریافت قیمت Stars
+      const stars = await fetchStarsConversion(
+        usdt,
+        new AbortController().signal,
+      );
+
+      setInvoicePrices({
+        TMN: tmn,
+        USDT: usdt,
+        GRAM: gram,
+        XTR: stars,
+      });
+
+      setInvoiceOpen(true);
+    } catch (error) {
+      console.error("[Original Net] Invoice error:", error);
+      setInvoiceError("دریافت اطلاعات فاکتور ناموفق بود.");
+    } finally {
+      setInvoiceLoading(false);
+    }
   };
 
   return (
@@ -1135,6 +1207,8 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
                 type="button"
                 className="premium-purchase__button"
                 aria-label="ثبت نهایی و خرید"
+                onClick={openPremiumInvoice}
+                disabled={invoiceLoading}
               >
                 <span className="premium-purchase__icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none">
@@ -1145,7 +1219,11 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
                 </span>
 
                 <span className="premium-purchase__content">
-                  <strong>ثبت نهایی و خرید</strong>
+                  <strong>
+                    {invoiceLoading
+                      ? "در حال آماده‌سازی فاکتور..."
+                      : "ثبت نهایی و خرید"}
+                  </strong>{" "}
                   <small>آماده‌ای وارد مرحله ثبت سفارش بشی؟</small>
                 </span>
 
@@ -1153,10 +1231,44 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
                   ←
                 </span>
               </button>
+
+              {invoiceError && (
+                <p role="alert" className="premium-popup__username-error">
+                  {invoiceError}
+                </p>
+              )}
             </div>
           )}
         </div>
       </section>
+      {invoiceOpen && selectedPlan && (
+        <div onClick={(event) => event.stopPropagation()}>
+          <PremiumInvoice
+            plan={{
+              name: selectedPlan.name,
+              duration: selectedPlan.duration,
+              days: selectedPlan.days,
+            }}
+            prices={invoicePrices}
+            username={username}
+            onClose={() => setInvoiceOpen(false)}
+            onConfirm={(data: {
+              username: string;
+              note: string;
+              currency: InvoiceCurrency;
+            }) => {
+              console.log("Premium checkout data:", {
+                productType: "premium",
+                productRefId: selectedPrice?.id,
+                quantity: 1,
+                username: data.username,
+                note: data.note,
+                currency: data.currency,
+              });
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -1,0 +1,4743 @@
+﻿ORIGINAL NET - CHECKOUT ANALYSIS
+
+
+==================================================
+FILE: apps\api\src\index.ts
+==================================================
+
+
+import { collectPricingRates } from "./pricing/index.js";
+import { persistPricingRates } from "./pricing/persist.js";
+
+import {
+  getStarsOrderPrice,
+  getStarsReference,
+  getProductPriceInStars,
+  getProductPriceInStarsUsdt,
+} from "./pricing/stars pricing/index.js";
+
+import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
+import { cors } from "hono/cors";
+import { safeValidate } from "@tma.js/init-data";
+import { createDb } from "./db/index.js";
+import * as schema from "./db/schema.js";
+import type {
+  D1Database,
+  ScheduledController,
+} from "@cloudflare/workers-types";
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
+
+type Bindings = {
+  DB: D1Database;
+  APP_ENV: "development" | "production";
+  APP_NAME: string;
+  OWNER_TELEGRAM_ID: string;
+  JWT_SECRET: string;
+  TELEGRAM_BOT_TOKEN: string;
+};
+
+type AuthenticatedSession = {
+  id: string;
+  telegramUserId: string;
+  expiresAt: Date | null;
+  lastActivityAt: Date | null;
+  revokedAt: Date | null;
+};
+
+const app = new Hono<{
+  Bindings: Bindings;
+  Variables: {
+    session: AuthenticatedSession;
+  };
+}>();
+
+// Session configuration
+const SESSION_MAX_AGE_DAYS = 30;
+const SESSION_IDLE_TIMEOUT_DAYS = 7;
+const SESSION_ACTIVITY_UPDATE_INTERVAL_MINUTES = 15;
+
+type SessionValidityFields = {
+  expiresAt: Date | null;
+  lastActivityAt: Date | null;
+  revokedAt: Date | null;
+};
+
+// Generate a cryptographically secure session token
+function generateSessionToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+
+  return Array.from(bytes, (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
+// Generate SHA-256 hash of a session token
+async function hashSessionToken(token: string): Promise<string> {
+  const data = new TextEncoder().encode(token);
+  const hash = await crypto.subtle.digest("SHA-256", data);
+
+  return Array.from(new Uint8Array(hash), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
+// Check whether a session is invalid
+function isSessionInvalid(
+  session: SessionValidityFields,
+  now: Date
+): boolean {
+  if (session.revokedAt !== null) {
+    return true;
+  }
+
+  if (
+    !session.expiresAt ||
+    session.expiresAt.getTime() <= now.getTime()
+  ) {
+    return true;
+  }
+
+  const idleExpiration =
+    now.getTime() -
+    SESSION_IDLE_TIMEOUT_DAYS * 24 * 60 * 60 * 1000;
+
+  if (
+    !session.lastActivityAt ||
+    session.lastActivityAt.getTime() <= idleExpiration
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+const sessionAuth = createMiddleware<{
+  Bindings: Bindings;
+  Variables: {
+    session: AuthenticatedSession;
+  };
+}>(async (c, next) => {
+  try {
+    // دریافت توکن از هدر Authorization
+    const authorization = c.req.header("Authorization");
+
+    const sessionToken = authorization?.startsWith("Bearer ")
+      ? authorization.slice(7).trim()
+      : "";
+
+    if (!sessionToken) {
+      return c.json(
+        {
+          success: false,
+          message: "Authentication required",
+        },
+        401
+      );
+    }
+
+    // محاسبه هش توکن
+    const tokenHash = await hashSessionToken(sessionToken);
+
+    const db = createDb(c.env.DB);
+
+    // پیدا کردن نشست در دیتابیس
+    const session = await db
+      .select({
+        id: schema.telegramMiniappSessions.id,
+        telegramUserId:
+          schema.telegramMiniappSessions.telegramUserId,
+        expiresAt: schema.telegramMiniappSessions.expiresAt,
+        lastActivityAt:
+          schema.telegramMiniappSessions.lastActivityAt,
+        revokedAt: schema.telegramMiniappSessions.revokedAt,
+      })
+      .from(schema.telegramMiniappSessions)
+      .where(
+        eq(schema.telegramMiniappSessions.tokenHash, tokenHash)
+      )
+      .limit(1)
+      .get();
+
+    if (!session) {
+      return c.json(
+        {
+          success: false,
+          message: "Invalid session",
+        },
+        401
+      );
+    }
+
+    const now = new Date();
+
+    // بررسی انقضا، عدم فعالیت و لغو نشست
+    if (isSessionInvalid(session, now)) {
+      return c.json(
+        {
+          success: false,
+          message: "Session expired or revoked",
+        },
+        401
+      );
+    }
+
+    // به‌روزرسانی زمان فعالیت حداکثر هر ۱۵ دقیقه
+    const activityUpdateInterval =
+      SESSION_ACTIVITY_UPDATE_INTERVAL_MINUTES * 60 * 1000;
+
+    if (
+      session.lastActivityAt &&
+      now.getTime() - session.lastActivityAt.getTime() >=
+        activityUpdateInterval
+    ) {
+      await db
+        .update(schema.telegramMiniappSessions)
+        .set({ lastActivityAt: now })
+        .where(
+          eq(schema.telegramMiniappSessions.id, session.id)
+        );
+
+      session.lastActivityAt = now;
+    }
+
+    // انتقال اطلاعات نشست معتبر به مسیر بعدی
+    c.set("session", session);
+
+    await next();
+  } catch (error) {
+    console.error("Session authentication error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not authenticate session",
+      },
+      500
+    );
+  }
+});
+
+// Generate a unique public ID for Telegram users
+function generatePublicId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(5));
+
+  const suffix = Array.from(bytes, (byte) =>
+    byte.toString(16).padStart(2, "0")
+  )
+    .join("")
+    .toUpperCase();
+
+  return `ON-${suffix}`;
+}
+
+// CORS: اجازه ارتباط از دامنه Mini App
+app.use(
+  "*",
+  cors({
+    origin: ["https://aslekar-dv1.pages.dev"],
+    allowMethods: ["GET", "POST", "OPTIONS"],
+    allowHeaders: ["Content-Type", "Authorization"],
+    maxAge: 86400,
+  })
+);
+
+// Health Check
+app.get("/health", (c) => {
+  return c.json({
+    success: true,
+    service: c.env.APP_NAME,
+    environment: c.env.APP_ENV,
+    status: "online",
+  });
+});
+
+// Database Connection Check
+app.get("/health/database", async (c) => {
+  try {
+    const db = createDb(c.env.DB);
+    await db.$client.prepare("SELECT 1").first();
+
+    return c.json({
+      success: true,
+      database: "connected",
+      status: "online",
+    });
+  } catch (error) {
+    console.error("Database connection error:", error);
+
+    return c.json(
+      {
+        success: false,
+        database: "disconnected",
+        status: "error",
+      },
+      500
+    );
+  }
+});
+
+// دریافت قیمت پلن‌های تلگرام پریمیوم
+app.get("/api/pricing/premium", async (c) => {
+
+  try {
+    const db = createDb(c.env.DB);
+
+    const prices = await db
+      .select({
+        id: schema.premiumPricing.id,
+        durationMonths: schema.premiumPricing.durationMonths,
+        currencyCode: schema.premiumPricing.currencyCode,
+        purchasePrice: schema.premiumPricing.purchasePrice,
+        profitAmount: schema.premiumPricing.profitAmount,
+      })
+      .from(schema.premiumPricing)
+      .where(
+        and(
+          eq(schema.premiumPricing.isActive, true),
+          eq(schema.premiumPricing.currencyCode, "USDT")
+        )
+      )
+      .orderBy(schema.premiumPricing.durationMonths)
+      .all();
+
+    return c.json({
+      success: true,
+      currency: "USDT",
+      prices: prices.map((item) => ({
+        id: item.id,
+        durationMonths: item.durationMonths,
+        currencyCode: item.currencyCode,
+        purchasePrice: item.purchasePrice / 10000,
+        profitAmount: item.profitAmount / 10000,
+        sellPrice:
+          (item.purchasePrice + item.profitAmount) / 10000,
+      })),
+    });
+  } catch (error) {
+    console.error("Premium pricing API error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not load premium prices",
+      },
+      500
+    );
+  }
+});
+
+// دریافت نرخ‌های منتخب ارز برای نمایش قیمت محصولات
+app.get("/api/pricing/exchange-rates", async (c) => {
+  try {
+    const db = createDb(c.env.DB);
+    const now = new Date();
+
+    const selectedRates = await db
+      .select({
+        baseCurrencyCode: schema.exchangeRates.baseCurrencyCode,
+        quoteCurrencyCode: schema.exchangeRates.quoteCurrencyCode,
+        rateSide: schema.exchangeRates.rateSide,
+        rateValue: schema.exchangeRates.rateValue,
+        rateScale: schema.exchangeRates.rateScale,
+        fetchedAt: schema.exchangeRates.fetchedAt,
+        expiresAt: schema.exchangeRates.expiresAt,
+      })
+      .from(schema.exchangeRates)
+      .where(
+        and(
+          eq(schema.exchangeRates.isSelected, true),
+          or(
+            and(
+              eq(schema.exchangeRates.baseCurrencyCode, "USDT"),
+              eq(schema.exchangeRates.quoteCurrencyCode, "TMN")
+            ),
+            and(
+              eq(schema.exchangeRates.baseCurrencyCode, "GRAM"),
+              eq(schema.exchangeRates.quoteCurrencyCode, "USDT")
+            )
+          ),
+          or(
+            isNull(schema.exchangeRates.expiresAt),
+            gt(schema.exchangeRates.expiresAt, now)
+          )
+        )
+      )
+      .all();
+
+    const getRate = (
+      base: string,
+      quote: string,
+      side: "buy" | "sell"
+    ) => {
+      const item = selectedRates.find(
+        (rate) =>
+          rate.baseCurrencyCode === base &&
+          rate.quoteCurrencyCode === quote &&
+          rate.rateSide === side
+      );
+
+      if (!item || item.rateScale <= 0) {
+        return null;
+      }
+
+      return {
+        value: item.rateValue / item.rateScale,
+        fetchedAt: item.fetchedAt,
+        expiresAt: item.expiresAt,
+      };
+    };
+
+    const rates = {
+      usdtTmn: {
+        buy: getRate("USDT", "TMN", "buy"),
+        sell: getRate("USDT", "TMN", "sell"),
+      },
+      gramUsdt: {
+        buy: getRate("GRAM", "USDT", "buy"),
+        sell: getRate("GRAM", "USDT", "sell"),
+      },
+    };
+
+    const complete =
+      rates.usdtTmn.sell !== null &&
+      rates.gramUsdt.sell !== null;
+
+    return c.json({
+      success: true,
+      complete,
+      rates,
+      pricingRules: {
+        toman: "productUsdtPrice * usdtTmn.sell.value",
+        gram: "productUsdtPrice / gramUsdt.sell.value",
+      },
+      fetchedAt: now,
+    });
+  } catch (error) {
+    console.error("Exchange rates API error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not load exchange rates",
+      },
+      500
+    );
+  }
+});
+
+
+// قیمت مرجع هر ستاره برای تبدیل قیمت محصولات
+app.get("/api/pricing/stars", async (c) => {
+  try {
+    const db = createDb(c.env.DB);
+    const reference = await getStarsReference(db);
+
+    return c.json({
+      success: true,
+      reference,
+    });
+  } catch (error) {
+    console.error("Stars reference API error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not calculate Stars reference price",
+      },
+      503
+    );
+  }
+});
+
+// محاسبه قیمت سفارش واقعی Stars
+app.get("/api/pricing/stars/order", async (c) => {
+  const quantityParam = c.req.query("quantity");
+  const quantity = Number(quantityParam);
+
+  if (
+    !quantityParam ||
+    !Number.isSafeInteger(quantity) ||
+    quantity <= 0
+  ) {
+    return c.json(
+      {
+        success: false,
+        message: "Quantity must be a positive integer",
+      },
+      400
+    );
+  }
+
+  try {
+    const db = createDb(c.env.DB);
+    const order = await getStarsOrderPrice(db, quantity);
+
+    return c.json({
+      success: true,
+      order,
+    });
+  } catch (error) {
+    console.error("Stars order pricing API error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not calculate Stars order price",
+      },
+      503
+    );
+  }
+});
+
+// تبدیل قیمت تومانی محصول به تعداد Stars
+app.get("/api/pricing/stars/convert", async (c) => {
+  const amountParam = c.req.query("amount");
+  const amount = Number(amountParam);
+
+  if (
+    !amountParam ||
+    !Number.isFinite(amount) ||
+    amount <= 0
+  ) {
+    return c.json(
+      {
+        success: false,
+        message: "Amount must be a positive number",
+      },
+      400
+    );
+  }
+
+  try {
+    const db = createDb(c.env.DB);
+    const conversion = await getProductPriceInStars(db, amount);
+
+    return c.json({
+      success: true,
+      conversion,
+    });
+  } catch (error) {
+    console.error("Stars conversion API error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not convert product price to Stars",
+      },
+      503
+    );
+  }
+});
+
+// تبدیل قیمت USDT محصول به تعداد Stars
+app.get("/api/pricing/stars/convert-usdt", async (c) => {
+  const amountParam = c.req.query("amount");
+  const amount = Number(amountParam);
+
+  if (
+    !amountParam ||
+    !Number.isFinite(amount) ||
+    amount <= 0
+  ) {
+    return c.json(
+      {
+        success: false,
+        message: "Amount must be a positive number",
+      },
+      400
+    );
+  }
+
+  try {
+    const db = createDb(c.env.DB);
+
+    const conversion = await getProductPriceInStarsUsdt(
+      db,
+      amount
+    );
+
+    return c.json({
+      success: true,
+      conversion,
+    });
+  } catch (error) {
+    console.error(
+      "USDT to Stars conversion API error:",
+      error
+    );
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not convert USDT price to Stars",
+      },
+      503
+    );
+  }
+});
+
+// Telegram Mini App Authentication
+app.post("/api/telegram/auth", async (c) => {
+  let body: { initData?: unknown };
+
+  try {
+    body = await c.req.json<{ initData?: unknown }>();
+  } catch {
+    return c.json(
+      { success: false, message: "Invalid request body" },
+      400
+    );
+  }
+
+  if (
+    typeof body.initData !== "string" ||
+    body.initData.length === 0
+  ) {
+    return c.json(
+      { success: false, message: "Telegram init data is required" },
+      400
+    );
+  }
+
+  if (!c.env.TELEGRAM_BOT_TOKEN) {
+    return c.json(
+      {
+        success: false,
+        message: "Authentication service is not configured",
+      },
+      500
+    );
+  }
+
+  const result = await safeValidate(
+    body.initData,
+    c.env.TELEGRAM_BOT_TOKEN,
+    { expiresIn: 3600 }
+  );
+
+  if (!result.ok) {
+    return c.json(
+      {
+        success: false,
+        message: "Telegram authentication failed",
+      },
+      401
+    );
+  }
+
+  const telegramUser = result.data.user;
+
+  if (!telegramUser) {
+    return c.json(
+      {
+        success: false,
+        message: "Telegram user information is missing",
+      },
+      401
+    );
+  }
+
+  try {
+    const db = createDb(c.env.DB);
+    const now = new Date();
+    const telegramUserId = String(telegramUser.id);
+    const profileHeaderImage =
+      `${Math.floor(Math.random() * 18) + 1}.webp`;
+
+    // ثبت یا به‌روزرسانی اطلاعات اصلی کاربر
+    await db
+      .insert(schema.telegramMiniappUsers)
+      .values({
+        telegramUserId,
+        publicId: generatePublicId(),
+        firstName: telegramUser.first_name ?? null,
+        lastName: telegramUser.last_name ?? null,
+        username: telegramUser.username ?? null,
+        languageCode: telegramUser.language_code ?? null,
+        photoUrl: telegramUser.photo_url ?? null,
+        profileHeaderImage,
+        isBot: telegramUser.is_bot ?? false,
+        isPremium: telegramUser.is_premium ?? false,
+        addedToAttachmentMenu:
+          telegramUser.added_to_attachment_menu ?? false,
+        allowsWriteToPm: telegramUser.allows_write_to_pm ?? false,
+        firstSeenAt: now,
+        lastSeenAt: now,
+        profileUpdatedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: schema.telegramMiniappUsers.telegramUserId,
+        set: {
+          firstName: telegramUser.first_name ?? null,
+          lastName: telegramUser.last_name ?? null,
+          username: telegramUser.username ?? null,
+          languageCode: telegramUser.language_code ?? null,
+          photoUrl: telegramUser.photo_url ?? null,
+          profileHeaderImage: sql`COALESCE(${schema.telegramMiniappUsers.profileHeaderImage}, ${profileHeaderImage})`,
+          isBot: telegramUser.is_bot ?? false,
+          isPremium: telegramUser.is_premium ?? false,
+          addedToAttachmentMenu:
+            telegramUser.added_to_attachment_menu ?? false,
+          allowsWriteToPm: telegramUser.allows_write_to_pm ?? false,
+          lastSeenAt: now,
+          profileUpdatedAt: now,
+          updatedAt: now,
+        },
+      });
+
+    // تاریخ احراز هویت تلگرام
+    const authDateValue = result.data.auth_date;
+
+    const authDate =
+      authDateValue instanceof Date
+        ? Math.floor(authDateValue.getTime() / 1000)
+        : typeof authDateValue === "number"
+          ? authDateValue
+          : null;
+
+    // ساخت توکن امن نشست
+    const sessionId = generateSessionToken();
+
+    // محاسبه هش توکن برای ذخیره در دیتابیس
+    const tokenHash = await hashSessionToken(sessionId);
+
+    // تعیین حداکثر عمر نشست: ۳۰ روز
+    const expiresAt = new Date(
+      now.getTime() +
+        SESSION_MAX_AGE_DAYS * 24 * 60 * 60 * 1000
+    );
+
+    // ساخت شناسه داخلی نشست
+    const sessionRowId = crypto.randomUUID();
+
+    // محاسبه مرز زمانی نشست‌های فعال
+    const idleExpiration =
+      now.getTime() -
+      SESSION_IDLE_TIMEOUT_DAYS * 24 * 60 * 60 * 1000;
+
+    // مرحله اول: باطل کردن نشست‌های قدیمی‌تر
+    // فقط چهار نشست فعال و جدیدتر حفظ می‌شوند.
+    const revokeOldSessions = c.env.DB.prepare(`
+      UPDATE telegram_miniapp_sessions
+      SET revoked_at = ?
+      WHERE id IN (
+        SELECT id
+        FROM telegram_miniapp_sessions
+        WHERE telegram_user_id = ?
+          AND revoked_at IS NULL
+          AND expires_at > ?
+          AND last_activity_at > ?
+        ORDER BY created_at DESC, id DESC
+        LIMIT -1 OFFSET 4
+      )
+    `).bind(
+      now.getTime(),
+      telegramUserId,
+      now.getTime(),
+      idleExpiration
+    );
+
+    // مرحله دوم: ثبت نشست جدید
+    const insertNewSession = c.env.DB.prepare(`
+      INSERT INTO telegram_miniapp_sessions (
+        id,
+        telegram_user_id,
+        token_hash,
+        last_activity_at,
+        expires_at,
+        auth_date,
+        can_send_after,
+        query_id,
+        start_param,
+        chat_instance,
+        created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+      sessionRowId,
+      telegramUserId,
+      tokenHash,
+      now.getTime(),
+      expiresAt.getTime(),
+      authDate,
+      result.data.can_send_after ?? null,
+      result.data.query_id ?? null,
+      result.data.start_param ?? null,
+      result.data.chat_instance ?? null,
+      now.getTime()
+    );
+
+    // اجرای اتمیک هر دو عملیات در D1
+    await c.env.DB.batch([
+      revokeOldSessions,
+      insertNewSession,
+    ]);
+
+    return c.json({
+      success: true,
+      authenticated: true,
+      sessionId,
+      user: {
+        id: telegramUser.id,
+        firstName: telegramUser.first_name,
+        lastName: telegramUser.last_name,
+        username: telegramUser.username,
+        languageCode: telegramUser.language_code,
+        isPremium: telegramUser.is_premium,
+        isBot: telegramUser.is_bot,
+        photoUrl: telegramUser.photo_url,
+        allowsWriteToPm: telegramUser.allows_write_to_pm,
+        addedToAttachmentMenu:
+          telegramUser.added_to_attachment_menu,
+      },
+      authDate,
+    });
+  } catch (error) {
+    console.error("Telegram authentication database error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not save authentication data",
+      },
+      500
+    );
+  }
+});
+
+// دریافت اطلاعات پروفایل کاربر
+app.use("/api/profile", sessionAuth);
+app.use("/api/wallet", sessionAuth);
+
+app.get("/api/profile", async (c) => {
+  try {
+    // دریافت نشست تأییدشده توسط Middleware مرکزی
+    const session = c.get("session");
+
+    const db = createDb(c.env.DB);
+
+    // دریافت اطلاعات اصلی پروفایل از دیتابیس
+    const profile = await db
+      .select({
+        telegramUserId: schema.telegramMiniappUsers.telegramUserId,
+        publicId: schema.telegramMiniappUsers.publicId,
+        firstName: schema.telegramMiniappUsers.firstName,
+        lastName: schema.telegramMiniappUsers.lastName,
+        username: schema.telegramMiniappUsers.username,
+        languageCode: schema.telegramMiniappUsers.languageCode,
+        photoUrl: schema.telegramMiniappUsers.photoUrl,
+        profileHeaderImage:
+          schema.telegramMiniappUsers.profileHeaderImage,
+        isPremium: schema.telegramMiniappUsers.isPremium,
+        createdAt: schema.telegramMiniappUsers.createdAt,
+      })
+      .from(schema.telegramMiniappUsers)
+      .where(
+        eq(
+          schema.telegramMiniappUsers.telegramUserId,
+          session.telegramUserId
+        )
+      )
+      .limit(1)
+      .get();
+
+    if (!profile) {
+      return c.json(
+        { success: false, message: "User profile not found" },
+        404
+      );
+    }
+
+    // بررسی مالک اصلی بودن حساب تلگرام
+    const telegramAccount = await db
+      .select({
+        accountType: schema.telegramAccounts.accountType,
+        status: schema.telegramAccounts.status,
+      })
+      .from(schema.telegramAccounts)
+      .where(
+        eq(
+          schema.telegramAccounts.telegramUserId,
+          session.telegramUserId
+        )
+      )
+      .limit(1)
+      .get();
+
+    const isOwner =
+      telegramAccount?.accountType === "owner" &&
+      telegramAccount?.status === "active";
+
+    return c.json({
+      success: true,
+      profile: {
+        ...profile,
+        isOwner,
+      },
+    });
+  } catch (error) {
+    console.error("Profile API error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not load profile",
+      },
+      500
+    );
+  }
+});
+
+// دریافت اطلاعات کیف پول کاربر
+app.get("/api/wallet", async (c) => {
+  try {
+    // دریافت نشست تأییدشده توسط Middleware مرکزی
+    const session = c.get("session");
+
+    const db = createDb(c.env.DB);
+
+    // پیدا کردن کیف پول کاربر
+    const wallet = await db
+      .select()
+      .from(schema.wallets)
+      .where(
+        eq(schema.wallets.telegramUserId, session.telegramUserId)
+      )
+      .limit(1)
+      .get();
+
+    // اگر کیف پولی وجود نداشته باشد، همه موجودی‌ها صفر هستند
+    if (!wallet) {
+      return c.json({
+        success: true,
+        wallet: {
+          currency: null,
+          balance: 0,
+          giftBalance: 0,
+          refundBalance: 0,
+          purchasedBalance: 0,
+        },
+        transactions: [],
+      });
+    }
+
+    // دریافت شش تراکنش آخر همین کیف پول
+    const transactions = await db
+      .select({
+        id: schema.walletTransactions.id,
+        balanceType: schema.walletTransactions.balanceType,
+        amount: schema.walletTransactions.amount,
+        sourceType: schema.walletTransactions.sourceType,
+        description: schema.walletTransactions.description,
+        orderId: schema.walletTransactions.orderId,
+        createdAt: schema.walletTransactions.createdAt,
+      })
+      .from(schema.walletTransactions)
+      .where(
+        and(
+          eq(schema.walletTransactions.walletId, wallet.id),
+          eq(
+            schema.walletTransactions.telegramUserId,
+            session.telegramUserId
+          )
+        )
+      )
+      .orderBy(desc(schema.walletTransactions.createdAt))
+      .limit(6)
+      .all();
+
+    const giftBalance = Number(wallet.giftBalance ?? 0);
+    const refundBalance = Number(wallet.refundBalance ?? 0);
+    const purchasedBalance = Number(wallet.purchasedBalance ?? 0);
+
+    return c.json({
+      success: true,
+      wallet: {
+        currency: wallet.currency,
+        balance:
+          giftBalance + refundBalance + purchasedBalance,
+        giftBalance,
+        refundBalance,
+        purchasedBalance,
+      },
+      transactions,
+    });
+  } catch (error) {
+    console.error("Wallet API error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not load wallet",
+      },
+      500
+    );
+  }
+});
+
+export default {
+  fetch: app.fetch,
+
+  async scheduled(
+    controller: ScheduledController,
+    env: Bindings
+  ) {
+    try {
+      console.log(
+        "Pricing update started:",
+        controller.cron,
+        new Date(controller.scheduledTime).toISOString()
+      );
+
+      const db = createDb(env.DB);
+
+      const pricingResult = await collectPricingRates();
+
+      const saveResult = await persistPricingRates(
+        db,
+        pricingResult
+      );
+
+      console.log(
+        "Pricing update completed:",
+        JSON.stringify(saveResult)
+      );
+
+      if (!saveResult.success) {
+        throw new Error("No exchange rates were saved");
+      }
+    } catch (error) {
+      console.error("Scheduled pricing update failed:", error);
+      throw error;
+    }
+  },
+};
+
+export type App = typeof app;
+
+
+
+==================================================
+FILE: apps\api\src\db\schema.ts
+==================================================
+
+import { sql } from "drizzle-orm";
+
+import {
+  sqliteTable,
+  text,
+  integer,
+  uniqueIndex,
+  index
+} from "drizzle-orm/sqlite-core";
+
+export const telegramAccounts = sqliteTable("telegram_accounts", {
+  telegramUserId: text("telegram_user_id").primaryKey(),
+
+  displayName: text("display_name"),
+
+  username: text("username"),
+
+  accountType: text("account_type", {
+    enum: ["owner", "operational", "admin"]
+  }).notNull(),
+
+  connectionType: text("connection_type", {
+    enum: ["mtproto", "bot_api", "both"]
+  }),
+
+  status: text("status", {
+    enum: ["active", "inactive", "needs_reauth", "blocked"]
+  }).notNull().default("active"),
+
+  description: text("description"),
+
+  createdAt: integer("created_at", {
+    mode: "timestamp_ms"
+  }).notNull().$defaultFn(() => new Date()),
+
+  updatedAt: integer("updated_at", {
+    mode: "timestamp_ms"
+  }).notNull().$defaultFn(() => new Date())
+});
+
+export const telegramAccountUsernames = sqliteTable(
+  "telegram_account_usernames",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramAccounts.telegramUserId),
+
+    username: text("username").notNull(),
+
+    displayName: text("display_name"),
+
+    recordedAt: integer("recorded_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  }
+);
+
+export const telegramSessions = sqliteTable("telegram_sessions", {
+  id: text("id").primaryKey(),
+
+  telegramUserId: text("telegram_user_id")
+    .notNull()
+    .references(() => telegramAccounts.telegramUserId),
+
+  sessionName: text("session_name").notNull(),
+
+  connectionType: text("connection_type", {
+    enum: ["mtproto", "bot_api"]
+  }).notNull(),
+
+  secretReference: text("secret_reference"),
+
+  status: text("status", {
+    enum: ["active", "inactive", "needs_reauth", "revoked"]
+  }).notNull().default("inactive"),
+
+  lastCheckedAt: integer("last_checked_at", {
+    mode: "timestamp_ms"
+  }),
+
+  createdAt: integer("created_at", {
+    mode: "timestamp_ms"
+  }).notNull().$defaultFn(() => new Date()),
+
+  updatedAt: integer("updated_at", {
+    mode: "timestamp_ms"
+  }).notNull().$defaultFn(() => new Date())
+});
+
+export const telegramAccountPermissions = sqliteTable(
+  "telegram_account_permissions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramAccounts.telegramUserId),
+
+    permissionKey: text("permission_key").notNull(),
+
+    permissionName: text("permission_name").notNull(),
+
+    isGranted: integer("is_granted", {
+      mode: "boolean"
+    }).notNull().default(true),
+
+    description: text("description"),
+
+    grantedBy: text("granted_by")
+      .references(() => telegramAccounts.telegramUserId),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  }
+);
+
+export const auditLogs = sqliteTable("audit_logs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+
+  actorTelegramUserId: text("actor_telegram_user_id")
+    .references(() => telegramAccounts.telegramUserId),
+
+  actionKey: text("action_key").notNull(),
+
+  resourceType: text("resource_type").notNull(),
+
+  resourceId: text("resource_id"),
+
+  result: text("result", {
+    enum: ["success", "failure", "denied"]
+  }).notNull(),
+
+  description: text("description"),
+
+  oldValue: text("old_value"),
+
+  newValue: text("new_value"),
+
+  metadata: text("metadata"),
+
+  createdAt: integer("created_at", {
+    mode: "timestamp_ms"
+  }).notNull().$defaultFn(() => new Date())
+});
+
+// ==========================================
+// NORMAL TELEGRAM STAR GIFTS
+// ==========================================
+
+// 1. هویت ثابت مدل‌های اصلی گیفت
+export const giftModels = sqliteTable("gift_models", {
+  id: text("id").primaryKey(),
+
+  telegramGiftId: text("telegram_gift_id").notNull(),
+
+  slug: text("slug").notNull(),
+
+  title: text("title"),
+
+  emoji: text("emoji").notNull(),
+
+  displayOrder: integer("display_order").notNull(),
+
+  isActive: integer("is_active", {
+    mode: "boolean"
+  }).notNull().default(true),
+
+  createdAt: integer("created_at", {
+    mode: "timestamp_ms"
+  }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+    mode: "timestamp_ms"
+  }).notNull().$defaultFn(() => new Date())
+
+}, (table) => [
+  uniqueIndex("gift_models_telegram_gift_id_unique")
+    .on(table.telegramGiftId),
+
+  uniqueIndex("gift_models_slug_unique")
+    .on(table.slug)
+]);
+
+
+// 2. آخرین وضعیت هر گیفت
+export const giftCurrentState = sqliteTable("gift_current_state", {
+  giftModelId: text("gift_model_id")
+    .primaryKey()
+    .references(() => giftModels.id),
+
+  currentVersionId: text("current_version_id"),
+
+  purchaseStars: integer("purchase_stars"),
+
+  convertStars: integer("convert_stars"),
+
+  isLimited: integer("is_limited", {
+    mode: "boolean"
+  }),
+
+  isSoldOut: integer("is_sold_out", {
+    mode: "boolean"
+  }),
+
+  isPremiumOnly: integer("is_premium_only", {
+    mode: "boolean"
+  }),
+
+  availability: text("availability"),
+
+  perUserAvailability: text("per_user_availability"),
+
+  soldOutInfo: text("sold_out_info"),
+
+  upgradeStars: integer("upgrade_stars"),
+
+  upgradeVariants: text("upgrade_variants"),
+
+  lockedUntil: integer("locked_until", {
+    mode: "timestamp_ms"
+  }),
+
+  resaleFloorPrice: integer("resale_floor_price"),
+
+  hasPeerColor: integer("has_peer_color", {
+    mode: "boolean"
+  }),
+
+  stickerSourceType: text("sticker_source_type"),
+
+  stickerMimeType: text("sticker_mime_type"),
+
+  stickerEmoji: text("sticker_emoji"),
+
+  stickerWidth: integer("sticker_width"),
+
+  stickerHeight: integer("sticker_height"),
+
+  stickerFileName: text("sticker_file_name"),
+
+  stickerIsValid: integer("sticker_is_valid", {
+    mode: "boolean"
+  }),
+
+  rawData: text("raw_data"),
+
+  firstSeenAt: integer("first_seen_at", {
+    mode: "timestamp_ms"
+  }).notNull().$defaultFn(() => new Date()),
+
+  lastSeenAt: integer("last_seen_at", {
+    mode: "timestamp_ms"
+  }).notNull().$defaultFn(() => new Date()),
+
+  updatedAt: integer("updated_at", {
+    mode: "timestamp_ms"
+  }).notNull().$defaultFn(() => new Date())
+});
+
+
+// 3. تاریخچه نسخه‌ها و تغییرات گیفت
+export const giftVersions = sqliteTable("gift_versions", {
+  id: text("id").primaryKey(),
+
+  giftModelId: text("gift_model_id")
+    .notNull()
+    .references(() => giftModels.id),
+
+  versionNumber: integer("version_number").notNull(),
+
+  previousVersionId: text("previous_version_id"),
+
+  changeType: text("change_type", {
+    enum: [
+      "initial",
+      "price",
+      "appearance",
+      "metadata",
+      "availability",
+      "combined"
+    ]
+  }).notNull(),
+
+  changedFields: text("changed_fields"),
+
+  title: text("title"),
+
+  purchaseStars: integer("purchase_stars"),
+
+  convertStars: integer("convert_stars"),
+
+  isLimited: integer("is_limited", {
+    mode: "boolean"
+  }),
+
+  isSoldOut: integer("is_sold_out", {
+    mode: "boolean"
+  }),
+
+  isPremiumOnly: integer("is_premium_only", {
+    mode: "boolean"
+  }),
+
+  stickerSourceType: text("sticker_source_type"),
+
+  stickerMimeType: text("sticker_mime_type"),
+
+  stickerEmoji: text("sticker_emoji"),
+
+  stickerWidth: integer("sticker_width"),
+
+  stickerHeight: integer("sticker_height"),
+
+  snapshot: text("snapshot").notNull(),
+
+  sourcePayload: text("source_payload"),
+
+  detectedAt: integer("detected_at", {
+    mode: "timestamp_ms"
+  }).notNull().$defaultFn(() => new Date()),
+
+    createdAt: integer("created_at", {
+    mode: "timestamp_ms"
+  }).notNull().$defaultFn(() => new Date())
+
+}, (table) => [
+  uniqueIndex("gift_versions_model_version_unique")
+    .on(table.giftModelId, table.versionNumber)
+]);
+
+
+// 4. فایل‌های انیمیشن و تصاویر گیفت‌ها
+export const giftAssets = sqliteTable("gift_assets", {
+  id: text("id").primaryKey(),
+
+  giftModelId: text("gift_model_id")
+    .notNull()
+    .references(() => giftModels.id),
+
+  giftVersionId: text("gift_version_id")
+    .notNull()
+    .references(() => giftVersions.id),
+
+  assetType: text("asset_type", {
+    enum: ["animation", "image", "thumbnail", "video"]
+  }).notNull(),
+
+  sourceType: text("source_type", {
+    enum: ["static", "animated", "video"]
+  }).notNull(),
+
+  mimeType: text("mime_type"),
+
+  storageProvider: text("storage_provider", {
+    enum: ["r2", "local", "external"]
+  }).notNull(),
+
+  storageKey: text("storage_key").notNull(),
+
+  fileName: text("file_name"),
+
+  fileSize: integer("file_size"),
+
+  sha256: text("sha256"),
+
+  telegramFileId: text("telegram_file_id"),
+
+  width: integer("width"),
+
+  height: integer("height"),
+
+  createdAt: integer("created_at", {
+    mode: "timestamp_ms"
+  }).notNull().$defaultFn(() => new Date())
+});
+
+
+// 5. گزارش هر بار دریافت اطلاعات از تلگرام
+export const giftSyncLogs = sqliteTable("gift_sync_logs", {
+  id: text("id").primaryKey(),
+
+  status: text("status", {
+    enum: ["running", "success", "partial", "failed"]
+  }).notNull(),
+
+  totalFetched: integer("total_fetched").notNull().default(0),
+
+  totalCreated: integer("total_created").notNull().default(0),
+
+  totalUpdated: integer("total_updated").notNull().default(0),
+
+  totalUnchanged: integer("total_unchanged").notNull().default(0),
+
+  totalFailed: integer("total_failed").notNull().default(0),
+
+  errorMessage: text("error_message"),
+
+  metadata: text("metadata"),
+
+  startedAt: integer("started_at", {
+    mode: "timestamp_ms"
+  }).notNull().$defaultFn(() => new Date()),
+
+  finishedAt: integer("finished_at", {
+    mode: "timestamp_ms"
+  })
+});
+
+
+
+// ==========================================
+// TELEGRAM MINI APP USERS
+// ==========================================
+
+// 1. اطلاعات اصلی کاربران Mini App
+export const telegramMiniappUsers = sqliteTable(
+  "telegram_miniapp_users",
+  {
+    telegramUserId: text("telegram_user_id").primaryKey(),
+
+    publicId: text("public_id"),
+
+    firstName: text("first_name"),
+    lastName: text("last_name"),
+    username: text("username"),
+    languageCode: text("language_code"),
+    photoUrl: text("photo_url"),
+    profileHeaderImage: text("profile_header_image"),
+
+    isBot: integer("is_bot", { mode: "boolean" }),
+    isPremium: integer("is_premium", { mode: "boolean" }),
+
+    addedToAttachmentMenu: integer(
+      "added_to_attachment_menu",
+      { mode: "boolean" }
+    ),
+
+    allowsWriteToPm: integer(
+      "allows_write_to_pm",
+      { mode: "boolean" }
+    ),
+
+    firstSeenAt: integer("first_seen_at", {
+      mode: "timestamp_ms"
+    }).notNull(),
+
+    lastSeenAt: integer("last_seen_at", {
+      mode: "timestamp_ms"
+    }).notNull(),
+
+    profileUpdatedAt: integer("profile_updated_at", {
+      mode: "timestamp_ms"
+    }),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull(),
+
+    
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull()
+  },
+  (table) => [
+    uniqueIndex("telegram_miniapp_users_public_id_unique")
+      .on(table.publicId)
+  ]
+);
+
+
+
+// 2. اطلاعات هر بار ورود و محیط اجرای Mini App
+
+export const telegramMiniappSessions = sqliteTable(
+  "telegram_miniapp_sessions",
+  {
+    id: text("id").primaryKey(),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramMiniappUsers.telegramUserId),
+
+    // اطلاعات احراز هویت
+    authDate: integer("auth_date"),
+    canSendAfter: integer("can_send_after"),
+    queryId: text("query_id"),
+    chatJoinRequestQueryId: text("chat_join_request_query_id"),
+    startParam: text("start_param"),
+
+    // امنیت و مدیریت نشست
+    tokenHash: text("token_hash"),
+
+    expiresAt: integer("expires_at", {
+      mode: "timestamp_ms"
+    }),
+
+    lastActivityAt: integer("last_activity_at", {
+      mode: "timestamp_ms"
+    }),
+
+    revokedAt: integer("revoked_at", {
+      mode: "timestamp_ms"
+    }),
+
+    // اطلاعات محیط و چت
+    launchChatType: text("launch_chat_type"),
+    chatInstance: text("chat_instance"),
+
+    chatId: text("chat_id"),
+    chatType: text("chat_type"),
+    chatTitle: text("chat_title"),
+    chatUsername: text("chat_username"),
+    chatPhotoUrl: text("chat_photo_url"),
+
+    // اطلاعات Receiver
+    receiverId: text("receiver_id"),
+    receiverFirstName: text("receiver_first_name"),
+    receiverLastName: text("receiver_last_name"),
+    receiverUsername: text("receiver_username"),
+    receiverLanguageCode: text("receiver_language_code"),
+
+    receiverIsBot: integer("receiver_is_bot", {
+      mode: "boolean"
+    }),
+
+    receiverIsPremium: integer("receiver_is_premium", {
+      mode: "boolean"
+    }),
+
+    receiverPhotoUrl: text("receiver_photo_url"),
+
+    // اطلاعات محیط اجرای تلگرام
+    platform: text("platform"),
+    telegramVersion: text("telegram_version"),
+    miniAppVersion: text("miniapp_version"),
+    colorScheme: text("color_scheme"),
+
+    // اطلاعات تکمیلی محیط اجرا به صورت JSON
+    themeParams: text("theme_params"),
+    viewportData: text("viewport_data"),
+    safeAreaData: text("safe_area_data"),
+    deviceCapabilities: text("device_capabilities"),
+    launchContext: text("launch_context"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull()
+  },
+  (table) => [
+    index("telegram_miniapp_sessions_user_idx")
+      .on(table.telegramUserId),
+
+    index("telegram_miniapp_sessions_auth_date_idx")
+      .on(table.authDate),
+
+    uniqueIndex("telegram_miniapp_sessions_token_hash_unique")
+      .on(table.tokenHash),
+
+    index("telegram_miniapp_sessions_expires_at_idx")
+      .on(table.expiresAt),
+
+    index("telegram_miniapp_sessions_last_activity_idx")
+      .on(table.lastActivityAt),
+
+    index("telegram_miniapp_sessions_revoked_at_idx")
+      .on(table.revokedAt)
+  ]
+);
+
+
+
+// 3. اطلاعات تکمیلی، مجوزها و داده‌های قابل توسعه
+export const telegramMiniappUserData = sqliteTable(
+  "telegram_miniapp_user_data",
+  {
+    id: text("id").primaryKey(),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramMiniappUsers.telegramUserId),
+
+    dataKey: text("data_key").notNull(),
+    dataCategory: text("data_category").notNull(),
+
+    // string, number, boolean, object, array
+    dataType: text("data_type").notNull(),
+
+    // مقدار داده به صورت JSON
+    dataValue: text("data_value").notNull(),
+
+    // منبع دریافت داده
+    source: text("source").notNull(),
+
+    // وضعیت رضایت یا مجوز کاربر
+    permissionStatus: text("permission_status"),
+
+    collectedAt: integer("collected_at", {
+      mode: "timestamp_ms"
+    }).notNull(),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull()
+  },
+  (table) => [
+    index("telegram_miniapp_user_data_user_idx")
+      .on(table.telegramUserId),
+
+    index("telegram_miniapp_user_data_key_idx")
+      .on(table.telegramUserId, table.dataKey)
+  ]
+);
+
+
+
+/* ==========================================
+   ORIGINAL NET — CURRENCIES
+========================================== */
+
+// 14. فهرست ارزهای قابل پشتیبانی
+export const currencies = sqliteTable(
+  "currencies",
+  {
+    code: text("code").primaryKey(),
+
+    name: text("name").notNull(),
+
+    symbol: text("symbol"),
+
+    // تعداد رقم اعشار ارزها
+// USD: 2 | USDT: 4 | GRAM: 4 | TMN: 0 | XTR: 0
+    decimalPlaces: integer("decimal_places").notNull(),
+
+    isActive: integer("is_active", {
+      mode: "boolean"
+    }).notNull().default(true),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  }
+);
+
+
+/* ==========================================
+   ORIGINAL NET — EXCHANGE RATE SOURCES
+========================================== */
+
+// 15. منابع دریافت نرخ ارز
+export const exchangeRateSources = sqliteTable(
+  "exchange_rate_sources",
+  {
+    id: text("id").primaryKey(),
+
+    sourceKey: text("source_key").notNull().unique(),
+
+    name: text("name").notNull(),
+
+    sourceType: text("source_type", {
+      enum: ["api", "manual"]
+    }).notNull(),
+
+    priority: integer("priority").notNull().default(100),
+
+    isActive: integer("is_active", {
+      mode: "boolean"
+    }).notNull().default(true),
+
+    description: text("description"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("exchange_rate_sources_active_idx")
+      .on(table.isActive, table.priority)
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — EXCHANGE RATES
+========================================== */
+
+// 16. تاریخچه نرخ تبدیل ارزها
+
+export const exchangeRates = sqliteTable(
+  "exchange_rates",
+  {
+    id: text("id").primaryKey(),
+
+    baseCurrencyCode: text("base_currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    quoteCurrencyCode: text("quote_currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    // نوع نرخ از دید کسب‌وکار Original Net
+    rateSide: text("rate_side", {
+      enum: ["buy", "sell", "reference"]
+    }).notNull().default("reference"),
+
+    // نرخ واقعی = rateValue / rateScale
+    rateValue: integer("rate_value").notNull(),
+
+    rateScale: integer("rate_scale")
+      .notNull()
+      .default(1000000000),
+
+    sourceId: text("source_id")
+      .notNull()
+      .references(() => exchangeRateSources.id),
+
+    isManual: integer("is_manual", {
+      mode: "boolean"
+    }).notNull().default(false),
+
+    isSelected: integer("is_selected", {
+      mode: "boolean"
+    }).notNull().default(false),
+
+    // زمان دریافت نرخ یا ثبت نرخ دستی
+    fetchedAt: integer("fetched_at", {
+      mode: "timestamp_ms"
+    }).notNull(),
+
+    // زمان ثبت رکورد
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    // زمان پایان اعتبار نرخ؛ NULL یعنی بدون انقضای مشخص
+    expiresAt: integer("expires_at", {
+      mode: "timestamp_ms"
+    }),
+    // اطلاعات تکمیلی نرخ و منبع دریافت آن
+metadata: text("metadata"),
+  },
+  (table) => [
+    index("exchange_rates_pair_date_idx")
+      .on(
+        table.baseCurrencyCode,
+        table.quoteCurrencyCode,
+        table.fetchedAt
+      ),
+
+    // برای هر جفت ارز و نوع نرخ فقط یک انتخاب فعال مجاز است
+    uniqueIndex("exchange_rates_one_selected_per_side_unique")
+      .on(
+        table.baseCurrencyCode,
+        table.quoteCurrencyCode,
+        table.rateSide
+      )
+      .where(sql`${table.isSelected} = 1`)
+  ]
+);
+
+/* ==========================================
+   ORIGINAL NET — EXCHANGE RATE UPDATE LOGS
+========================================== */
+
+// 17. گزارش اجرای دریافت نرخ ارز
+export const exchangeRateUpdateLogs = sqliteTable(
+  "exchange_rate_update_logs",
+  {
+    id: text("id").primaryKey(),
+
+    status: text("status", {
+      enum: ["running", "success", "partial", "failed"]
+    }).notNull(),
+
+    attemptCount: integer("attempt_count").notNull().default(0),
+
+    totalSources: integer("total_sources").notNull().default(0),
+
+    successfulSources: integer("successful_sources").notNull().default(0),
+
+    failedSources: integer("failed_sources").notNull().default(0),
+
+    totalRatesUpdated: integer("total_rates_updated").notNull().default(0),
+
+    errorMessage: text("error_message"),
+
+    metadata: text("metadata"),
+
+    startedAt: integer("started_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    finishedAt: integer("finished_at", {
+      mode: "timestamp_ms"
+    })
+  },
+  (table) => [
+    index("exchange_rate_update_logs_date_idx")
+      .on(table.startedAt),
+
+    index("exchange_rate_update_logs_status_idx")
+      .on(table.status)
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — WALLET SYSTEM
+========================================== */
+
+// 18. کیف پول هر کاربر
+export const wallets = sqliteTable(
+  "wallets",
+  {
+    id: text("id").primaryKey(),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramMiniappUsers.telegramUserId),
+
+    currency: text("currency")
+      .notNull()
+      .references(() => currencies.code),
+
+    // موجودی‌ها با کوچک‌ترین واحد قابل ذخیره ارز
+    giftBalance: integer("gift_balance").notNull().default(0),
+
+    refundBalance: integer("refund_balance").notNull().default(0),
+
+    purchasedBalance: integer("purchased_balance").notNull().default(0),
+
+    status: text("status", {
+      enum: ["active", "frozen", "closed"]
+    }).notNull().default("active"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    uniqueIndex("wallets_user_currency_unique")
+      .on(table.telegramUserId, table.currency),
+
+    index("wallets_user_idx")
+      .on(table.telegramUserId)
+  ]
+);
+
+
+// 19. دفتر تراکنش‌های کیف پول
+export const walletTransactions = sqliteTable(
+  "wallet_transactions",
+  {
+    id: text("id").primaryKey(),
+
+    walletId: text("wallet_id")
+      .notNull()
+      .references(() => wallets.id),
+
+      orderId: text("order_id")
+  .references(() => orders.id),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramMiniappUsers.telegramUserId),
+
+    balanceType: text("balance_type", {
+      enum: ["gift", "refund", "purchased"]
+    }).notNull(),
+
+    // مثبت = افزایش موجودی، منفی = کاهش موجودی
+    amount: integer("amount").notNull(),
+
+    sourceType: text("source_type", {
+      enum: [
+        "admin_gift",
+        "coupon",
+        "order_payment",
+        "order_refund",
+        "expiration",
+        "adjustment",
+        "reversal"
+      ]
+    }).notNull(),
+
+    sourceId: text("source_id"),
+
+    description: text("description"),
+
+    // جلوگیری از اجرای تکراری عملیات
+    idempotencyKey: text("idempotency_key").notNull(),
+
+    actorTelegramUserId: text("actor_telegram_user_id")
+      .references(() => telegramAccounts.telegramUserId),
+
+    metadata: text("metadata"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    uniqueIndex("wallet_transactions_idempotency_unique")
+      .on(table.idempotencyKey),
+
+    index("wallet_transactions_wallet_date_idx")
+      .on(table.walletId, table.createdAt),
+
+    index("wallet_transactions_user_date_idx")
+      .on(table.telegramUserId, table.createdAt),
+
+      index("wallet_transactions_order_idx")
+  .on(table.orderId),
+
+    index("wallet_transactions_source_idx")
+      .on(table.sourceType, table.sourceId)
+  ]
+);
+
+
+// 20. اعتبارهای دریافتی و امکان انقضای آن‌ها
+export const walletCreditLots = sqliteTable(
+  "wallet_credit_lots",
+  {
+    id: text("id").primaryKey(),
+
+    walletId: text("wallet_id")
+      .notNull()
+      .references(() => wallets.id),
+
+    creditTransactionId: text("credit_transaction_id")
+      .notNull()
+      .references(() => walletTransactions.id),
+
+    balanceType: text("balance_type", {
+      enum: ["gift", "refund", "purchased"]
+    }).notNull(),
+
+    originalAmount: integer("original_amount").notNull(),
+
+    remainingAmount: integer("remaining_amount").notNull(),
+
+    expiresAt: integer("expires_at", {
+      mode: "timestamp_ms"
+    }),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    uniqueIndex("wallet_credit_lots_transaction_unique")
+      .on(table.creditTransactionId),
+
+    index("wallet_credit_lots_wallet_idx")
+      .on(table.walletId),
+
+    index("wallet_credit_lots_expiration_idx")
+      .on(table.expiresAt)
+  ]
+);
+
+
+// 21. ارتباط اعتبار مصرف‌شده با منبع اصلی آن
+export const walletTransactionAllocations = sqliteTable(
+  "wallet_transaction_allocations",
+  {
+    id: text("id").primaryKey(),
+
+    debitTransactionId: text("debit_transaction_id")
+      .notNull()
+      .references(() => walletTransactions.id),
+
+    creditLotId: text("credit_lot_id")
+      .notNull()
+      .references(() => walletCreditLots.id),
+
+    amount: integer("amount").notNull(),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("wallet_allocations_debit_idx")
+      .on(table.debitTransactionId),
+
+    index("wallet_allocations_credit_lot_idx")
+      .on(table.creditLotId)
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — PREMIUM PRICING
+========================================== */
+
+// 22. قیمت‌گذاری تلگرام پریمیوم
+export const premiumPricing = sqliteTable(
+  "premium_pricing",
+  {
+    id: text("id").primaryKey(),
+
+    durationMonths: integer("duration_months").notNull(),
+
+    currencyCode: text("currency_code")
+      .notNull()
+      .references(() => currencies.code)
+      .default("USD"),
+
+    // مقادیر بر اساس کوچک‌ترین واحد ارز
+    purchasePrice: integer("purchase_price").notNull(),
+
+    profitAmount: integer("profit_amount").notNull(),
+
+    isActive: integer("is_active", {
+      mode: "boolean"
+    }).notNull().default(true),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    uniqueIndex("premium_duration_unique")
+      .on(table.durationMonths)
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — TELEGRAM STARS PRICING
+========================================== */
+
+// 23. قیمت‌گذاری تلگرام استارز
+
+/* ==========================================
+   ORIGINAL NET — TELEGRAM STARS PRICING
+========================================== */
+
+// تنظیمات اصلی موتور قیمت‌گذاری Stars
+export const telegramStarsPricing = sqliteTable(
+  "telegram_stars_pricing",
+  {
+    id: text("id").primaryKey(),
+
+    // ارز مبنای هزینه تأمین
+    currencyCode: text("currency_code")
+      .notNull()
+      .references(() => currencies.code)
+      .default("USDT"),
+
+    // هزینه خرید هر 100 استارز با مقیاس 10000
+    // مثال: 1.50 USDT = 15000
+    pricingUnit: integer("pricing_unit").notNull().default(100),
+
+    purchasePrice: integer("purchase_price").notNull(),
+
+    // هزینه ثابت هر سفارش به تومان
+    fixedOrderFee: integer("fixed_order_fee").notNull().default(20000),
+
+    fixedOrderFeeCurrencyCode: text("fixed_order_fee_currency_code")
+      .notNull()
+      .references(() => currencies.code)
+      .default("TMN"),
+
+    minQuantity: integer("min_quantity").notNull().default(100),
+
+    maxQuantity: integer("max_quantity").notNull().default(10000000),
+
+    roundingMode: text("rounding_mode", {
+      enum: ["ceil", "nearest", "floor"]
+    }).notNull().default("ceil"),
+
+    isActive: integer("is_active", {
+      mode: "boolean"
+    }).notNull().default(true),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  }
+);
+
+// بازه‌های سود قابل تنظیم برای تعدادهای مختلف Stars
+export const telegramStarsPricingTiers = sqliteTable(
+  "telegram_stars_pricing_tiers",
+  {
+    id: text("id").primaryKey(),
+
+    minQuantity: integer("min_quantity").notNull(),
+
+    maxQuantity: integer("max_quantity").notNull(),
+
+    // درصد سود با مقیاس 100
+    // مثال: 12 درصد = 1200
+    profitPercent: integer("profit_percent").notNull(),
+
+    isActive: integer("is_active", {
+      mode: "boolean"
+    }).notNull().default(true),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => ({
+    minQuantityUnique: uniqueIndex(
+      "telegram_stars_pricing_tiers_min_quantity_unique"
+    ).on(table.minQuantity)
+  })
+);
+
+/* ==========================================
+   ORIGINAL NET — ORDINARY GIFT PRICING
+========================================== */
+
+// 24. سود فروش گیفت‌های معمولی
+export const ordinaryGiftPricing = sqliteTable(
+  "ordinary_gift_pricing",
+  {
+    id: text("id").primaryKey(),
+
+    giftModelId: text("gift_model_id")
+      .notNull()
+      .references(() => giftModels.id),
+
+    // سود Original Net بر اساس XTR
+    profitStars: integer("profit_stars").notNull(),
+
+    isActive: integer("is_active", {
+      mode: "boolean"
+    }).notNull().default(true),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    uniqueIndex("ordinary_gift_pricing_model_unique")
+      .on(table.giftModelId),
+
+    index("ordinary_gift_pricing_active_idx")
+      .on(table.isActive)
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — PRICING ENGINE
+========================================== */
+
+// 25. گزارش اجرای موتور محاسبه قیمت
+export const pricingRuns = sqliteTable(
+  "pricing_runs",
+  {
+    id: text("id").primaryKey(),
+
+    status: text("status", {
+      enum: ["running", "success", "partial", "failed"]
+    }).notNull(),
+
+    triggerType: text("trigger_type", {
+      enum: ["scheduled", "manual", "admin"]
+    }).notNull(),
+
+    totalProducts: integer("total_products").notNull().default(0),
+
+    totalCalculated: integer("total_calculated").notNull().default(0),
+
+    totalFailed: integer("total_failed").notNull().default(0),
+
+    errorMessage: text("error_message"),
+
+    metadata: text("metadata"),
+
+    startedAt: integer("started_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    finishedAt: integer("finished_at", {
+      mode: "timestamp_ms"
+    })
+  },
+  (table) => [
+    index("pricing_runs_date_idx")
+      .on(table.startedAt),
+
+    index("pricing_runs_status_idx")
+      .on(table.status)
+  ]
+);
+
+
+// 26. گزارش جزئیات عملیات موتور قیمت‌گذاری
+export const pricingRunLogs = sqliteTable(
+  "pricing_run_logs",
+  {
+    id: text("id").primaryKey(),
+
+    pricingRunId: text("pricing_run_id")
+      .notNull()
+      .references(() => pricingRuns.id),
+
+    level: text("level", {
+      enum: ["info", "warning", "error"]
+    }).notNull(),
+
+    productType: text("product_type"),
+
+    productRefId: text("product_ref_id"),
+
+    message: text("message").notNull(),
+
+    metadata: text("metadata"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("pricing_run_logs_run_idx")
+      .on(table.pricingRunId),
+
+    index("pricing_run_logs_product_idx")
+      .on(table.productType, table.productRefId)
+  ]
+);
+
+
+// 27. قیمت محاسبه‌شده و قابل نمایش فعلی هر محصول
+export const productPriceQuotes = sqliteTable(
+  "product_price_quotes",
+  {
+    id: text("id").primaryKey(),
+
+    productType: text("product_type", {
+      enum: ["premium", "telegram_stars", "ordinary_gift"]
+    }).notNull(),
+
+    // شناسه محصول یا گیفت
+    productRefId: text("product_ref_id").notNull(),
+
+    // مانند 3_months، 6_months، 100_stars یا gift_id
+    variantKey: text("variant_key").notNull(),
+
+    baseCurrencyCode: text("base_currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    quoteCurrencyCode: text("quote_currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    basePurchaseAmount: integer("base_purchase_amount").notNull(),
+
+    baseProfitAmount: integer("base_profit_amount").notNull(),
+
+    baseSellAmount: integer("base_sell_amount").notNull(),
+
+    quotePurchaseAmount: integer("quote_purchase_amount").notNull(),
+
+    quoteProfitAmount: integer("quote_profit_amount").notNull(),
+
+    quoteSellAmount: integer("quote_sell_amount").notNull(),
+
+    exchangeRateId: text("exchange_rate_id")
+      .references(() => exchangeRates.id),
+
+    pricingRunId: text("pricing_run_id")
+      .references(() => pricingRuns.id),
+
+    status: text("status", {
+      enum: ["valid", "stale", "unavailable"]
+    }).notNull().default("valid"),
+
+    calculatedAt: integer("calculated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    validUntil: integer("valid_until", {
+      mode: "timestamp_ms"
+    })
+  },
+  (table) => [
+    uniqueIndex("product_price_quotes_unique")
+      .on(
+        table.productType,
+        table.productRefId,
+        table.variantKey,
+        table.quoteCurrencyCode
+      ),
+
+    index("product_price_quotes_status_idx")
+      .on(table.status),
+
+    index("product_price_quotes_product_idx")
+      .on(table.productType, table.productRefId)
+  ]
+);
+
+
+// 28. تاریخچه قیمت‌های محاسبه‌شده
+export const productPriceHistory = sqliteTable(
+  "product_price_history",
+  {
+    id: text("id").primaryKey(),
+
+    productType: text("product_type", {
+      enum: ["premium", "telegram_stars", "ordinary_gift"]
+    }).notNull(),
+
+    productRefId: text("product_ref_id").notNull(),
+
+    variantKey: text("variant_key").notNull(),
+
+    baseCurrencyCode: text("base_currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    quoteCurrencyCode: text("quote_currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    basePurchaseAmount: integer("base_purchase_amount").notNull(),
+
+    baseProfitAmount: integer("base_profit_amount").notNull(),
+
+    baseSellAmount: integer("base_sell_amount").notNull(),
+
+    quotePurchaseAmount: integer("quote_purchase_amount").notNull(),
+
+    quoteProfitAmount: integer("quote_profit_amount").notNull(),
+
+    quoteSellAmount: integer("quote_sell_amount").notNull(),
+
+    exchangeRateId: text("exchange_rate_id")
+      .references(() => exchangeRates.id),
+
+    pricingRunId: text("pricing_run_id")
+      .references(() => pricingRuns.id),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("product_price_history_product_idx")
+      .on(table.productType, table.productRefId, table.createdAt),
+
+    index("product_price_history_currency_idx")
+      .on(table.quoteCurrencyCode, table.createdAt)
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — ORDERS
+========================================== */
+
+// 29. سفارش‌های کاربران
+export const orders = sqliteTable(
+  "orders",
+  {
+    id: text("id").primaryKey(),
+
+    orderNumber: text("order_number").notNull().unique(),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramMiniappUsers.telegramUserId),
+
+    status: text("status", {
+      enum: [
+        "pending_payment",
+        "paid",
+        "processing",
+        "completed",
+        "cancelled",
+        "expired",
+        "failed",
+        "partially_refunded",
+        "refunded"
+      ]
+    }).notNull().default("pending_payment"),
+
+    currencyCode: text("currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    subtotal: integer("subtotal").notNull(),
+
+    discountAmount: integer("discount_amount").notNull().default(0),
+
+    totalAmount: integer("total_amount").notNull(),
+
+    paidAmount: integer("paid_amount").notNull().default(0),
+
+    refundedAmount: integer("refunded_amount").notNull().default(0),
+
+    customerNote: text("customer_note"),
+
+    adminNote: text("admin_note"),
+
+    expiresAt: integer("expires_at", {
+      mode: "timestamp_ms"
+    }),
+
+    paidAt: integer("paid_at", {
+      mode: "timestamp_ms"
+    }),
+
+    completedAt: integer("completed_at", {
+      mode: "timestamp_ms"
+    }),
+
+    cancelledAt: integer("cancelled_at", {
+      mode: "timestamp_ms"
+    }),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("orders_user_date_idx")
+      .on(table.telegramUserId, table.createdAt),
+
+    index("orders_status_date_idx")
+      .on(table.status, table.createdAt),
+
+    index("orders_number_idx")
+      .on(table.orderNumber)
+  ]
+);
+
+
+// 30. اقلام هر سفارش با ذخیره تصویر لحظه خرید
+export const orderItems = sqliteTable(
+  "order_items",
+  {
+    id: text("id").primaryKey(),
+
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id),
+
+    productType: text("product_type", {
+      enum: ["premium", "telegram_stars", "ordinary_gift"]
+    }).notNull(),
+
+    // شناسه محصول اصلی
+    productRefId: text("product_ref_id").notNull(),
+
+    variantKey: text("variant_key"),
+
+    productTitle: text("product_title").notNull(),
+
+    quantity: integer("quantity").notNull(),
+
+    currencyCode: text("currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    unitPrice: integer("unit_price").notNull(),
+
+    totalPrice: integer("total_price").notNull(),
+
+    // اطلاعات قیمت مبنا در زمان ثبت سفارش
+    baseCurrencyCode: text("base_currency_code")
+      .references(() => currencies.code),
+
+    basePurchaseAmount: integer("base_purchase_amount"),
+
+    baseProfitAmount: integer("base_profit_amount"),
+
+    // اطلاعات کامل محصول و قیمت در زمان سفارش
+    productSnapshot: text("product_snapshot").notNull(),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("order_items_order_idx")
+      .on(table.orderId),
+
+    index("order_items_product_idx")
+      .on(table.productType, table.productRefId)
+  ]
+);
+
+
+// 31. تاریخچه وضعیت سفارش
+export const orderStatusHistory = sqliteTable(
+  "order_status_history",
+  {
+    id: text("id").primaryKey(),
+
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id),
+
+    previousStatus: text("previous_status"),
+
+    newStatus: text("new_status").notNull(),
+
+    changedBy: text("changed_by")
+      .references(() => telegramAccounts.telegramUserId),
+
+    description: text("description"),
+
+    metadata: text("metadata"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("order_status_history_order_idx")
+      .on(table.orderId, table.createdAt)
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — PAYMENTS
+========================================== */
+
+// 32. پرداخت‌های سفارش
+export const payments = sqliteTable(
+  "payments",
+  {
+    id: text("id").primaryKey(),
+
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id),
+
+      walletTransactionId: text("wallet_transaction_id")
+  .references(() => walletTransactions.id),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramMiniappUsers.telegramUserId),
+
+    paymentMethod: text("payment_method", {
+      enum: [
+        "wallet",
+        "card_to_card",
+        "crypto",
+        "admin_adjustment",
+        "other"
+      ]
+    }).notNull(),
+
+    provider: text("provider"),
+
+    status: text("status", {
+      enum: [
+        "pending",
+        "submitted",
+        "under_review",
+        "confirmed",
+        "rejected",
+        "failed",
+        "cancelled",
+        "expired",
+        "partially_refunded",
+        "refunded"
+      ]
+    }).notNull().default("pending"),
+
+    amount: integer("amount").notNull(),
+
+    currencyCode: text("currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    externalReference: text("external_reference"),
+
+    proofFileKey: text("proof_file_key"),
+
+    customerNote: text("customer_note"),
+
+    adminNote: text("admin_note"),
+
+    reviewedBy: text("reviewed_by")
+      .references(() => telegramAccounts.telegramUserId),
+
+    reviewedAt: integer("reviewed_at", {
+      mode: "timestamp_ms"
+    }),
+
+    paidAt: integer("paid_at", {
+      mode: "timestamp_ms"
+    }),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("payments_order_idx")
+      .on(table.orderId),
+
+      uniqueIndex("payments_wallet_transaction_unique")
+  .on(table.walletTransactionId),
+
+    index("payments_user_date_idx")
+      .on(table.telegramUserId, table.createdAt),
+
+    index("payments_status_idx")
+      .on(table.status),
+
+    index("payments_external_reference_idx")
+      .on(table.externalReference)
+  ]
+);
+
+
+// 33. رویدادهای پرداخت و تغییر وضعیت آن
+export const paymentEvents = sqliteTable(
+  "payment_events",
+  {
+    id: text("id").primaryKey(),
+
+    paymentId: text("payment_id")
+      .notNull()
+      .references(() => payments.id),
+
+    eventType: text("event_type").notNull(),
+
+    previousStatus: text("previous_status"),
+
+    newStatus: text("new_status"),
+
+    actorTelegramUserId: text("actor_telegram_user_id")
+      .references(() => telegramAccounts.telegramUserId),
+
+    description: text("description"),
+
+    metadata: text("metadata"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("payment_events_payment_idx")
+      .on(table.paymentId, table.createdAt)
+  ]
+);
+
+
+/* ==========================================
+   ORIGINAL NET — REFUNDS
+========================================== */
+
+// 34. درخواست‌ها و عملیات بازپرداخت
+export const refunds = sqliteTable(
+  "refunds",
+  {
+    id: text("id").primaryKey(),
+
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id),
+
+    paymentId: text("payment_id")
+      .references(() => payments.id),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramMiniappUsers.telegramUserId),
+
+    amount: integer("amount").notNull(),
+
+    currencyCode: text("currency_code")
+      .notNull()
+      .references(() => currencies.code),
+
+    refundMethod: text("refund_method", {
+      enum: ["wallet", "original_method", "manual"]
+    }).notNull(),
+
+    status: text("status", {
+      enum: [
+        "requested",
+        "approved",
+        "rejected",
+        "processing",
+        "completed",
+        "failed",
+        "cancelled"
+      ]
+    }).notNull().default("requested"),
+
+    reason: text("reason"),
+
+    adminNote: text("admin_note"),
+
+    reviewedBy: text("reviewed_by")
+      .references(() => telegramAccounts.telegramUserId),
+
+    reviewedAt: integer("reviewed_at", {
+      mode: "timestamp_ms"
+    }),
+
+    completedAt: integer("completed_at", {
+      mode: "timestamp_ms"
+    }),
+
+    // در صورت بازپرداخت به کیف پول
+    walletTransactionId: text("wallet_transaction_id")
+      .references(() => walletTransactions.id),
+
+    externalReference: text("external_reference"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date()),
+
+    updatedAt: integer("updated_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    index("refunds_order_idx")
+      .on(table.orderId),
+
+    index("refunds_payment_idx")
+      .on(table.paymentId),
+
+    index("refunds_user_date_idx")
+      .on(table.telegramUserId, table.createdAt),
+
+      uniqueIndex("refunds_wallet_transaction_unique")
+  .on(table.walletTransactionId),
+
+    index("refunds_status_idx")
+      .on(table.status)
+  ]
+);
+
+
+==================================================
+FILE: apps\miniapp\src\pages\Home\components\Header\Cart\CartPopup.tsx
+==================================================
+
+
+import { useEffect, useState } from "react";
+import { ShoppingCart, X } from "lucide-react";
+
+import type { CartItemData, CartPopupProps } from "./types";
+import { mockCartData } from "./mockCartData";
+import CartItem from "./components/CartItem";
+import CartSummary from "./components/CartSummary";
+import "./Cart.css";
+
+export default function CartPopup({
+  isOpen,
+  onClose,
+}: CartPopupProps) {
+  const [items, setItems] = useState<CartItemData[]>(mockCartData);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = "";
+    };
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const increaseQuantity = (id: string) => {
+    setItems((current) =>
+      current.map((item) =>
+        item.id === id
+          ? { ...item, quantity: item.quantity + 1 }
+          : item
+      )
+    );
+  };
+
+  const decreaseQuantity = (id: string) => {
+    setItems((current) =>
+      current
+        .map((item) =>
+          item.id === id
+            ? { ...item, quantity: item.quantity - 1 }
+            : item
+        )
+        .filter((item) => item.quantity > 0)
+    );
+  };
+
+  const removeItem = (id: string) => {
+    setItems((current) => current.filter((item) => item.id !== id));
+  };
+
+  const subtotal = items.reduce(
+    (total, item) => total + item.unitPrice * item.quantity,
+    0
+  );
+
+  const itemCount = items.reduce(
+    (total, item) => total + item.quantity,
+    0
+  );
+
+  const handleCheckout = () => {
+    // Ø§ØªØµØ§Ù„ Ø¨Ù‡ ÙØ±Ø§ÛŒÙ†Ø¯ Ø«Ø¨Øª Ø³ÙØ§Ø±Ø´ Ø¯Ø± Ù…Ø±Ø­Ù„Ù‡ Ø¨Ø¹Ø¯
+  };
+
+  return (
+    <div className="cart-overlay" onMouseDown={onClose}>
+      <section
+        className="cart-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cart-title"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="cart-sheet__handle" />
+
+        <header className="cart-header">
+          <div className="cart-header__title">
+            <span className="cart-header__icon">
+              <ShoppingCart size={19} />
+            </span>
+
+            <div>
+              <h2 id="cart-title">Ø³Ø¨Ø¯ Ø®Ø±ÛŒØ¯</h2>
+              <p>
+                {new Intl.NumberFormat("fa-IR").format(itemCount)} Ù…Ø­ØµÙˆÙ„
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="cart-header__close"
+            onClick={onClose}
+            aria-label="Ø¨Ø³ØªÙ† Ø³Ø¨Ø¯ Ø®Ø±ÛŒØ¯"
+          >
+            <X size={20} />
+          </button>
+        </header>
+
+        <div className="cart-content">
+          {items.length > 0 ? (
+            <div className="cart-items">
+              {items.map((item) => (
+                <CartItem
+                  key={item.id}
+                  item={item}
+                  onIncrease={increaseQuantity}
+                  onDecrease={decreaseQuantity}
+                  onRemove={removeItem}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="cart-empty">
+              <ShoppingCart size={35} />
+              <h3>Ø³Ø¨Ø¯ Ø®Ø±ÛŒØ¯ Ø®Ø§Ù„ÛŒ Ø§Ø³Øª</h3>
+              <p>Ù‡Ù†ÙˆØ² Ù…Ø­ØµÙˆÙ„ÛŒ Ø¨Ù‡ Ø³Ø¨Ø¯ Ø®Ø±ÛŒØ¯ Ø§Ø¶Ø§ÙÙ‡ Ù†Ú©Ø±Ø¯Ù‡â€ŒØ§ÛŒØ¯</p>
+            </div>
+          )}
+        </div>
+
+        {items.length > 0 && (
+          <CartSummary
+            subtotal={subtotal}
+            itemCount={itemCount}
+            onCheckout={handleCheckout}
+          />
+        )}
+      </section>
+    </div>
+  );
+}
+
+
+==================================================
+FILE: apps\miniapp\src\pages\Home\components\Header\Cart\types.ts
+==================================================
+
+
+export interface CartItemData {
+  id: string;
+  productId: string;
+  title: string;
+  description: string;
+  image?: string;
+  unitPrice: number;
+  quantity: number;
+  currency: "IRT";
+}
+
+export interface CartPopupProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export interface CartItemProps {
+  item: CartItemData;
+  onIncrease: (id: string) => void;
+  onDecrease: (id: string) => void;
+  onRemove: (id: string) => void;
+}
+
+export interface CartSummaryProps {
+  subtotal: number;
+  itemCount: number;
+  onCheckout: () => void;
+}
+    
+
+==================================================
+FILE: apps\miniapp\src\pages\Home\components\ServicePanels\Popups\PremiumPopup\PremiumPopup.tsx
+==================================================
+
+import { useEffect, useRef, useState } from "react";
+import "./PremiumPopup.css";
+
+interface PremiumPopupProps {
+  onClose: () => void;
+}
+
+type Currency = "usdt" | "ton" | "stars";
+
+interface PremiumPrice {
+  durationMonths: number;
+  currencyCode: "USDT";
+  purchasePrice: number;
+  profitAmount: number;
+  sellPrice: number;
+}
+
+interface PremiumPricingResponse {
+  success: boolean;
+  currency: "USDT";
+  prices: PremiumPrice[];
+}
+
+interface ExchangeRate {
+  value: number;
+  fetchedAt: string;
+  expiresAt: string | null;
+}
+
+interface ExchangeRatesResponse {
+  success: boolean;
+  complete: boolean;
+  rates: {
+    usdtTmn: {
+      sell: ExchangeRate;
+    };
+    gramUsdt: {
+      sell: ExchangeRate;
+    };
+  };
+}
+
+interface StarsConversionResponse {
+  success: boolean;
+  conversion: number;
+}
+
+const API_BASE_URL =
+  "https://original-net-api-production.mute-king-746a.workers.dev";
+
+async function fetchPremiumPrices(): Promise<PremiumPrice[]> {
+  const response = await fetch(`${API_BASE_URL}/api/pricing/premium`);
+
+  const result = (await response.json()) as PremiumPricingResponse;
+
+  if (!response.ok || !result.success) {
+    throw new Error("Ø¯Ø±ÛŒØ§ÙØª Ù‚ÛŒÙ…Øªâ€ŒÙ‡Ø§ÛŒ Ù¾Ø±ÛŒÙ…ÛŒÙˆÙ… Ù†Ø§Ù…ÙˆÙÙ‚ Ø¨ÙˆØ¯");
+  }
+
+  return result.prices;
+}
+
+async function fetchExchangeRates(): Promise<ExchangeRatesResponse["rates"]> {
+  const response = await fetch(`${API_BASE_URL}/api/pricing/exchange-rates`);
+
+  const result = (await response.json()) as ExchangeRatesResponse;
+
+  if (
+    !response.ok ||
+    !result.success ||
+    !result.complete ||
+    !result.rates?.usdtTmn?.sell ||
+    !result.rates?.gramUsdt?.sell ||
+    !Number.isFinite(result.rates.usdtTmn.sell.value) ||
+    !Number.isFinite(result.rates.gramUsdt.sell.value) ||
+    result.rates.usdtTmn.sell.value <= 0 ||
+    result.rates.gramUsdt.sell.value <= 0
+  ) {
+    throw new Error("Ø¯Ø±ÛŒØ§ÙØª Ù†Ø±Ø® Ø§Ø±Ø² Ù†Ø§Ù…ÙˆÙÙ‚ Ø¨ÙˆØ¯");
+  }
+
+  return result.rates;
+}
+
+async function fetchStarsConversion(
+  amountUsdt: number,
+  signal: AbortSignal,
+): Promise<number> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/pricing/stars/convert-usdt?amount=${encodeURIComponent(
+      String(amountUsdt),
+    )}`,
+    { signal },
+  );
+
+  const result = (await response.json()) as StarsConversionResponse;
+
+  if (
+    !response.ok ||
+    !result.success ||
+    !Number.isFinite(result.conversion) ||
+    result.conversion <= 0
+  ) {
+    throw new Error("ØªØ¨Ø¯ÛŒÙ„ Ù‚ÛŒÙ…Øª Ù¾Ø±ÛŒÙ…ÛŒÙˆÙ… Ø¨Ù‡ Stars Ù†Ø§Ù…ÙˆÙÙ‚ Ø¨ÙˆØ¯");
+  }
+
+  return result.conversion;
+}
+
+function getUsernameError(value: string): string | null {
+  const username = value.startsWith("@") ? value.slice(1) : value;
+
+  if (!username) {
+    return "Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ Ø±Ø§ ÙˆØ§Ø±Ø¯ Ú©Ù†ÛŒØ¯.";
+  }
+
+  if (username.length < 5) {
+    return "Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ Ø¨Ø§ÛŒØ¯ Ø­Ø¯Ø§Ù‚Ù„ Ûµ Ú©Ø§Ø±Ø§Ú©ØªØ± Ø¯Ø§Ø´ØªÙ‡ Ø¨Ø§Ø´Ø¯.";
+  }
+
+  if (username.length > 32) {
+    return "Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ Ù†Ù…ÛŒâ€ŒØªÙˆØ§Ù†Ø¯ Ø¨ÛŒØ´ØªØ± Ø§Ø² Û³Û² Ú©Ø§Ø±Ø§Ú©ØªØ± Ø¨Ø§Ø´Ø¯.";
+  }
+
+  if (!/^[a-zA-Z]/.test(username)) {
+    return "Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ Ø¨Ø§ÛŒØ¯ Ø¨Ø§ ÛŒÚ© Ø­Ø±Ù Ø§Ù†Ú¯Ù„ÛŒØ³ÛŒ Ø´Ø±ÙˆØ¹ Ø´ÙˆØ¯.";
+  }
+
+  if (!/^[a-zA-Z0-9_]+$/.test(username)) {
+    return "ÙÙ‚Ø· Ø­Ø±ÙˆÙ Ø§Ù†Ú¯Ù„ÛŒØ³ÛŒØŒ Ø§Ø¹Ø¯Ø§Ø¯ Ùˆ Ø¢Ù†Ø¯Ø±Ù„Ø§ÛŒÙ† (_) Ù…Ø¬Ø§Ø² Ù‡Ø³ØªÙ†Ø¯.";
+  }
+
+  return null;
+}
+
+const plans = [
+  {
+    id: "3",
+    duration: "Ø§Ø´ØªØ±Ø§Ú© 3 Ù…Ø§Ù‡Ù‡",
+    name: "PRO",
+    theme: "pro",
+    days: "Û¹Û° Ø±ÙˆØ²",
+    tagline: "Ø¯Ø±ÙˆØ§Ø²Ù‡â€ŒØ§ÛŒ Ø¨Ù‡ Ø¯Ù†ÛŒØ§ÛŒ ÙØ±Ø§ØªØ± Ø§Ø² Ù…Ø­Ø¯ÙˆØ¯ÛŒØªâ€ŒÙ‡Ø§.",
+    rune: "M12 1 L15 8 L22 12 L15 16 L12 24 L9 16 L2 12 L9 8 Z",
+  },
+  {
+    id: "6",
+    duration: "Ø§Ø´ØªØ±Ø§Ú© 6 Ù…Ø§Ù‡Ù‡",
+    name: "PRO MAX",
+    theme: "pro-max",
+    days: "Û±Û¸Û° Ø±ÙˆØ²",
+    tagline: "Ù‚Ø¯Ø±Øª Ø¨ÛŒØ´ØªØ±Ø› Ø­Ø¶ÙˆØ±ÛŒ ÙØ±Ø§Ù…ÙˆØ´â€ŒÙ†Ø´Ø¯Ù†ÛŒ.",
+    rune: "M12 1 L16 7 L23 5 L19 12 L23 19 L15 17 L12 25 L9 17 L1 19 L5 12 L1 5 L8 7 Z",
+  },
+  {
+    id: "12",
+    duration: "Ø§Ø´ØªØ±Ø§Ú© 12 Ù…Ø§Ù‡Ù‡",
+    name: "ULTRA MAX",
+    theme: "ultra",
+    days: "Û³Û¶Ûµ Ø±ÙˆØ²",
+    tagline: "ÛŒÚ© Ø³Ø§Ù„ Ø¯Ø± Ù‚Ù„Ù…Ø±Ùˆ Ø§Ù…Ú©Ø§Ù†Ø§Øª Ø¨ÛŒâ€ŒÙ…Ø±Ø².",
+    rune: "M12 1 L15 7 L22 3 L19 11 L25 14 L17 17 L19 25 L12 20 L5 25 L7 17 L0 14 L6 11 L3 3 L9 7 Z",
+  },
+];
+
+const features = [
+  {
+    title: "Ø§ÙØ²Ø§ÛŒØ´ Ø³Ù‚Ù Ú©Ø§Ù†Ø§Ù„â€ŒÙ‡Ø§",
+    icon: "channels",
+    description:
+      "Ø§Ù…Ú©Ø§Ù† Ø¹Ø¶ÙˆÛŒØª Ùˆ Ù…Ø¯ÛŒØ±ÛŒØª ØªØ¹Ø¯Ø§Ø¯ Ø¨ÛŒØ´ØªØ±ÛŒ Ú©Ø§Ù†Ø§Ù„ Ùˆ Ú¯Ø±ÙˆÙ‡ Ù†Ø³Ø¨Øª Ø¨Ù‡ Ø­Ø³Ø§Ø¨ Ø±Ø§ÛŒÚ¯Ø§Ù†.",
+  },
+  {
+    title: "Ø§ÙØ²Ø§ÛŒØ´ Ø³Ù‚Ù Ú¯Ø±ÙˆÙ‡â€ŒÙ‡Ø§",
+    icon: "groups",
+    description: "Ø¸Ø±ÙÛŒØª Ø¨ÛŒØ´ØªØ± Ø¨Ø±Ø§ÛŒ Ø­Ø¶ÙˆØ± Ø¯Ø± Ú¯Ø±ÙˆÙ‡â€ŒÙ‡Ø§ÛŒ ØªÙ„Ú¯Ø±Ø§Ù…ÛŒ.",
+  },
+  {
+    title: "Ù¾ÛŒÙ† Ú©Ø±Ø¯Ù† Ú¯ÙØªÚ¯ÙˆÙ‡Ø§ÛŒ Ø¨ÛŒØ´ØªØ±",
+    icon: "pin",
+    description: "Ú¯ÙØªÚ¯ÙˆÙ‡Ø§ÛŒ Ù…Ù‡Ù… Ø¨ÛŒØ´ØªØ±ÛŒ Ø±Ø§ Ø¯Ø± Ø¨Ø§Ù„Ø§ÛŒ ÙÙ‡Ø±Ø³Øª Ú†Øªâ€ŒÙ‡Ø§ Ù†Ú¯Ù‡ Ø¯Ø§Ø±.",
+  },
+  {
+    title: "Ù¾ÙˆØ´Ù‡â€ŒÙ‡Ø§ÛŒ Ú¯ÙØªÚ¯ÙˆÛŒ Ø¨ÛŒØ´ØªØ±",
+    icon: "folder",
+    description: "ØªØ¹Ø¯Ø§Ø¯ Ø¨ÛŒØ´ØªØ±ÛŒ Ù¾ÙˆØ´Ù‡ Ø¨Ø±Ø§ÛŒ Ø¯Ø³ØªÙ‡â€ŒØ¨Ù†Ø¯ÛŒ Ú¯ÙØªÚ¯ÙˆÙ‡Ø§ Ø§ÛŒØ¬Ø§Ø¯ Ú©Ù†.",
+  },
+  {
+    title: "Ú†Øªâ€ŒÙ‡Ø§ÛŒ Ø¨ÛŒØ´ØªØ± Ø¯Ø± Ù¾ÙˆØ´Ù‡",
+    icon: "chat",
+    description: "Ø¯Ø± Ù‡Ø± Ù¾ÙˆØ´Ù‡ ØªØ¹Ø¯Ø§Ø¯ Ø¨ÛŒØ´ØªØ±ÛŒ Ú¯ÙØªÚ¯Ùˆ Ù‚Ø±Ø§Ø± Ø¨Ø¯Ù‡.",
+  },
+  {
+    title: "Ù„ÛŒÙ†Ú©â€ŒÙ‡Ø§ÛŒ Ø¹Ù…ÙˆÙ…ÛŒ Ø¨ÛŒØ´ØªØ±",
+    icon: "link",
+    description:
+      "Ø§Ù…Ú©Ø§Ù† Ø§Ø³ØªÙØ§Ø¯Ù‡ Ø§Ø² ØªØ¹Ø¯Ø§Ø¯ Ø¨ÛŒØ´ØªØ±ÛŒ Ù„ÛŒÙ†Ú© Ø¹Ù…ÙˆÙ…ÛŒ Ø¨Ø±Ø§ÛŒ Ú©Ø§Ù†Ø§Ù„â€ŒÙ‡Ø§ Ùˆ Ú¯Ø±ÙˆÙ‡â€ŒÙ‡Ø§.",
+  },
+  {
+    title: "Ø¨ÛŒÙˆÚ¯Ø±Ø§ÙÛŒ Ø·ÙˆÙ„Ø§Ù†ÛŒâ€ŒØªØ±",
+    icon: "text",
+    description: "ÙØ¶Ø§ÛŒ Ø¨ÛŒØ´ØªØ±ÛŒ Ø¨Ø±Ø§ÛŒ Ù…Ø¹Ø±ÙÛŒ Ø®ÙˆØ¯Øª Ø¯Ø± Ù¾Ø±ÙˆÙØ§ÛŒÙ„ Ø¯Ø§Ø´ØªÙ‡ Ø¨Ø§Ø´.",
+  },
+  {
+    title: "Ø°Ø®ÛŒØ±Ù‡ GIF Ø¨ÛŒØ´ØªØ±",
+    icon: "gif",
+    description: "ØªØ¹Ø¯Ø§Ø¯ Ø¨ÛŒØ´ØªØ±ÛŒ GIF Ø±Ø§ Ø¯Ø± Ù…Ø¬Ù…ÙˆØ¹Ù‡ Ù…ÙˆØ±Ø¯Ø¹Ù„Ø§Ù‚Ù‡â€ŒÙ‡Ø§ Ù†Ú¯Ù‡ Ø¯Ø§Ø±.",
+  },
+  {
+    title: "Ø§Ø³ØªÛŒÚ©Ø±Ù‡Ø§ÛŒ Ù…ÙˆØ±Ø¯Ø¹Ù„Ø§Ù‚Ù‡ Ø¨ÛŒØ´ØªØ±",
+    icon: "sticker",
+    description: "Ù…Ø­Ø¯ÙˆØ¯ÛŒØª Ø°Ø®ÛŒØ±Ù‡ Ø§Ø³ØªÛŒÚ©Ø±Ù‡Ø§ÛŒ Ù…ÙˆØ±Ø¯Ø¹Ù„Ø§Ù‚Ù‡ Ø§ÙØ²Ø§ÛŒØ´ Ù¾ÛŒØ¯Ø§ Ù…ÛŒâ€ŒÚ©Ù†Ø¯.",
+  },
+  {
+    title: "Ø²ÛŒØ±Ù†ÙˆÛŒØ³ Ø·ÙˆÙ„Ø§Ù†ÛŒâ€ŒØªØ±",
+    icon: "caption",
+    description: "ÙØ¶Ø§ÛŒ Ø¨ÛŒØ´ØªØ±ÛŒ Ø¨Ø±Ø§ÛŒ ØªÙˆØ¶ÛŒØ­Ø§Øª Ø±Ø³Ø§Ù†Ù‡â€ŒÙ‡Ø§ Ø¯Ø± Ø§Ø®ØªÛŒØ§Ø± Ø¯Ø§Ø´ØªÙ‡ Ø¨Ø§Ø´.",
+  },
+
+  {
+    title: "Ø¢Ù¾Ù„ÙˆØ¯ ÙØ§ÛŒÙ„ Û´ Ú¯ÛŒÚ¯Ø§Ø¨Ø§ÛŒØªÛŒ",
+    icon: "upload",
+    description: "ÙØ§ÛŒÙ„â€ŒÙ‡Ø§ÛŒÛŒ ØªØ§ Ø­Ø¬Ù… Û´ Ú¯ÛŒÚ¯Ø§Ø¨Ø§ÛŒØª Ø±Ø§ Ø¢Ù¾Ù„ÙˆØ¯ Ú©Ù†.",
+  },
+  {
+    title: "Ø³Ø±Ø¹Øª Ø¯Ø§Ù†Ù„ÙˆØ¯ Ø¨Ø§Ù„Ø§ØªØ±",
+    icon: "download",
+    description:
+      "Ù…Ø­Ø¯ÙˆØ¯ÛŒØª Ø³Ø±Ø¹Øª Ø¯Ø§Ù†Ù„ÙˆØ¯ Ø³Ù…Øª ØªÙ„Ú¯Ø±Ø§Ù… Ø¨Ø±Ø§ÛŒ Ø­Ø³Ø§Ø¨ Premium Ø¨Ø±Ø¯Ø§Ø´ØªÙ‡ Ù…ÛŒâ€ŒØ´ÙˆØ¯.",
+  },
+  {
+    title: "ØªØ¨Ø¯ÛŒÙ„ ÙˆÛŒØ³ Ø¨Ù‡ Ù…ØªÙ†",
+    icon: "voice",
+    description: "Ù¾ÛŒØ§Ù…â€ŒÙ‡Ø§ÛŒ ØµÙˆØªÛŒ Ø±Ø§ Ø¨Ù‡ Ù…ØªÙ† ØªØ¨Ø¯ÛŒÙ„ Ú©Ù†.",
+  },
+  {
+    title: "ØªØ¨Ø¯ÛŒÙ„ ÙˆÛŒØ¯ÛŒÙˆ Ù…Ø³ÛŒØ¬ Ø¨Ù‡ Ù…ØªÙ†",
+    icon: "video",
+    description: "Ù…Ø­ØªÙˆØ§ÛŒ Ù¾ÛŒØ§Ù…â€ŒÙ‡Ø§ÛŒ ÙˆÛŒØ¯ÛŒÙˆÛŒÛŒ Ø±Ø§ Ø¨Ù‡ Ù…ØªÙ† ØªØ¨Ø¯ÛŒÙ„ Ú©Ù†.",
+  },
+  {
+    title: "ØªØ±Ø¬Ù…Ù‡ Ø²Ù†Ø¯Ù‡ Ú¯ÙØªÚ¯ÙˆÙ‡Ø§",
+    icon: "translate",
+    description: "Ú¯ÙØªÚ¯ÙˆÙ‡Ø§ Ùˆ Ù…Ø­ØªÙˆØ§ÛŒ Ú©Ø§Ù†Ø§Ù„â€ŒÙ‡Ø§ Ø±Ø§ Ø¯Ø± Ù„Ø­Ø¸Ù‡ ØªØ±Ø¬Ù…Ù‡ Ú©Ù†.",
+  },
+  {
+    title: "Ø­Ø±ÛŒÙ… Ø®ØµÙˆØµÛŒ ÙˆÛŒØ³",
+    icon: "privacy",
+    description:
+      "Ú©Ù†ØªØ±Ù„â€ŒÙ‡Ø§ÛŒ Ø¨ÛŒØ´ØªØ±ÛŒ Ø¨Ø±Ø§ÛŒ ØªÙ†Ø¸ÛŒÙ… Ø­Ø±ÛŒÙ… Ø®ØµÙˆØµÛŒ Ù¾ÛŒØ§Ù…â€ŒÙ‡Ø§ÛŒ ØµÙˆØªÛŒ Ø¯Ø± Ø§Ø®ØªÛŒØ§Ø± Ø¯Ø§Ø±ÛŒ.",
+  },
+  {
+    title: "Ù…Ø¯ÛŒØ±ÛŒØª Ù¾ÛŒØ´Ø±ÙØªÙ‡ Ú†Øª",
+    icon: "settings",
+    description: "Ú¯ÙØªÚ¯ÙˆÙ‡Ø§ Ø±Ø§ Ø¨Ù‡ØªØ± Ù…Ø¯ÛŒØ±ÛŒØª Ùˆ Ù…Ø±ØªØ¨â€ŒØ³Ø§Ø²ÛŒ Ú©Ù†.",
+  },
+  {
+    title: "Ø¢Ø±Ø´ÛŒÙˆ Ø®ÙˆØ¯Ú©Ø§Ø± Ú†Øªâ€ŒÙ‡Ø§",
+    icon: "archive",
+    description: "Ù…Ø¯ÛŒØ±ÛŒØª Ø®ÙˆØ¯Ú©Ø§Ø± Ú¯ÙØªÚ¯ÙˆÙ‡Ø§ÛŒ Ø¬Ø¯ÛŒØ¯ Ø§Ø² Ø§ÙØ±Ø§Ø¯ ØºÛŒØ±Ù…Ø®Ø§Ø·Ø¨.",
+  },
+  {
+    title: "Ù…Ø®ÙÛŒ Ú©Ø±Ø¯Ù† Ú†Øªâ€ŒÙ‡Ø§ÛŒ Ø¬Ø¯ÛŒØ¯",
+    icon: "eye",
+    description:
+      "Ú©Ù†ØªØ±Ù„ Ø¨ÛŒØ´ØªØ±ÛŒ Ø±ÙˆÛŒ Ù†Ù…Ø§ÛŒØ´ Ú¯ÙØªÚ¯ÙˆÙ‡Ø§ÛŒ Ø¬Ø¯ÛŒØ¯ Ø§Ø² Ø§ÙØ±Ø§Ø¯ Ù†Ø§Ø´Ù†Ø§Ø³ Ø¯Ø§Ø´ØªÙ‡ Ø¨Ø§Ø´.",
+  },
+  {
+    title: "Ù…Ø±ØªØ¨â€ŒØ³Ø§Ø²ÛŒ Ù¾ÙˆØ´Ù‡â€ŒÙ‡Ø§",
+    icon: "sort",
+    description: "Ú†ÛŒØ¯Ù…Ø§Ù† Ù¾ÙˆØ´Ù‡â€ŒÙ‡Ø§ÛŒ Ú¯ÙØªÚ¯Ùˆ Ø±Ø§ Ù…Ø·Ø§Ø¨Ù‚ Ù†ÛŒØ§Ø²Øª ØªÙ†Ø¸ÛŒÙ… Ú©Ù†.",
+  },
+
+  {
+    title: "Ø§Ø³ØªÛŒÚ©Ø±Ù‡Ø§ÛŒ Ø§Ø®ØªØµØ§ØµÛŒ Premium",
+    icon: "sticker",
+    description: "Ø¨Ù‡ Ù…Ø¬Ù…ÙˆØ¹Ù‡ Ø§Ø³ØªÛŒÚ©Ø±Ù‡Ø§ÛŒ Ø§Ø®ØªØµØ§ØµÛŒ Premium Ø¯Ø³ØªØ±Ø³ÛŒ Ø¯Ø§Ø´ØªÙ‡ Ø¨Ø§Ø´.",
+  },
+  {
+    title: "Ø§ÛŒÙ…ÙˆØ¬ÛŒâ€ŒÙ‡Ø§ÛŒ Ø³ÙØ§Ø±Ø´ÛŒ",
+    icon: "emoji",
+    description: "Ø§Ø² Ø§ÛŒÙ…ÙˆØ¬ÛŒâ€ŒÙ‡Ø§ÛŒ Ø³ÙØ§Ø±Ø´ÛŒ Ø¯Ø± Ú¯ÙØªÚ¯ÙˆÙ‡Ø§ Ø§Ø³ØªÙØ§Ø¯Ù‡ Ú©Ù†.",
+  },
+  {
+    title: "ÙˆØ§Ú©Ù†Ø´â€ŒÙ‡Ø§ÛŒ ÙˆÛŒÚ˜Ù‡",
+    icon: "reaction",
+    description: "Ø¨Ù‡ ÙˆØ§Ú©Ù†Ø´â€ŒÙ‡Ø§ÛŒ Ø§Ø®ØªØµØ§ØµÛŒ Ø¨ÛŒØ´ØªØ±ÛŒ Ø¯Ø³ØªØ±Ø³ÛŒ Ø¯Ø§Ø´ØªÙ‡ Ø¨Ø§Ø´.",
+  },
+  {
+    title: "ÙˆØ§Ú©Ù†Ø´ Ø¨Ø§ Ø§ÛŒÙ…ÙˆØ¬ÛŒ Ø³ÙØ§Ø±Ø´ÛŒ",
+    icon: "heart",
+    description: "Ø¨Ø±Ø§ÛŒ ÙˆØ§Ú©Ù†Ø´ Ø¨Ù‡ Ù¾ÛŒØ§Ù…â€ŒÙ‡Ø§ Ø§Ø² Ø§ÛŒÙ…ÙˆØ¬ÛŒâ€ŒÙ‡Ø§ÛŒ Ø³ÙØ§Ø±Ø´ÛŒ Ø§Ø³ØªÙØ§Ø¯Ù‡ Ú©Ù†.",
+  },
+  {
+    title: "ÙˆØ§Ú©Ù†Ø´â€ŒÙ‡Ø§ÛŒ Ø¨ÛŒØ´ØªØ±",
+    icon: "spark",
+    description: "Ú¯Ø²ÛŒÙ†Ù‡â€ŒÙ‡Ø§ÛŒ Ø¨ÛŒØ´ØªØ±ÛŒ Ø¨Ø±Ø§ÛŒ ÙˆØ§Ú©Ù†Ø´ Ø¨Ù‡ Ù¾ÛŒØ§Ù…â€ŒÙ‡Ø§ Ø¯Ø± Ø§Ø®ØªÛŒØ§Ø± Ø¯Ø§Ø´ØªÙ‡ Ø¨Ø§Ø´.",
+  },
+  {
+    title: "ÙˆØ¶Ø¹ÛŒØª Ø§ÛŒÙ…ÙˆØ¬ÛŒ",
+    icon: "status",
+    description: "ÛŒÚ© Ø§ÛŒÙ…ÙˆØ¬ÛŒ Ø±Ø§ Ø¨Ù‡â€ŒØ¹Ù†ÙˆØ§Ù† ÙˆØ¶Ø¹ÛŒØª Ù¾Ø±ÙˆÙØ§ÛŒÙ„ Ø®ÙˆØ¯ Ù†Ù…Ø§ÛŒØ´ Ø¨Ø¯Ù‡.",
+  },
+  {
+    title: "Ù†Ø´Ø§Ù† Premium",
+    icon: "badge",
+    description: "Ù†Ø´Ø§Ù† ÙˆÛŒÚ˜Ù‡ Premium Ú©Ù†Ø§Ø± Ù†Ø§Ù…Øª Ø¯Ø± ØªÙ„Ú¯Ø±Ø§Ù… Ù†Ù…Ø§ÛŒØ´ Ø¯Ø§Ø¯Ù‡ Ù…ÛŒâ€ŒØ´ÙˆØ¯.",
+  },
+  {
+    title: "Ø¢ÛŒÚ©ÙˆÙ†â€ŒÙ‡Ø§ÛŒ Ø§Ø®ØªØµØ§ØµÛŒ Ø¨Ø±Ù†Ø§Ù…Ù‡",
+    icon: "app",
+    description: "Ø¢ÛŒÚ©ÙˆÙ† Ø¨Ø±Ù†Ø§Ù…Ù‡ ØªÙ„Ú¯Ø±Ø§Ù… Ø±Ø§ Ø§Ø² Ù…ÛŒØ§Ù† Ú¯Ø²ÛŒÙ†Ù‡â€ŒÙ‡Ø§ÛŒ ÙˆÛŒÚ˜Ù‡ ØªØºÛŒÛŒØ± Ø¨Ø¯Ù‡.",
+  },
+  {
+    title: "Ø¹Ú©Ø³ Ù¾Ø±ÙˆÙØ§ÛŒÙ„ Ù…ØªØ­Ø±Ú©",
+    icon: "profile",
+    description:
+      "ØªØµÙˆÛŒØ± Ù…ØªØ­Ø±Ú© Ù¾Ø±ÙˆÙØ§ÛŒÙ„Øª Ø¯Ø± Ø¨Ø®Ø´â€ŒÙ‡Ø§ÛŒ Ù…Ø®ØªÙ„Ù ØªÙ„Ú¯Ø±Ø§Ù… Ù†Ù…Ø§ÛŒØ´ Ø¯Ø§Ø¯Ù‡ Ù…ÛŒâ€ŒØ´ÙˆØ¯.",
+  },
+  {
+    title: "Ø­Ø°Ù ØªØ¨Ù„ÛŒØºØ§Øª Ø±Ø³Ù…ÛŒ",
+    icon: "ad",
+    description:
+      "Ù¾ÛŒØ§Ù…â€ŒÙ‡Ø§ÛŒ ØªØ¨Ù„ÛŒØºØ§ØªÛŒ Ø±Ø³Ù…ÛŒ ØªÙ„Ú¯Ø±Ø§Ù… Ø¯Ø± Ú©Ø§Ù†Ø§Ù„â€ŒÙ‡Ø§ÛŒ Ø¹Ù…ÙˆÙ…ÛŒ Ø¨Ø²Ø±Ú¯ Ø¨Ø±Ø§ÛŒØª Ù†Ù…Ø§ÛŒØ´ Ø¯Ø§Ø¯Ù‡ Ù†Ù…ÛŒâ€ŒØ´ÙˆÙ†Ø¯.",
+  },
+
+  {
+    title: "Ø§ÙˆÙ„ÙˆÛŒØª Ù†Ù…Ø§ÛŒØ´ Ø§Ø³ØªÙˆØ±ÛŒ",
+    icon: "story",
+    description:
+      "Ø§Ø³ØªÙˆØ±ÛŒâ€ŒÙ‡Ø§ÛŒ Ú©Ø§Ø±Ø¨Ø±Ø§Ù† Premium Ø¯Ø± ÙÙ‡Ø±Ø³Øª Ø§Ø³ØªÙˆØ±ÛŒâ€ŒÙ‡Ø§ Ø§ÙˆÙ„ÙˆÛŒØª Ù†Ù…Ø§ÛŒØ´ Ø¯Ø§Ø±Ù†Ø¯.",
+  },
+  {
+    title: "Ø­Ø§Ù„Øª Ù…Ø®ÙÛŒ Ø§Ø³ØªÙˆØ±ÛŒ",
+    icon: "stealth",
+    description: "Ø§Ø² Ø­Ø§Ù„Øª Ù…Ø®ÙÛŒ Ø¨Ø±Ø§ÛŒ Ù…Ø´Ø§Ù‡Ø¯Ù‡ Ø§Ø³ØªÙˆØ±ÛŒâ€ŒÙ‡Ø§ Ø§Ø³ØªÙØ§Ø¯Ù‡ Ú©Ù†.",
+  },
+  {
+    title: "ØªØ§Ø±ÛŒØ®Ú†Ù‡ Ø¨Ø§Ø²Ø¯ÛŒØ¯ Ø§Ø³ØªÙˆØ±ÛŒ",
+    icon: "history",
+    description: "ÙÙ‡Ø±Ø³Øª Ú©Ø§Ù…Ù„ Ø¨Ø§Ø²Ø¯ÛŒØ¯Ú©Ù†Ù†Ø¯Ú¯Ø§Ù† Ø§Ø³ØªÙˆØ±ÛŒ Ø±Ø§ Ø­ØªÛŒ Ù¾Ø³ Ø§Ø² Ø§Ù†Ù‚Ø¶Ø§ÛŒ Ø¢Ù† Ø¨Ø¨ÛŒÙ†.",
+  },
+  {
+    title: "Ø²Ù…Ø§Ù† Ø§Ù†Ù‚Ø¶Ø§ÛŒ Ø¯Ù„Ø®ÙˆØ§Ù‡",
+    icon: "clock",
+    description: "Ø¨Ø±Ø§ÛŒ Ø§Ø³ØªÙˆØ±ÛŒâ€ŒÙ‡Ø§ Ø²Ù…Ø§Ù† Ø§Ù†Ù‚Ø¶Ø§ÛŒ Ø¯Ù„Ø®ÙˆØ§Ù‡ Ø§Ù†ØªØ®Ø§Ø¨ Ú©Ù†.",
+  },
+  {
+    title: "Ø°Ø®ÛŒØ±Ù‡ Ø§Ø³ØªÙˆØ±ÛŒ Ø¯Ø± Ú¯Ø§Ù„Ø±ÛŒ",
+    icon: "gallery",
+    description: "Ø§Ø³ØªÙˆØ±ÛŒâ€ŒÙ‡Ø§ÛŒ ØºÛŒØ±Ù…Ø­Ø§ÙØ¸Øªâ€ŒØ´Ø¯Ù‡ Ø¯ÛŒÚ¯Ø±Ø§Ù† Ø±Ø§ Ø°Ø®ÛŒØ±Ù‡ Ú©Ù†.",
+  },
+  {
+    title: "Ú©ÛŒÙÛŒØª Ø¨Ø§Ù„Ø§ØªØ± Ø§Ø³ØªÙˆØ±ÛŒ",
+    icon: "quality",
+    description: "Ø§Ø³ØªÙˆØ±ÛŒâ€ŒÙ‡Ø§ Ø±Ø§ Ø¨Ø§ Ú©ÛŒÙÛŒØª Ø¨Ø§Ù„Ø§ØªØ±ÛŒ Ù…Ø´Ø§Ù‡Ø¯Ù‡ Ú©Ù†.",
+  },
+  {
+    title: "Ù„ÛŒÙ†Ú© Ø¯Ø± Ú©Ù¾Ø´Ù† Ø§Ø³ØªÙˆØ±ÛŒ",
+    icon: "link",
+    description: "Ø¯Ø± Ú©Ù¾Ø´Ù† Ø§Ø³ØªÙˆØ±ÛŒ Ø§Ø² Ù„ÛŒÙ†Ú©â€ŒÙ‡Ø§ Ø§Ø³ØªÙØ§Ø¯Ù‡ Ú©Ù†.",
+  },
+  {
+    title: "Ù‚Ø§Ù„Ø¨â€ŒØ¨Ù†Ø¯ÛŒ Ù…ØªÙ† Ø§Ø³ØªÙˆØ±ÛŒ",
+    icon: "text",
+    description: "Ù…ØªÙ† Ø§Ø³ØªÙˆØ±ÛŒ Ø±Ø§ Ø¨Ø§ Ù‚Ø§Ù„Ø¨â€ŒØ¨Ù†Ø¯ÛŒâ€ŒÙ‡Ø§ÛŒ Ù…ØªÙ†ÙˆØ¹â€ŒØªØ± Ù…Ù†ØªØ´Ø± Ú©Ù†.",
+  },
+  {
+    title: "Ø§Ø³ØªÙˆØ±ÛŒ Ø¨Ø§ Ù¾Ø³â€ŒØ²Ù…ÛŒÙ†Ù‡ Ø¯Ù„Ø®ÙˆØ§Ù‡",
+    icon: "wallpaper",
+    description: "Ø§Ø² Ú¯Ø²ÛŒÙ†Ù‡â€ŒÙ‡Ø§ÛŒ Ø¨ÛŒØ´ØªØ± Ø¨Ø±Ø§ÛŒ Ø´Ø®ØµÛŒâ€ŒØ³Ø§Ø²ÛŒ Ø¸Ø§Ù‡Ø± Ø§Ø³ØªÙˆØ±ÛŒ Ø§Ø³ØªÙØ§Ø¯Ù‡ Ú©Ù†.",
+  },
+  {
+    title: "Ú©Ù†ØªØ±Ù„ Ø¨ÛŒØ´ØªØ± Ø§Ø³ØªÙˆØ±ÛŒ",
+    icon: "settings",
+    description:
+      "Ú¯Ø²ÛŒÙ†Ù‡â€ŒÙ‡Ø§ÛŒ Ø¨ÛŒØ´ØªØ±ÛŒ Ø¨Ø±Ø§ÛŒ Ø´Ø®ØµÛŒâ€ŒØ³Ø§Ø²ÛŒ Ø§Ù†ØªØ´Ø§Ø± Ø§Ø³ØªÙˆØ±ÛŒ Ø¯Ø± Ø§Ø®ØªÛŒØ§Ø± Ø¯Ø§Ø´ØªÙ‡ Ø¨Ø§Ø´.",
+  },
+
+  {
+    title: "Ø±Ù†Ú¯ Ù¾Ø±ÙˆÙØ§ÛŒÙ„ Ø§Ø®ØªØµØ§ØµÛŒ",
+    icon: "palette",
+    description: "Ø±Ù†Ú¯â€ŒÙ‡Ø§ÛŒ Ø§Ø®ØªØµØ§ØµÛŒ Ø¨Ø±Ø§ÛŒ Ø¸Ø§Ù‡Ø± Ù¾Ø±ÙˆÙØ§ÛŒÙ„ Ø§Ù†ØªØ®Ø§Ø¨ Ú©Ù†.",
+  },
+  {
+    title: "Ù¾Ø³â€ŒØ²Ù…ÛŒÙ†Ù‡ Ø§ÛŒÙ…ÙˆØ¬ÛŒ Ù¾Ø±ÙˆÙØ§ÛŒÙ„",
+    icon: "emoji",
+    description: "Ø¨Ø±Ø§ÛŒ Ø¸Ø§Ù‡Ø± Ù¾Ø±ÙˆÙØ§ÛŒÙ„ Ø§Ø² Ù¾Ø³â€ŒØ²Ù…ÛŒÙ†Ù‡â€ŒÙ‡Ø§ÛŒ Ø§ÛŒÙ…ÙˆØ¬ÛŒ Ø§Ø³ØªÙØ§Ø¯Ù‡ Ú©Ù†.",
+  },
+  {
+    title: "Ø±Ù†Ú¯ Ø§Ø®ØªØµØ§ØµÛŒ Ù¾ÛŒØ§Ù…â€ŒÙ‡Ø§",
+    icon: "message",
+    description: "Ø¸Ø§Ù‡Ø± Ù¾ÛŒØ§Ù…â€ŒÙ‡Ø§ Ø±Ø§ Ø¨Ø§ Ø±Ù†Ú¯â€ŒÙ‡Ø§ÛŒ Ø§Ø®ØªØµØ§ØµÛŒ Ø´Ø®ØµÛŒâ€ŒØ³Ø§Ø²ÛŒ Ú©Ù†.",
+  },
+  {
+    title: "ÙˆØ§Ù„Ù¾ÛŒÙ¾Ø± Ø§Ø®ØªØµØ§ØµÛŒ Ú†Øª",
+    icon: "wallpaper",
+    description: "Ø¨Ø±Ø§ÛŒ Ú¯ÙØªÚ¯ÙˆÙ‡Ø§ Ù¾Ø³â€ŒØ²Ù…ÛŒÙ†Ù‡ Ø§Ø®ØªØµØ§ØµÛŒ Ø§Ù†ØªØ®Ø§Ø¨ Ú©Ù†.",
+  },
+  {
+    title: "Ø¬Ù„ÙˆÙ‡â€ŒÙ‡Ø§ÛŒ ÙˆÛŒÚ˜Ù‡ Ù¾ÛŒØ§Ù…",
+    icon: "spark",
+    description: "Ø§Ø² Ø§ÙÚ©Øªâ€ŒÙ‡Ø§ÛŒ ÙˆÛŒÚ˜Ù‡ Ø¨Ø±Ø§ÛŒ Ø§Ø±Ø³Ø§Ù„ Ù¾ÛŒØ§Ù… Ø§Ø³ØªÙØ§Ø¯Ù‡ Ú©Ù†.",
+  },
+  {
+    title: "ØªÚ¯ Ù¾ÛŒØ§Ù…â€ŒÙ‡Ø§ÛŒ Ø°Ø®ÛŒØ±Ù‡â€ŒØ´Ø¯Ù‡",
+    icon: "tag",
+    description: "Ù¾ÛŒØ§Ù…â€ŒÙ‡Ø§ÛŒ Ø°Ø®ÛŒØ±Ù‡â€ŒØ´Ø¯Ù‡ Ø±Ø§ Ø¨Ø§ ØªÚ¯â€ŒÙ‡Ø§ÛŒ Ø§Ø®ØªØµØ§ØµÛŒ Ø¯Ø³ØªÙ‡â€ŒØ¨Ù†Ø¯ÛŒ Ú©Ù†.",
+  },
+  {
+    title: "ØªÙ‚ÙˆÛŒØª Ú©Ø§Ù†Ø§Ù„ Ùˆ Ú¯Ø±ÙˆÙ‡",
+    icon: "boost",
+    description: "Ø¨Ù‡ Ú©Ø§Ù†Ø§Ù„â€ŒÙ‡Ø§ Ùˆ Ú¯Ø±ÙˆÙ‡â€ŒÙ‡Ø§ Boost Ø§Ø®ØªØµØ§Øµ Ø¨Ø¯Ù‡.",
+  },
+  {
+    title: "Ø¢ÛŒÚ©ÙˆÙ† Ø§Ø®ØªØµØ§ØµÛŒ Ù…ÙˆØ¶ÙˆØ¹Ø§Øª",
+    icon: "topic",
+    description: "Ø¨Ø±Ø§ÛŒ Ù…ÙˆØ¶ÙˆØ¹Ø§Øª Ø§Ù†Ø¬Ù…Ù†â€ŒÙ‡Ø§ Ø§Ø² Ø§ÛŒÙ…ÙˆØ¬ÛŒ Ø§Ø®ØªØµØ§ØµÛŒ Ø§Ø³ØªÙØ§Ø¯Ù‡ Ú©Ù†.",
+  },
+  {
+    title: "Ø³Ø§Ø®Øª ÙÙ‡Ø±Ø³Øª Ú©Ø§Ø±Ù‡Ø§",
+    icon: "todo",
+    description: "ÙÙ‡Ø±Ø³Øª Ú©Ø§Ø±Ù‡Ø§ Ø±Ø§ Ù…Ø³ØªÙ‚ÛŒÙ…Ø§Ù‹ Ø¯Ø± ØªÙ„Ú¯Ø±Ø§Ù… Ø§ÛŒØ¬Ø§Ø¯ Ùˆ Ù…Ù†ØªØ´Ø± Ú©Ù†.",
+  },
+  {
+    title: "Ù¾ÛŒØ§Ù… Ù¾ÙˆÙ„ÛŒ",
+    icon: "coin",
+    description: "Ø¨Ø±Ø§ÛŒ Ø¯Ø±ÛŒØ§ÙØª Ù¾ÛŒØ§Ù… Ø§Ø² Ú©Ø§Ø±Ø¨Ø±Ø§Ù† Ø¬Ø¯ÛŒØ¯ØŒ Ù¾Ø±Ø¯Ø§Ø®Øª Stars ØªØ¹ÛŒÛŒÙ† Ú©Ù†.",
+  },
+
+  {
+    title: "Ø¬Ù„ÙˆÚ¯ÛŒØ±ÛŒ Ø§Ø² ÙÙˆØ±ÙˆØ§Ø±Ø¯",
+    icon: "lock",
+    description: "Ø¯Ø± Ú¯ÙØªÚ¯ÙˆÙ‡Ø§ÛŒ Ø®ØµÙˆØµÛŒ Ø§Ù…Ú©Ø§Ù† Ù…Ø­Ø§ÙØ¸Øª Ø§Ø² Ù…Ø­ØªÙˆØ§ÛŒ Ú¯ÙØªÚ¯Ùˆ Ø±Ø§ ÙØ¹Ø§Ù„ Ú©Ù†.",
+  },
+  {
+    title: "Ø§Ø¨Ø²Ø§Ø±Ù‡Ø§ÛŒ Ù‡ÙˆØ´ Ù…ØµÙ†ÙˆØ¹ÛŒ",
+    icon: "ai",
+    description:
+      "Ø¨Ù‡ ØªØ¹Ø¯Ø§Ø¯ Ø¨ÛŒØ´ØªØ±ÛŒ ØªØ¨Ø¯ÛŒÙ„ Ùˆ Ø¨Ø§Ø²Ù†ÙˆÛŒØ³ÛŒ Ù…ØªÙ† Ø¨Ø§ Ù‚Ø§Ø¨Ù„ÛŒØªâ€ŒÙ‡Ø§ÛŒ Ù‡ÙˆØ´ Ù…ØµÙ†ÙˆØ¹ÛŒ Ø¯Ø³ØªØ±Ø³ÛŒ Ø¯Ø§Ø´ØªÙ‡ Ø¨Ø§Ø´.",
+  },
+  {
+    title: "ØªØ¨Ø¯ÛŒÙ„ Ù…ØªÙ† Ø¨Ø§ AI",
+    icon: "magic",
+    description: "Ù…ØªÙ† Ø±Ø§ Ø¨Ø§ Ø§Ø¨Ø²Ø§Ø±Ù‡Ø§ÛŒ Ù‡ÙˆØ´ Ù…ØµÙ†ÙˆØ¹ÛŒ Ø¨Ø§Ø²Ù†ÙˆÛŒØ³ÛŒ ÛŒØ§ Ø§ØµÙ„Ø§Ø­ Ú©Ù†.",
+  },
+  {
+    title: "Ø®Ù„Ø§ØµÙ‡â€ŒØ³Ø§Ø²ÛŒ Ù…ØªÙ† Ø¨Ø§ AI",
+    icon: "summary",
+    description:
+      "Ø¨Ø±Ø§ÛŒ Ø®Ù„Ø§ØµÙ‡â€ŒØ³Ø§Ø²ÛŒ Ùˆ ØªØºÛŒÛŒØ± Ù…ØªÙ† Ø§Ø² Ø§Ø¨Ø²Ø§Ø±Ù‡Ø§ÛŒ Ù‡ÙˆØ´ Ù…ØµÙ†ÙˆØ¹ÛŒ Ø§Ø³ØªÙØ§Ø¯Ù‡ Ú©Ù†.",
+  },
+  {
+    title: "Ø´Ø®ØµÛŒâ€ŒØ³Ø§Ø²ÛŒ Ø¨ÛŒØ´ØªØ± Ù¾Ø±ÙˆÙØ§ÛŒÙ„",
+    icon: "profile",
+    description: "Ø§Ø² Ú¯Ø²ÛŒÙ†Ù‡â€ŒÙ‡Ø§ÛŒ Ø¨ÛŒØ´ØªØ± Ø¨Ø±Ø§ÛŒ Ø´Ø®ØµÛŒâ€ŒØ³Ø§Ø²ÛŒ Ø¸Ø§Ù‡Ø± Ø­Ø³Ø§Ø¨ Ø§Ø³ØªÙØ§Ø¯Ù‡ Ú©Ù†.",
+  },
+  {
+    title: "Ø§Ù…Ú©Ø§Ù†Ø§Øª Ø¨ÛŒØ´ØªØ± Ù…Ø¯ÛŒØ±ÛŒØª Ø­Ø³Ø§Ø¨",
+    icon: "settings",
+    description:
+      "Ú©Ù†ØªØ±Ù„â€ŒÙ‡Ø§ÛŒ Ø¨ÛŒØ´ØªØ±ÛŒ Ø¨Ø±Ø§ÛŒ Ù…Ø¯ÛŒØ±ÛŒØª ØªØ¬Ø±Ø¨Ù‡ ØªÙ„Ú¯Ø±Ø§Ù… Ø¯Ø± Ø§Ø®ØªÛŒØ§Ø± Ø¯Ø§Ø´ØªÙ‡ Ø¨Ø§Ø´.",
+  },
+  {
+    title: "Ø§Ù…Ú©Ø§Ù†Ø§Øª Ø¨ÛŒØ´ØªØ± Ù¾ÛŒØ§Ù…â€ŒØ±Ø³Ø§Ù†ÛŒ",
+    icon: "message",
+    description: "Ø§Ø² Ù‚Ø§Ø¨Ù„ÛŒØªâ€ŒÙ‡Ø§ÛŒ Ø§Ø®ØªØµØ§ØµÛŒ Premium Ø¯Ø± Ú¯ÙØªÚ¯ÙˆÙ‡Ø§ Ø§Ø³ØªÙØ§Ø¯Ù‡ Ú©Ù†.",
+  },
+  {
+    title: "Ø§Ù…Ú©Ø§Ù†Ø§Øª Ø¨ÛŒØ´ØªØ± Ø±Ø³Ø§Ù†Ù‡",
+    icon: "gallery",
+    description: "Ø§Ø² Ù‚Ø§Ø¨Ù„ÛŒØªâ€ŒÙ‡Ø§ÛŒ Ø¨ÛŒØ´ØªØ± Ø¨Ø±Ø§ÛŒ Ú©Ø§Ø± Ø¨Ø§ Ø±Ø³Ø§Ù†Ù‡â€ŒÙ‡Ø§ Ø¨Ù‡Ø±Ù‡ Ø¨Ø¨Ø±.",
+  },
+  {
+    title: "ØªØ¬Ø±Ø¨Ù‡ Ø´Ø®ØµÛŒâ€ŒØ³Ø§Ø²ÛŒâ€ŒØ´Ø¯Ù‡",
+    icon: "star",
+    description: "Ø¨Ø®Ø´â€ŒÙ‡Ø§ÛŒ Ù…Ø®ØªÙ„Ù ØªÙ„Ú¯Ø±Ø§Ù… Ø±Ø§ Ø¨ÛŒØ´ØªØ± Ù…Ø·Ø§Ø¨Ù‚ Ø³Ù„ÛŒÙ‚Ù‡ Ø®ÙˆØ¯ ØªÙ†Ø¸ÛŒÙ… Ú©Ù†.",
+  },
+  {
+    title: "Ø¯Ø³ØªØ±Ø³ÛŒ Ø¨Ù‡ Ù‚Ø§Ø¨Ù„ÛŒØªâ€ŒÙ‡Ø§ÛŒ Ø¬Ø¯ÛŒØ¯",
+    icon: "crown",
+    description:
+      "Ø§Ø² Ù‚Ø§Ø¨Ù„ÛŒØªâ€ŒÙ‡Ø§ÛŒ Ø¬Ø¯ÛŒØ¯ÛŒ Ú©Ù‡ ØªÙ„Ú¯Ø±Ø§Ù… Ø¨Ø±Ø§ÛŒ Premium Ø§Ø±Ø§Ø¦Ù‡ Ù…ÛŒâ€ŒÚ©Ù†Ø¯ Ø¨Ù‡Ø±Ù‡â€ŒÙ…Ù†Ø¯ Ø´Ùˆ.",
+  },
+];
+
+const glyphs: Record<string, string> = {
+  channels: "M4 20V7l8-4 8 4v13 M8 20v-6h8v6 M8 8h.01 M16 8h.01",
+  groups:
+    "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M16 11a3 3 0 1 0 0-6 M2 20c0-4 2-6 6-6s6 2 6 6 M14 14c4 0 7 2 7 6",
+  pin: "M8 3h8l-1 6 3 3v2H6v-2l3-3-1-6 M12 14v8",
+  folder: "M3 6h7l2 2h9v11H3z",
+  chat: "M3 4h18v13H9l-5 4v-4H3z",
+  link: "M9 15l-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0 M15 9l2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0 M8 12h8",
+  text: "M4 5h16 M12 5v15 M8 20h8",
+  gif: "M4 5h16v14H4z M8 10h3v4H8z M15 10h2 M15 14h2",
+  sticker: "M4 4h16v11l-5 5H4z M15 20v-5h5",
+  caption: "M4 5h16 M4 10h12 M4 15h16 M4 20h8",
+  upload: "M12 16V3 M7 8l5-5 5 5 M4 15v5h16v-5",
+  download: "M12 3v13 M7 11l5 5 5-5 M4 19h16",
+  voice:
+    "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3 M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3 M8 22h8",
+  video: "M3 6h13v12H3z M16 10l5-3v10l-5-3z",
+  translate:
+    "M3 5h12 M9 3v2 M5 9c2 4 5 6 9 7 M14 9c-2 4-5 6-9 7 M16 14h5l-3 6z",
+  privacy: "M12 3l8 3v5c0 5-3 8-8 10-5-2-8-5-8-10V6z M9 12l2 2 4-5",
+  settings:
+    "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2",
+  archive: "M3 5h18v4H3z M5 9v11h14V9 M9 13h6",
+  eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12 M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
+  sort: "M5 5h14 M5 12h10 M5 19h6",
+  emoji:
+    "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M8 10h.01 M16 10h.01 M8 14s2 4 8 0",
+  reaction:
+    "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M8 13s2 4 8 0 M8 9h.01 M16 9h.01",
+  heart: "M12 20S3 14 3 8a4 4 0 0 1 9-2 4 4 0 0 1 9 2c0 6-9 12-9 12z",
+  spark: "M12 2l2 7 7 3-7 2-2 8-2-8-7-2 7-3z",
+  status: "M12 3l2 6 6 3-6 2-2 7-2-7-6-2 6-3z",
+  badge: "M12 2l3 3 5 1-1 5 1 5-5 1-3 3-3-3-5-1 1-5-1-5 5-1z M9 12l2 2 4-4",
+  app: "M5 3h14v18H5z M9 7h6 M9 17h6",
+  profile: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 21c0-4 3-7 8-7s8 3 8 7",
+  ad: "M3 5h18v14H3z M7 9h10 M7 13h6 M7 16h3",
+  story: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l4 2",
+  stealth: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12 M4 4l16 16",
+  history: "M3 12a9 9 0 1 0 3-7 M3 4v5h5 M12 7v5l4 2",
+  clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l4 2",
+  gallery: "M3 4h18v16H3z M3 16l5-5 4 4 3-3 6 6 M8 8h.01",
+  quality: "M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z",
+  wallpaper: "M3 4h18v16H3z M3 16l6-6 4 4 3-3 5 5",
+  palette:
+    "M12 3a9 9 0 1 0 0 18h2a2 2 0 0 0 0-4h-1a2 2 0 0 1 0-4h4a4 4 0 0 0 4-4c0-3-4-6-9-6z M7 10h.01 M11 7h.01 M16 9h.01",
+  message: "M3 4h18v13H9l-6 4z M7 9h10 M7 13h6",
+  tag: "M3 4h10l8 8-9 9-9-9z M8 9h.01",
+  boost: "M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z",
+  topic: "M4 4h16v16H4z M8 8h8 M8 12h5 M8 16h8",
+  todo: "M4 4h16v16H4z M7 9l2 2 3-4 M7 16h10",
+  coin: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v10 M15 9c-1-2-6-2-6 1s6 1 6 4-5 3-6 1",
+  lock: "M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3",
+  ai: "M12 2l2 7 7 3-7 2-2 8-2-8-7-2 7-3z",
+  magic: "M4 20L17 7 M14 4l6 6 M5 5l2 2 M19 16l2 2",
+  summary: "M4 4h16v16H4z M8 8h8 M8 12h8 M8 16h5",
+  star: "M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z",
+  crown: "M3 7l5 5 4-8 4 8 5-5-2 13H5z",
+};
+
+function AncientGlyph({ path }: { path: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d={path} />
+    </svg>
+  );
+}
+
+function CurrencyGlyph({ currency }: { currency: Currency }) {
+  const paths: Record<Currency, string> = {
+    usdt: "M12 3v18 M17 7c-1-3-10-3-10 1s10 3 10 7-9 5-10 1",
+    ton: "M4 8l4-5h8l4 5-8 13z M4 8h16 M8 3l4 18 4-18",
+    stars: "M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z",
+  };
+
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d={paths[currency]} />
+    </svg>
+  );
+}
+
+export default function PremiumPopup({ onClose }: PremiumPopupProps) {
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+  const [username, setUsername] = useState("");
+  const [usernameWarning, setUsernameWarning] = useState(false);
+  const [usernameHelpOpen, setUsernameHelpOpen] = useState(false);
+  const [usernameTouched, setUsernameTouched] = useState(false);
+  const [closingCard, setClosingCard] = useState(false);
+  const [activeCurrency, setActiveCurrency] = useState<Currency | null>(null);
+  const [expandedFeature, setExpandedFeature] = useState<number | null>(null);
+  const switchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [premiumPrices, setPremiumPrices] = useState<PremiumPrice[]>([]);
+  const [pricesLoading, setPricesLoading] = useState(true);
+  const [pricesError, setPricesError] = useState(false);
+  const [exchangeRates, setExchangeRates] = useState<
+    ExchangeRatesResponse["rates"] | null
+  >(null);
+  const [ratesLoading, setRatesLoading] = useState(true);
+  const [ratesError, setRatesError] = useState(false);
+
+  const [starsPrice, setStarsPrice] = useState<number | null>(null);
+  const [starsLoading, setStarsLoading] = useState(false);
+  const [starsError, setStarsError] = useState(false);
+
+  const selectedPlan = plans.find((plan) => plan.id === selectedPlanId);
+  const usernameError = getUsernameError(username);
+  const showUsernameError = usernameTouched && !!usernameError;
+
+  const selectedPrice = premiumPrices.find(
+    (price) => price.durationMonths === Number(selectedPlanId),
+  );
+
+  useEffect(() => {
+    return () => {
+      if (switchTimer.current) clearTimeout(switchTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadPrices() {
+      try {
+        setPricesLoading(true);
+        setPricesError(false);
+
+        const prices = await fetchPremiumPrices();
+
+        if (!cancelled) {
+          setPremiumPrices(prices);
+        }
+      } catch (error) {
+        console.error("[Original Net] Premium pricing error:", error);
+
+        if (!cancelled) {
+          setPricesError(true);
+        }
+      } finally {
+        if (!cancelled) {
+          setPricesLoading(false);
+        }
+      }
+    }
+
+    loadPrices();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadExchangeRates() {
+      try {
+        setRatesLoading(true);
+        setRatesError(false);
+
+        const rates = await fetchExchangeRates();
+
+        if (!cancelled) {
+          setExchangeRates(rates);
+        }
+      } catch (error) {
+        console.error("[Original Net] Exchange rates error:", error);
+
+        if (!cancelled) {
+          setRatesError(true);
+        }
+      } finally {
+        if (!cancelled) {
+          setRatesLoading(false);
+        }
+      }
+    }
+
+    loadExchangeRates();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (activeCurrency !== "stars" || !selectedPrice) {
+      setStarsPrice(null);
+      setStarsLoading(false);
+      setStarsError(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const amountUsdt = selectedPrice.sellPrice;
+
+    async function loadStarsPrice() {
+      try {
+        setStarsPrice(null);
+        setStarsLoading(true);
+        setStarsError(false);
+
+        const result = await fetchStarsConversion(
+          amountUsdt,
+          controller.signal,
+        );
+
+        if (!controller.signal.aborted) {
+          setStarsPrice(result);
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+
+        console.error("[Original Net] Stars conversion error:", error);
+
+        setStarsError(true);
+      } finally {
+        if (!controller.signal.aborted) {
+          setStarsLoading(false);
+        }
+      }
+    }
+
+    loadStarsPrice();
+
+    return () => {
+      controller.abort();
+    };
+  }, [activeCurrency, selectedPrice?.sellPrice]);
+
+  const selectPlan = (id: string) => {
+    if (switchTimer.current) clearTimeout(switchTimer.current);
+    setUsernameWarning(false);
+
+    if (selectedPlanId === id) {
+      setClosingCard(true);
+      switchTimer.current = setTimeout(() => {
+        setSelectedPlanId(null);
+        setClosingCard(false);
+        setActiveCurrency(null);
+        setExpandedFeature(null);
+      }, 320);
+      return;
+    }
+
+    if (selectedPlanId) {
+      setClosingCard(true);
+      switchTimer.current = setTimeout(() => {
+        setSelectedPlanId(id);
+        setClosingCard(false);
+        setActiveCurrency(null);
+        setExpandedFeature(null);
+      }, 320);
+    } else {
+      setSelectedPlanId(id);
+      setActiveCurrency(null);
+      setExpandedFeature(null);
+    }
+  };
+
+  const getCurrencyPrice = () => {
+    if (pricesLoading) return "Ø¯Ø± Ø­Ø§Ù„ Ø¯Ø±ÛŒØ§ÙØª Ù‚ÛŒÙ…Øª...";
+
+    if (pricesError) return "Ø®Ø·Ø§ Ø¯Ø± Ø¯Ø±ÛŒØ§ÙØª Ù‚ÛŒÙ…Øª";
+
+    if (!selectedPrice) return "Ù‚ÛŒÙ…Øª Ø§ÛŒÙ† Ù¾Ù„Ù† Ù…ÙˆØ¬ÙˆØ¯ Ù†ÛŒØ³Øª";
+
+    if (activeCurrency === "stars") {
+      if (starsLoading) return "Ø¯Ø± Ø­Ø§Ù„ Ù…Ø­Ø§Ø³Ø¨Ù‡ Stars...";
+
+      if (starsError) return "Ø®Ø·Ø§ Ø¯Ø± Ù…Ø­Ø§Ø³Ø¨Ù‡ Stars";
+
+      if (starsPrice === null) return "Ù‚ÛŒÙ…Øª Stars Ù…ÙˆØ¬ÙˆØ¯ Ù†ÛŒØ³Øª";
+
+      return `${new Intl.NumberFormat("fa-IR").format(starsPrice)} STARS`;
+    }
+
+    if (activeCurrency === "usdt") {
+      return `${selectedPrice.sellPrice.toFixed(2)} USDT`;
+    }
+
+    if (activeCurrency === "ton") {
+      if (ratesLoading) return "Ø¯Ø± Ø­Ø§Ù„ Ø¯Ø±ÛŒØ§ÙØª Ù†Ø±Ø® Ø§Ø±Ø²...";
+
+      if (ratesError || !exchangeRates) {
+        return "Ø®Ø·Ø§ Ø¯Ø± Ø¯Ø±ÛŒØ§ÙØª Ù†Ø±Ø® Ø§Ø±Ø²";
+      }
+
+      const gramPrice =
+        selectedPrice.sellPrice / exchangeRates.gramUsdt.sell.value;
+
+      return `${gramPrice.toFixed(4)} GRAM`;
+    }
+
+    return "";
+  };
+
+  return (
+    <div className="product-popup-overlay" onClick={onClose}>
+      <section
+        className="product-popup premium-popup"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Ø®Ø±ÛŒØ¯ ØªÙ„Ú¯Ø±Ø§Ù… Ù¾Ø±ÛŒÙ…ÛŒÙˆÙ…"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <button
+          className="product-popup__close"
+          type="button"
+          onClick={onClose}
+          aria-label="Ø¨Ø³ØªÙ†"
+        >
+          Ã—
+        </button>
+
+        <div className="product-popup__visual premium-popup__visual">
+          {!videoFailed && (
+            <video
+              className="product-popup__video"
+              src="/videos/premium-stars/premium.mp4"
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="metadata"
+              onError={() => setVideoFailed(true)}
+              aria-hidden="true"
+            />
+          )}
+
+          <div className="product-popup__visual-content">
+            <h2 className="product-popup__visual-title">TELEGRAM PREMIUM</h2>
+            <p className="product-popup__visual-caption">
+              ENTER THE PREMIUM REALM
+            </p>
+          </div>
+        </div>
+
+        <div className="product-popup__body premium-popup__body">
+          <div className="premium-popup__intro">
+            <h3>Ù¾Ø±ÛŒÙ…ÛŒÙˆÙ… Ø¯Ø±ÙˆØ§Ø²Ù‡â€ŒÛŒ ÙˆØ±ÙˆØ¯ Ø¨Ù‡ Ø¯Ù†ÛŒØ§ÛŒ ØªÙ„Ú¯Ø±Ø§Ù…</h3>
+            <p>Ø¨Ø±Ø§ÛŒ Ú†Ù‡ Ù…Ø¯ØªÛŒ Ù…ÛŒâ€ŒØ®ÙˆØ§ÛŒ Ù‡Ù…Ø±Ø§Ù‡ Ù…Ø§ Ø¨Ø§Ø´ÛŒØŸ</p>
+          </div>
+
+          <div className="premium-popup__plans">
+            {plans.map((plan) => (
+              <button
+                key={plan.id}
+                type="button"
+                aria-pressed={selectedPlanId === plan.id}
+                onClick={() => selectPlan(plan.id)}
+                className={[
+                  "premium-plan",
+                  `premium-plan--${plan.theme}`,
+                  selectedPlanId === plan.id ? "is-selected" : "",
+                ].join(" ")}
+              >
+                <span className="premium-plan__smoke" aria-hidden="true" />
+                <span className="premium-plan__surface" aria-hidden="true" />
+
+                <span className="premium-plan__rune" aria-hidden="true">
+                  <svg viewBox="0 0 24 26" fill="none">
+                    <path d={plan.rune} />
+                    <path d="M12 4v18M4 12h16" className="rune-cross" />
+                  </svg>
+                </span>
+
+                <span className="premium-plan__info">
+                  <span className="premium-plan__duration">
+                    {plan.duration}
+                  </span>
+                  <span className="premium-plan__name">{plan.name}</span>
+                  <span className="premium-plan__divider" />
+                  <span className="premium-plan__caption">
+                    TELEGRAM PREMIUM
+                  </span>
+                </span>
+
+                <span className="premium-plan__corner" aria-hidden="true">
+                  â—†
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {selectedPlan && (
+            <section
+              key={selectedPlan.id}
+              className={[
+                "premium-details",
+                `premium-details--${selectedPlan.theme}`,
+                closingCard ? "is-closing" : "is-opening",
+              ].join(" ")}
+              aria-label={`Ø¬Ø²Ø¦ÛŒØ§Øª Ø§Ø´ØªØ±Ø§Ú© ${selectedPlan.duration}`}
+            >
+              <div className="premium-details__top">
+                <div className="premium-details__rune">
+                  <svg viewBox="0 0 24 26" fill="none">
+                    <path d={selectedPlan.rune} />
+                    <path d="M12 4v18M4 12h16" className="rune-cross" />
+                  </svg>
+                </div>
+
+                <div className="premium-details__heading">
+                  <span>{selectedPlan.duration}</span>
+                  <h3>{selectedPlan.name}</h3>
+                  <p>{selectedPlan.tagline}</p>
+                </div>
+
+                <span className="premium-details__days">
+                  {selectedPlan.days}
+                </span>
+              </div>
+
+              <div className="premium-details__divider" />
+
+              <div className="premium-price">
+                <span className="premium-price__label">Ù…Ø¨Ù„Øº Ù‚Ø§Ø¨Ù„ Ù¾Ø±Ø¯Ø§Ø®Øª</span>
+                <strong className="premium-price__toman">
+                  {pricesLoading
+                    ? "Ø¯Ø± Ø­Ø§Ù„ Ø¯Ø±ÛŒØ§ÙØª Ù‚ÛŒÙ…Øª..."
+                    : pricesError
+                      ? "Ø®Ø·Ø§ Ø¯Ø± Ø¯Ø±ÛŒØ§ÙØª Ù‚ÛŒÙ…Øª"
+                      : !selectedPrice
+                        ? "Ù‚ÛŒÙ…Øª Ø§ÛŒÙ† Ù¾Ù„Ù† Ù…ÙˆØ¬ÙˆØ¯ Ù†ÛŒØ³Øª"
+                        : ratesLoading
+                          ? "Ø¯Ø± Ø­Ø§Ù„ Ø¯Ø±ÛŒØ§ÙØª Ù†Ø±Ø® Ø§Ø±Ø²..."
+                          : ratesError || !exchangeRates
+                            ? "Ø®Ø·Ø§ Ø¯Ø± Ø¯Ø±ÛŒØ§ÙØª Ù†Ø±Ø® Ø§Ø±Ø²"
+                            : `${new Intl.NumberFormat("fa-IR").format(
+                                Math.round(
+                                  selectedPrice.sellPrice *
+                                    exchangeRates.usdtTmn.sell.value,
+                                ),
+                              )} ØªÙˆÙ…Ø§Ù†`}
+                </strong>
+
+                <div className="premium-price__currencies">
+                  {(["usdt", "ton", "stars"] as Currency[]).map((currency) => (
+                    <button
+                      type="button"
+                      key={currency}
+                      className={[
+                        "premium-currency",
+                        `premium-currency--${currency}`,
+                        activeCurrency === currency ? "is-active" : "",
+                      ].join(" ")}
+                      onClick={() =>
+                        setActiveCurrency(
+                          activeCurrency === currency ? null : currency,
+                        )
+                      }
+                      aria-pressed={activeCurrency === currency}
+                    >
+                      <span className="premium-currency__icon">
+                        <CurrencyGlyph currency={currency} />
+                      </span>
+                      <span>
+                        {currency === "usdt"
+                          ? "USDT"
+                          : currency === "ton"
+                            ? "GRAM"
+                            : "STARS"}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                {activeCurrency && (
+                  <div
+                    key={activeCurrency}
+                    className="premium-price__reveal"
+                    aria-live="polite"
+                  >
+                    <span>{activeCurrency.toUpperCase()}</span>
+                    <strong>{getCurrencyPrice()}</strong>
+                  </div>
+                )}
+              </div>
+
+              <div className="premium-features">
+                <div className="premium-features__heading">
+                  <div>
+                    <span className="premium-features__eyebrow">
+                      THE PREMIUM ARCHIVE
+                    </span>
+                    <h4>Ú¯Ù†Ø¬ÛŒÙ†Ù‡ Ø§Ù…Ú©Ø§Ù†Ø§Øª</h4>
+                  </div>
+                  <span className="premium-features__count">Û¶Û° Ù‚Ø§Ø¨Ù„ÛŒØª</span>
+                </div>
+
+                <p className="premium-features__hint">
+                  Ø¨Ø±Ø§ÛŒ Ù…Ø´Ø§Ù‡Ø¯Ù‡ ØªÙˆØ¶ÛŒØ­Ø§Øª Ù‡Ø± Ù‚Ø§Ø¨Ù„ÛŒØªØŒ Ø±ÙˆÛŒ Ø¢Ù† Ø¨Ø²Ù†.
+                </p>
+
+                <div className="premium-features__viewport">
+                  <div className="premium-features__grid">
+                    {features.map((feature, index) => (
+                      <button
+                        type="button"
+                        key={`${index}-${feature.title}`}
+                        className={[
+                          "premium-feature",
+                          expandedFeature === index ? "is-expanded" : "",
+                        ].join(" ")}
+                        onClick={() =>
+                          setExpandedFeature(
+                            expandedFeature === index ? null : index,
+                          )
+                        }
+                        aria-expanded={expandedFeature === index}
+                      >
+                        <span className="premium-feature__main">
+                          <span className="premium-feature__icon">
+                            <AncientGlyph path={glyphs[feature.icon]} />
+                          </span>
+                          <span className="premium-feature__title">
+                            {feature.title}
+                          </span>
+                        </span>
+
+                        {expandedFeature === index && (
+                          <span className="premium-feature__description">
+                            {feature.description}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          <div className="premium-popup__username">
+            <h3>Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ Ù…Ù‚ØµØ¯</h3>
+
+            <div
+              className={[
+                "premium-popup__username-input-wrap",
+                showUsernameError ? "has-error" : "",
+              ].join(" ")}
+            >
+              <button
+                type="button"
+                className="premium-popup__at-icon"
+                aria-label="Ø±Ø§Ù‡Ù†Ù…Ø§ÛŒ Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ"
+                aria-expanded={usernameHelpOpen}
+                aria-controls="premium-username-help"
+                onClick={() => setUsernameHelpOpen((open) => !open)}
+              >
+                @
+              </button>
+
+              <input
+                type="text"
+                className={[
+                  "premium-popup__input-placeholder",
+                  !selectedPlan ? "is-locked" : "",
+                  showUsernameError ? "is-invalid" : "",
+                ].join(" ")}
+                placeholder="@username"
+                value={username}
+                readOnly={!selectedPlan}
+                maxLength={33}
+                onChange={(event) => {
+                  setUsername(event.target.value);
+                  setUsernameTouched(true);
+                }}
+                onClick={() => {
+                  if (!selectedPlan) {
+                    setUsernameWarning(true);
+                  }
+                }}
+                onBlur={() => {
+                  if (username.length > 0) {
+                    setUsernameTouched(true);
+                  }
+                }}
+                aria-label="Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ ØªÙ„Ú¯Ø±Ø§Ù… Ù…Ù‚ØµØ¯"
+                aria-disabled={!selectedPlan}
+                aria-invalid={showUsernameError}
+                autoComplete="off"
+                spellCheck={false}
+                dir="ltr"
+              />
+              {usernameHelpOpen && (
+                <div
+                  className="premium-popup__help-panel"
+                  id="premium-username-help"
+                  role="dialog"
+                  aria-label="Ø±Ø§Ù‡Ù†Ù…Ø§ÛŒ Ù‚ÙˆØ§Ù†ÛŒÙ† Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ"
+                  dir="rtl"
+                >
+                  <div className="premium-popup__help-header">
+                    <span className="premium-popup__help-title">
+                      Ø±Ø§Ù‡Ù†Ù…Ø§ÛŒ Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ
+                    </span>
+
+                    <button
+                      type="button"
+                      className="premium-popup__help-close"
+                      aria-label="Ø¨Ø³ØªÙ† Ø±Ø§Ù‡Ù†Ù…Ø§"
+                      onClick={() => setUsernameHelpOpen(false)}
+                    >
+                      Ã—
+                    </button>
+                  </div>
+
+                  <p className="premium-popup__help-intro">
+                    Ø¨Ø±Ø§ÛŒ Ø«Ø¨Øª Ø¯Ø±Ø³Øª Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒØŒ Ø§ÛŒÙ† Ú†Ù†Ø¯ Ù†Ú©ØªÙ‡ Ø±Ùˆ Ø±Ø¹Ø§ÛŒØª Ú©Ù†:
+                  </p>
+
+                  <ul className="premium-popup__help-list">
+                    <li>Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ Ø¨Ø§ÛŒØ¯ Ø¨Ø§ ÛŒÚ© Ø­Ø±Ù Ø§Ù†Ú¯Ù„ÛŒØ³ÛŒ Ø´Ø±ÙˆØ¹ Ø¨Ø´Ù‡.</li>
+                    <li>Ø­Ø¯Ø§Ù‚Ù„ Ûµ Ùˆ Ø­Ø¯Ø§Ú©Ø«Ø± Û³Û² Ú©Ø§Ø±Ø§Ú©ØªØ± Ø¯Ø§Ø´ØªÙ‡ Ø¨Ø§Ø´Ù‡.</li>
+                    <li>ÙÙ‚Ø· Ø­Ø±ÙˆÙ Ø§Ù†Ú¯Ù„ÛŒØ³ÛŒØŒ Ø¹Ø¯Ø¯ Ùˆ Ø¢Ù†Ø¯Ø±Ù„Ø§ÛŒÙ† (_) Ù…Ø¬Ø§Ø²Ù‡.</li>
+                    <li>Ø¹Ù„Ø§Ù…Øª @ Ø±Ùˆ Ù…ÛŒâ€ŒØªÙˆÙ†ÛŒ ÙˆØ§Ø±Ø¯ Ú©Ù†ÛŒ ÛŒØ§ Ù†Ù†ÙˆÛŒØ³ÛŒ.</li>
+                  </ul>
+
+                  <div className="premium-popup__help-example">
+                    <span>Ù†Ù…ÙˆÙ†Ù‡ Ø¯Ø±Ø³Øª:</span>
+                    <strong dir="ltr">@original_net</strong>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <p>Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ ØªÙ„Ú¯Ø±Ø§Ù… Ø®ÙˆØ¯ Ø±Ø§ Ø¨Ø¯ÙˆÙ† Ø§Ø´ØªØ¨Ø§Ù‡ ÙˆØ§Ø±Ø¯ Ú©Ù†ÛŒØ¯.</p>
+
+            {usernameWarning && !selectedPlan && (
+              <p className="premium-popup__username-warning" role="alert">
+                Ø§Ø¨ØªØ¯Ø§ ÛŒÚ©ÛŒ Ø§Ø² Ù¾Ù„Ù†â€ŒÙ‡Ø§ÛŒ Ù¾Ø±ÛŒÙ…ÛŒÙˆÙ… Ø±Ø§ Ø§Ù†ØªØ®Ø§Ø¨ Ú©Ù†ÛŒØ¯.
+              </p>
+            )}
+
+            {showUsernameError && selectedPlan && (
+              <p className="premium-popup__username-error" role="alert">
+                {usernameError}
+              </p>
+            )}
+          </div>
+
+          {selectedPlan && (
+            <div
+              className={`premium-purchase premium-purchase--${selectedPlan.theme}`}
+            >
+              <button
+                type="button"
+                className="premium-purchase__button"
+                aria-label="Ø«Ø¨Øª Ù†Ù‡Ø§ÛŒÛŒ Ùˆ Ø®Ø±ÛŒØ¯"
+              >
+                <span className="premium-purchase__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none">
+                    <path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 2-1.6L21 8H6" />
+                    <path d="M10 20h.01M18 20h.01" />
+                    <path d="m10 11 2 2 4-4" />
+                  </svg>
+                </span>
+
+                <span className="premium-purchase__content">
+                  <strong>Ø«Ø¨Øª Ù†Ù‡Ø§ÛŒÛŒ Ùˆ Ø®Ø±ÛŒØ¯</strong>
+                  <small>Ø¢Ù…Ø§Ø¯Ù‡â€ŒØ§ÛŒ ÙˆØ§Ø±Ø¯ Ù…Ø±Ø­Ù„Ù‡ Ø«Ø¨Øª Ø³ÙØ§Ø±Ø´ Ø¨Ø´ÛŒØŸ</small>
+                </span>
+
+                <span className="premium-purchase__arrow" aria-hidden="true">
+                  â†
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+
+==================================================
+FILE: apps\miniapp\src\pages\Home\components\ServicePanels\Popups\StarsPopup\StarsPopup.tsx
+==================================================
+
+import { useEffect, useState } from "react";
+import "./StarsPopup.css";
+
+interface StarsPopupProps {
+  onClose: () => void;
+}
+
+type Currency = "usd" | "ton";
+
+interface StarsOrderResponse {
+  success: boolean;
+  order: {
+    quantity: number;
+    total: {
+      tmn: number;
+      usdt: number;
+      gram: number;
+    };
+    unit: {
+      tmn: number;
+      usdt: number;
+      gram: number;
+    };
+  };
+}
+
+interface StarsPrice {
+  tmn: number;
+  usdt: number;
+  gram: number;
+}
+
+const API_BASE_URL =
+  "https://original-net-api-production.mute-king-746a.workers.dev";
+
+const MIN_STARS = 100;
+const MAX_STARS = 10_000_000;
+
+const STAR_PACKAGES = [
+  100, 250, 500, 750, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000,
+  6000, 7000, 8000, 9000, 10000, 12000, 15000, 20000, 25000, 30000, 40000,
+  50000, 60000, 70000, 80000, 90000, 100000,
+];
+
+function CurrencyGlyph({ currency }: { currency: Currency }) {
+  const paths: Record<Currency, string> = {
+    usd: "M12 3v18 M17 7c-1-3-10-3-10 1s10 3 10 7-9 5-10 1",
+    ton: "M4 8l4-5h8l4 5-8 13z M4 8h16 M8 3l4 18 4-18",
+  };
+
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d={paths[currency]} />
+    </svg>
+  );
+}
+
+function formatPrice(value: number, maximumFractionDigits = 2) {
+  return new Intl.NumberFormat("en-US", {
+    maximumFractionDigits,
+  }).format(value);
+}
+
+function getUsernameError(value: string) {
+  const username = value.startsWith("@") ? value.slice(1) : value;
+
+  if (!username) {
+    return "Ù„Ø·ÙØ§Ù‹ Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ ØªÙ„Ú¯Ø±Ø§Ù… Ø±Ø§ ÙˆØ§Ø±Ø¯ Ú©Ù†ÛŒØ¯.";
+  }
+
+  if (username.length < 5) {
+    return "Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ Ø¨Ø§ÛŒØ¯ Ø­Ø¯Ø§Ù‚Ù„ Ûµ Ú©Ø§Ø±Ø§Ú©ØªØ± Ø¯Ø§Ø´ØªÙ‡ Ø¨Ø§Ø´Ø¯.";
+  }
+
+  if (username.length > 32) {
+    return "Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ Ù†Ù…ÛŒâ€ŒØªÙˆØ§Ù†Ø¯ Ø¨ÛŒØ´ØªØ± Ø§Ø² Û³Û² Ú©Ø§Ø±Ø§Ú©ØªØ± Ø¨Ø§Ø´Ø¯.";
+  }
+
+  if (!/^[a-zA-Z]/.test(username)) {
+    return "Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ Ø¨Ø§ÛŒØ¯ Ø¨Ø§ ÛŒÚ© Ø­Ø±Ù Ø§Ù†Ú¯Ù„ÛŒØ³ÛŒ Ø´Ø±ÙˆØ¹ Ø´ÙˆØ¯.";
+  }
+
+  if (!/^[a-zA-Z0-9_]+$/.test(username)) {
+    return "ÙÙ‚Ø· Ø­Ø±ÙˆÙ Ø§Ù†Ú¯Ù„ÛŒØ³ÛŒØŒ Ø¹Ø¯Ø¯ Ùˆ Ø¢Ù†Ø¯Ø±Ù„Ø§ÛŒÙ† (_) Ù…Ø¬Ø§Ø² Ø§Ø³Øª.";
+  }
+
+  return "";
+}
+
+export default function StarsPopup({ onClose }: StarsPopupProps) {
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [starsAmount, setStarsAmount] = useState("100");
+  const [showAllPackages, setShowAllPackages] = useState(false);
+  const [activeCurrency, setActiveCurrency] = useState<Currency | null>(null);
+  const [animatedPackage, setAnimatedPackage] = useState<number | null>(null);
+  const [animationKey, setAnimationKey] = useState(0);
+
+  const [username, setUsername] = useState("");
+  const [usernameTouched, setUsernameTouched] = useState(false);
+  const [usernameHelpOpen, setUsernameHelpOpen] = useState(false);
+
+  const usernameError = getUsernameError(username);
+  const showUsernameError = usernameTouched && !!usernameError;
+
+  const [starsPrice, setStarsPrice] = useState<StarsPrice | null>(null);
+  const [priceLoading, setPriceLoading] = useState(false);
+  const [priceError, setPriceError] = useState("");
+
+  const numericAmount = starsAmount.trim() === "" ? NaN : Number(starsAmount);
+
+  const isValidAmount =
+    Number.isInteger(numericAmount) &&
+    numericAmount >= MIN_STARS &&
+    numericAmount <= MAX_STARS;
+
+  // Ø¯Ø±ÛŒØ§ÙØª Ù‚ÛŒÙ…Øª Ø³ÙØ§Ø±Ø´ Ø§Ø² API Ø¨Ø§ ØªØºÛŒÛŒØ± ØªØ¹Ø¯Ø§Ø¯ Stars
+  useEffect(() => {
+    if (!isValidAmount) {
+      setStarsPrice(null);
+      setPriceLoading(false);
+      setPriceError("");
+      return;
+    }
+
+    const controller = new AbortController();
+
+    setPriceLoading(true);
+    setPriceError("");
+
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/api/pricing/stars/order?quantity=${numericAmount}`,
+          {
+            method: "GET",
+            signal: controller.signal,
+          },
+        );
+
+        const result = (await response.json()) as StarsOrderResponse;
+
+        if (!response.ok || !result.success || !result.order?.total) {
+          throw new Error("Stars pricing API request failed.");
+        }
+
+        const total = result.order.total;
+
+        if (
+          !Number.isFinite(total.tmn) ||
+          !Number.isFinite(total.usdt) ||
+          !Number.isFinite(total.gram)
+        ) {
+          throw new Error("Invalid Stars pricing response.");
+        }
+
+        setStarsPrice({
+          tmn: total.tmn,
+          usdt: total.usdt,
+          gram: total.gram,
+        });
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        console.error("Stars pricing API error:", error);
+
+        setStarsPrice(null);
+        setPriceError("Ø¯Ø±ÛŒØ§ÙØª Ù‚ÛŒÙ…Øª Ù†Ø§Ù…ÙˆÙÙ‚ Ø¨ÙˆØ¯. Ø¯ÙˆØ¨Ø§Ø±Ù‡ ØªÙ„Ø§Ø´ Ú©Ù†ÛŒØ¯.");
+      } finally {
+        if (!controller.signal.aborted) {
+          setPriceLoading(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [numericAmount, isValidAmount]);
+
+  const getAmountWarning = () => {
+    if (starsAmount.trim() === "") {
+      return "Ù„Ø·ÙØ§Ù‹ ØªØ¹Ø¯Ø§Ø¯ Ø§Ø³ØªØ§Ø±Ø² Ø±Ø§ ÙˆØ§Ø±Ø¯ Ú©Ù†ÛŒØ¯.";
+    }
+
+    if (!Number.isInteger(numericAmount)) {
+      return "ØªØ¹Ø¯Ø§Ø¯ Ø§Ø³ØªØ§Ø±Ø² Ø¨Ø§ÛŒØ¯ ÛŒÚ© Ø¹Ø¯Ø¯ ØµØ­ÛŒØ­ Ø¨Ø§Ø´Ø¯.";
+    }
+
+    if (numericAmount < MIN_STARS) {
+      return `Ø­Ø¯Ø§Ù‚Ù„ ØªØ¹Ø¯Ø§Ø¯ Ù‚Ø§Ø¨Ù„ Ø³ÙØ§Ø±Ø´ ${MIN_STARS.toLocaleString("en-US")} Ø§Ø³ØªØ§Ø±Ø² Ø§Ø³Øª.`;
+    }
+
+    if (numericAmount > MAX_STARS) {
+      return `Ø­Ø¯Ø§Ú©Ø«Ø± ØªØ¹Ø¯Ø§Ø¯ Ù‚Ø§Ø¨Ù„ Ø³ÙØ§Ø±Ø´ ${MAX_STARS.toLocaleString("en-US")} Ø§Ø³ØªØ§Ø±Ø² Ø§Ø³Øª.`;
+    }
+
+    return "";
+  };
+
+  const changeAmount = (step: number) => {
+    const currentAmount = Number(starsAmount);
+
+    if (!Number.isInteger(currentAmount) || starsAmount.trim() === "") {
+      setStarsAmount(String(MIN_STARS));
+      return;
+    }
+
+    const nextAmount = Math.min(
+      MAX_STARS,
+      Math.max(MIN_STARS, currentAmount + step),
+    );
+
+    setStarsAmount(String(nextAmount));
+  };
+
+  const getActiveCurrencyPrice = () => {
+    if (!starsPrice || !activeCurrency) {
+      return "";
+    }
+
+    if (activeCurrency === "usd") {
+      return `${formatPrice(starsPrice.usdt, 4)} USDT`;
+    }
+
+    return `${formatPrice(starsPrice.gram, 4)} GRAM`;
+  };
+
+  return (
+    <div className="product-popup-overlay" onClick={onClose}>
+      <section
+        className="product-popup stars-popup"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Ø®Ø±ÛŒØ¯ ØªÙ„Ú¯Ø±Ø§Ù… Ø§Ø³ØªØ§Ø±Ø²"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <button
+          className="product-popup__close"
+          type="button"
+          onClick={onClose}
+          aria-label="Ø¨Ø³ØªÙ†"
+        >
+          Ã—
+        </button>
+
+        <div className="product-popup__visual stars-popup__visual">
+          {!videoFailed && (
+            <video
+              className="product-popup__video"
+              src="/videos/premium-stars/stars.mp4"
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="metadata"
+              onError={() => setVideoFailed(true)}
+              aria-hidden="true"
+            />
+          )}
+
+          <div className="product-popup__visual-content">
+            <h2 className="product-popup__visual-title">TELEGRAM STARS</h2>
+            <p className="product-popup__visual-caption">
+              POWER YOUR TELEGRAM EXPERIENCE
+            </p>
+          </div>
+        </div>
+
+        <div className="product-popup__body">
+          <div className="stars-popup__intro">
+            <h3>ØªØ¹Ø¯Ø§Ø¯ Ø§Ø³ØªØ§Ø±Ø² Ù…ÙˆØ±Ø¯Ù†Ø¸Ø±Øª Ø±Ø§ Ø§Ù†ØªØ®Ø§Ø¨ Ú©Ù†</h3>
+            <p>
+              Ù…ÛŒâ€ŒØªÙˆØ§Ù†ÛŒ ØªØ¹Ø¯Ø§Ø¯ Ø¯Ù„Ø®ÙˆØ§Ù‡ ÙˆØ§Ø±Ø¯ Ú©Ù†ÛŒ ÛŒØ§ Ø§Ø² Ø¨Ø³ØªÙ‡â€ŒÙ‡Ø§ÛŒ Ø¢Ù…Ø§Ø¯Ù‡ Ø§Ø³ØªÙØ§Ø¯Ù‡ Ú©Ù†ÛŒ.
+            </p>
+          </div>
+
+          <div className="stars-popup__quantity-wrapper">
+            <div className="stars-popup__quantity">
+              <button
+                type="button"
+                aria-label="Ú©Ø§Ù‡Ø´ Û±Û° Ø§Ø³ØªØ§Ø±Ø²"
+                onClick={() => changeAmount(-10)}
+              >
+                âˆ’
+              </button>
+
+              <div className="stars-popup__quantity-input">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={starsAmount}
+                  onChange={(event) =>
+                    setStarsAmount(event.target.value.replace(/[^0-9]/g, ""))
+                  }
+                  aria-label="ØªØ¹Ø¯Ø§Ø¯ Ø§Ø³ØªØ§Ø±Ø²"
+                  aria-invalid={!isValidAmount}
+                />
+                <span>STARS</span>
+              </div>
+
+              <button
+                type="button"
+                aria-label="Ø§ÙØ²Ø§ÛŒØ´ Û±Û° Ø§Ø³ØªØ§Ø±Ø²"
+                onClick={() => changeAmount(10)}
+              >
+                +
+              </button>
+            </div>
+
+            {!isValidAmount && (
+              <p className="stars-popup__quantity-warning" role="alert">
+                {getAmountWarning()}
+              </p>
+            )}
+          </div>
+
+          <div className="stars-popup__packages-heading">
+            <h3>Ø¨Ø³ØªÙ‡â€ŒÙ‡Ø§ÛŒ Ø¢Ù…Ø§Ø¯Ù‡</h3>
+            <span>Û³Û° Ø¨Ø³ØªÙ‡ Ù…ØªÙ†ÙˆØ¹</span>
+          </div>
+
+          <div className="stars-popup__packages">
+            {STAR_PACKAGES.slice(
+              0,
+              showAllPackages ? STAR_PACKAGES.length : 6,
+            ).map((amount) => (
+              <button
+                type="button"
+                className="stars-package"
+                key={amount}
+                onClick={() => {
+                  setStarsAmount(String(amount));
+                  setAnimatedPackage(amount);
+                  setAnimationKey((prev) => prev + 1);
+                }}
+              >
+                <span
+                  key={`${amount}-${animatedPackage === amount ? animationKey : 0}`}
+                  className={`stars-package__icon-wrap ${
+                    animatedPackage === amount ? "is-animating" : ""
+                  }`}
+                >
+                  <img
+                    src="/images/home/icon o logo/stars-icon.png"
+                    alt=""
+                    className="stars-package__icon"
+                  />
+                </span>
+
+                <strong>{amount.toLocaleString("en-US")}</strong>
+                <small>STARS</small>
+              </button>
+            ))}
+          </div>
+
+          <button
+            className="stars-popup__more"
+            type="button"
+            onClick={() => setShowAllPackages((prev) => !prev)}
+          >
+            {showAllPackages ? "Ù†Ù…Ø§ÛŒØ´ Ø¨Ø³ØªÙ‡â€ŒÙ‡Ø§ÛŒ Ú©Ù…ØªØ±" : "Ù†Ù…Ø§ÛŒØ´ Ø¨Ø³ØªÙ‡â€ŒÙ‡Ø§ÛŒ Ø¨ÛŒØ´ØªØ±"}
+            <span>{showAllPackages ? "âŒƒ" : "âŒ„"}</span>
+          </button>
+
+          <div className="stars-popup__username">
+            <h3>Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ Ù…Ù‚ØµØ¯</h3>
+
+            <div
+              className={[
+                "stars-popup__username-input-wrap",
+                showUsernameError ? "has-error" : "",
+              ].join(" ")}
+            >
+              <button
+                type="button"
+                className="stars-popup__at-icon"
+                aria-label="Ø±Ø§Ù‡Ù†Ù…Ø§ÛŒ Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ"
+                aria-expanded={usernameHelpOpen}
+                aria-controls="stars-username-help"
+                onClick={() => setUsernameHelpOpen((open) => !open)}
+              >
+                @
+              </button>
+
+              <input
+                type="text"
+                className={[
+                  "stars-popup__input-placeholder",
+                  showUsernameError ? "is-invalid" : "",
+                ].join(" ")}
+                placeholder="@username"
+                value={username}
+                maxLength={33}
+                onChange={(event) => {
+                  setUsername(event.target.value);
+                  setUsernameTouched(true);
+                }}
+                onBlur={() => setUsernameTouched(true)}
+                aria-label="Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ ØªÙ„Ú¯Ø±Ø§Ù… Ù…Ù‚ØµØ¯"
+                aria-invalid={showUsernameError}
+                autoComplete="off"
+                spellCheck={false}
+                dir="ltr"
+              />
+
+              {usernameHelpOpen && (
+                <div
+                  className="stars-popup__help-panel"
+                  id="stars-username-help"
+                  role="dialog"
+                  aria-label="Ø±Ø§Ù‡Ù†Ù…Ø§ÛŒ Ù‚ÙˆØ§Ù†ÛŒÙ† Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ"
+                  dir="rtl"
+                >
+                  <div className="stars-popup__help-header">
+                    <span className="stars-popup__help-title">
+                      Ø±Ø§Ù‡Ù†Ù…Ø§ÛŒ Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ
+                    </span>
+
+                    <button
+                      type="button"
+                      className="stars-popup__help-close"
+                      aria-label="Ø¨Ø³ØªÙ† Ø±Ø§Ù‡Ù†Ù…Ø§"
+                      onClick={() => setUsernameHelpOpen(false)}
+                    >
+                      Ã—
+                    </button>
+                  </div>
+
+                  <p className="stars-popup__help-intro">
+                    Ø¨Ø±Ø§ÛŒ Ø«Ø¨Øª Ø¯Ø±Ø³Øª Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒØŒ Ø§ÛŒÙ† Ú†Ù†Ø¯ Ù†Ú©ØªÙ‡ Ø±Ùˆ Ø±Ø¹Ø§ÛŒØª Ú©Ù†:
+                  </p>
+
+                  <ul className="stars-popup__help-list">
+                    <li>Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ Ø¨Ø§ÛŒØ¯ Ø¨Ø§ ÛŒÚ© Ø­Ø±Ù Ø§Ù†Ú¯Ù„ÛŒØ³ÛŒ Ø´Ø±ÙˆØ¹ Ø¨Ø´Ù‡.</li>
+                    <li>Ø­Ø¯Ø§Ù‚Ù„ Ûµ Ùˆ Ø­Ø¯Ø§Ú©Ø«Ø± Û³Û² Ú©Ø§Ø±Ø§Ú©ØªØ± Ø¯Ø§Ø´ØªÙ‡ Ø¨Ø§Ø´Ù‡.</li>
+                    <li>ÙÙ‚Ø· Ø­Ø±ÙˆÙ Ø§Ù†Ú¯Ù„ÛŒØ³ÛŒØŒ Ø¹Ø¯Ø¯ Ùˆ Ø¢Ù†Ø¯Ø±Ù„Ø§ÛŒÙ† (_) Ù…Ø¬Ø§Ø²Ù‡.</li>
+                    <li>Ø¹Ù„Ø§Ù…Øª @ Ø±Ùˆ Ù…ÛŒâ€ŒØªÙˆÙ†ÛŒ ÙˆØ§Ø±Ø¯ Ú©Ù†ÛŒ ÛŒØ§ Ù†Ù†ÙˆÛŒØ³ÛŒ.</li>
+                  </ul>
+
+                  <div className="stars-popup__help-example">
+                    <span>Ù†Ù…ÙˆÙ†Ù‡ Ø¯Ø±Ø³Øª:</span>
+                    <strong dir="ltr">@original_net</strong>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <p>Ù†Ø§Ù… Ú©Ø§Ø±Ø¨Ø±ÛŒ ØªÙ„Ú¯Ø±Ø§Ù… Ø®ÙˆØ¯ Ø±Ø§ Ø¨Ø¯ÙˆÙ† Ø§Ø´ØªØ¨Ø§Ù‡ ÙˆØ§Ø±Ø¯ Ú©Ù†ÛŒØ¯.</p>
+
+            {showUsernameError && (
+              <p className="stars-popup__username-error" role="alert">
+                {usernameError}
+              </p>
+            )}
+          </div>
+
+          <div className="stars-popup__price">
+            <span className="stars-popup__price-label">Ù…Ø¨Ù„Øº Ù‚Ø§Ø¨Ù„ Ù¾Ø±Ø¯Ø§Ø®Øª</span>
+
+            <strong className="stars-popup__price-toman" aria-live="polite">
+              {!isValidAmount
+                ? "ØªØ¹Ø¯Ø§Ø¯ Ø§Ø³ØªØ§Ø±Ø² Ù…Ø¹ØªØ¨Ø± Ù†ÛŒØ³Øª"
+                : priceLoading
+                  ? "Ø¯Ø± Ø­Ø§Ù„ Ù…Ø­Ø§Ø³Ø¨Ù‡ Ù‚ÛŒÙ…Øª..."
+                  : priceError
+                    ? "Ù…Ø­Ø§Ø³Ø¨Ù‡ Ù‚ÛŒÙ…Øª Ù†Ø§Ù…ÙˆÙÙ‚ Ø¨ÙˆØ¯"
+                    : starsPrice
+                      ? `${formatPrice(starsPrice.tmn, 0)} ØªÙˆÙ…Ø§Ù†`
+                      : "Ø¯Ø± Ø§Ù†ØªØ¸Ø§Ø± Ø¯Ø±ÛŒØ§ÙØª Ù‚ÛŒÙ…Øª"}
+            </strong>
+
+            <div className="stars-popup__price-currencies">
+              {(["usd", "ton"] as Currency[]).map((currency) => (
+                <button
+                  type="button"
+                  key={currency}
+                  className={[
+                    "stars-currency",
+                    `stars-currency--${currency}`,
+                    activeCurrency === currency ? "is-active" : "",
+                  ].join(" ")}
+                  onClick={() =>
+                    setActiveCurrency(
+                      activeCurrency === currency ? null : currency,
+                    )
+                  }
+                  aria-pressed={activeCurrency === currency}
+                >
+                  <span className="stars-currency__icon">
+                    <CurrencyGlyph currency={currency} />
+                  </span>
+                  <span>{currency === "usd" ? "USDT" : "GRAM"}</span>
+                </button>
+              ))}
+            </div>
+
+            {activeCurrency && (
+              <div
+                key={activeCurrency}
+                className="stars-popup__price-reveal"
+                aria-live="polite"
+              >
+                <span>{activeCurrency === "usd" ? "USDT" : "GRAM"}</span>
+
+                <strong>
+                  {!isValidAmount
+                    ? "ØªØ¹Ø¯Ø§Ø¯ Ø§Ø³ØªØ§Ø±Ø² Ù…Ø¹ØªØ¨Ø± Ù†ÛŒØ³Øª"
+                    : priceLoading
+                      ? "Ø¯Ø± Ø­Ø§Ù„ Ù…Ø­Ø§Ø³Ø¨Ù‡..."
+                      : priceError
+                        ? "Ø¯Ø±ÛŒØ§ÙØª Ù‚ÛŒÙ…Øª Ù†Ø§Ù…ÙˆÙÙ‚ Ø¨ÙˆØ¯"
+                        : starsPrice
+                          ? getActiveCurrencyPrice()
+                          : "Ø¯Ø± Ø§Ù†ØªØ¸Ø§Ø± Ø¯Ø±ÛŒØ§ÙØª Ù‚ÛŒÙ…Øª"}
+                </strong>
+              </div>
+            )}
+          </div>
+
+          <div className="stars-purchase">
+            <button
+              type="button"
+              className="stars-purchase__button"
+              aria-label="Ø«Ø¨Øª Ù†Ù‡Ø§ÛŒÛŒ Ùˆ Ø®Ø±ÛŒØ¯"
+            >
+              <span className="stars-purchase__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 2-1.6L21 8H6" />
+                  <path d="M10 20h.01M18 20h.01" />
+                  <path d="m10 11 2 2 4-4" />
+                </svg>
+              </span>
+
+              <span className="stars-purchase__content">
+                <strong>Ø«Ø¨Øª Ù†Ù‡Ø§ÛŒÛŒ Ùˆ Ø®Ø±ÛŒØ¯</strong>
+                <small>Ø¢Ù…Ø§Ø¯Ù‡â€ŒØ§ÛŒ ÙˆØ§Ø±Ø¯ Ù…Ø±Ø­Ù„Ù‡ Ø«Ø¨Øª Ø³ÙØ§Ø±Ø´ Ø¨Ø´ÛŒØŸ</small>
+              </span>
+
+              <span className="stars-purchase__arrow" aria-hidden="true">
+                â†
+              </span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+
+==================================================
+IMAGE FILE INFORMATION
+==================================================
+
+
+FullName  : D:\on\miniappbot\ON MARKET\assets\images\home\FAKTOR\Gothic Molten Fortress Frame.png
+Length    : 2397350
+Extension : .png
+
+
+
+
