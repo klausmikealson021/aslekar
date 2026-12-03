@@ -945,3 +945,28 @@
         transition: none !important;
     }
 }
+
+/* =========================================
+   INVOICE HEIGHT & BOTTOM NAVIGATION FIX
+========================================= */
+
+.premium-invoice-overlay {
+    box-sizing: border-box;
+    padding-top: max(16px, env(safe-area-inset-top));
+    padding-bottom: calc(105px + env(safe-area-inset-bottom));
+    align-items: center;
+    justify-content: center;
+}
+
+.premium-invoice {
+    height: min(78dvh, 700px);
+    max-height: calc(100dvh - 140px - env(safe-area-inset-bottom));
+    min-height: 0;
+    box-sizing: border-box;
+}
+
+.premium-invoice__content {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
