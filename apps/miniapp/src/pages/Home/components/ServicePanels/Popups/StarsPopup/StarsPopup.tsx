@@ -61,6 +61,32 @@ function formatPrice(value: number, maximumFractionDigits = 2) {
   }).format(value);
 }
 
+function getUsernameError(value: string) {
+  const username = value.startsWith("@") ? value.slice(1) : value;
+
+  if (!username) {
+    return "لطفاً نام کاربری تلگرام را وارد کنید.";
+  }
+
+  if (username.length < 5) {
+    return "نام کاربری باید حداقل ۵ کاراکتر داشته باشد.";
+  }
+
+  if (username.length > 32) {
+    return "نام کاربری نمی‌تواند بیشتر از ۳۲ کاراکتر باشد.";
+  }
+
+  if (!/^[a-zA-Z]/.test(username)) {
+    return "نام کاربری باید با یک حرف انگلیسی شروع شود.";
+  }
+
+  if (!/^[a-zA-Z0-9_]+$/.test(username)) {
+    return "فقط حروف انگلیسی، عدد و آندرلاین (_) مجاز است.";
+  }
+
+  return "";
+}
+
 export default function StarsPopup({ onClose }: StarsPopupProps) {
   const [videoFailed, setVideoFailed] = useState(false);
   const [starsAmount, setStarsAmount] = useState("100");
@@ -68,6 +94,13 @@ export default function StarsPopup({ onClose }: StarsPopupProps) {
   const [activeCurrency, setActiveCurrency] = useState<Currency | null>(null);
   const [animatedPackage, setAnimatedPackage] = useState<number | null>(null);
   const [animationKey, setAnimationKey] = useState(0);
+
+  const [username, setUsername] = useState("");
+  const [usernameTouched, setUsernameTouched] = useState(false);
+  const [usernameHelpOpen, setUsernameHelpOpen] = useState(false);
+
+  const usernameError = getUsernameError(username);
+  const showUsernameError = usernameTouched && !!usernameError;
 
   const [starsPrice, setStarsPrice] = useState<StarsPrice | null>(null);
   const [priceLoading, setPriceLoading] = useState(false);
@@ -335,10 +368,94 @@ export default function StarsPopup({ onClose }: StarsPopupProps) {
 
           <div className="stars-popup__username">
             <h3>نام کاربری مقصد</h3>
-            <div className="stars-popup__input-placeholder">
-              <span>@username</span>
+
+            <div
+              className={[
+                "stars-popup__username-input-wrap",
+                showUsernameError ? "has-error" : "",
+              ].join(" ")}
+            >
+              <button
+                type="button"
+                className="stars-popup__at-icon"
+                aria-label="راهنمای نام کاربری"
+                aria-expanded={usernameHelpOpen}
+                aria-controls="stars-username-help"
+                onClick={() => setUsernameHelpOpen((open) => !open)}
+              >
+                @
+              </button>
+
+              <input
+                type="text"
+                className={[
+                  "stars-popup__input-placeholder",
+                  showUsernameError ? "is-invalid" : "",
+                ].join(" ")}
+                placeholder="@username"
+                value={username}
+                maxLength={33}
+                onChange={(event) => {
+                  setUsername(event.target.value);
+                  setUsernameTouched(true);
+                }}
+                onBlur={() => setUsernameTouched(true)}
+                aria-label="نام کاربری تلگرام مقصد"
+                aria-invalid={showUsernameError}
+                autoComplete="off"
+                spellCheck={false}
+                dir="ltr"
+              />
+
+              {usernameHelpOpen && (
+                <div
+                  className="stars-popup__help-panel"
+                  id="stars-username-help"
+                  role="dialog"
+                  aria-label="راهنمای قوانین نام کاربری"
+                  dir="rtl"
+                >
+                  <div className="stars-popup__help-header">
+                    <span className="stars-popup__help-title">
+                      راهنمای نام کاربری
+                    </span>
+
+                    <button
+                      type="button"
+                      className="stars-popup__help-close"
+                      aria-label="بستن راهنما"
+                      onClick={() => setUsernameHelpOpen(false)}
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <p className="stars-popup__help-intro">
+                    برای ثبت درست نام کاربری، این چند نکته رو رعایت کن:
+                  </p>
+
+                  <ul className="stars-popup__help-list">
+                    <li>نام کاربری باید با یک حرف انگلیسی شروع بشه.</li>
+                    <li>حداقل ۵ و حداکثر ۳۲ کاراکتر داشته باشه.</li>
+                    <li>فقط حروف انگلیسی، عدد و آندرلاین (_) مجازه.</li>
+                    <li>علامت @ رو می‌تونی وارد کنی یا ننویسی.</li>
+                  </ul>
+
+                  <div className="stars-popup__help-example">
+                    <span>نمونه درست:</span>
+                    <strong dir="ltr">@original_net</strong>
+                  </div>
+                </div>
+              )}
             </div>
+
             <p>نام کاربری تلگرام خود را بدون اشتباه وارد کنید.</p>
+
+            {showUsernameError && (
+              <p className="stars-popup__username-error" role="alert">
+                {usernameError}
+              </p>
+            )}
           </div>
 
           <div className="stars-popup__price">

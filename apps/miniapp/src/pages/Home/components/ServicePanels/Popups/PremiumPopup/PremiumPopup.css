@@ -1409,3 +1409,25 @@
   position: relative;
   z-index: 1;
 }
+
+/* Fix: Username Help Panel Layout */
+
+.premium-popup__help-panel {
+  position: relative !important;
+
+  top: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  left: auto !important;
+
+  display: block;
+  box-sizing: border-box;
+
+  width: 100% !important;
+  max-width: 100% !important;
+
+  margin: 12px 0 0;
+  z-index: 2;
+
+  transform-origin: top center;
+}
