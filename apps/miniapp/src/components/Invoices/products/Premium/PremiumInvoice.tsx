@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "./PremiumInvoice.css";
 
 type InvoiceCurrency = "TMN" | "USDT" | "GRAM" | "XTR";
@@ -28,12 +28,15 @@ const currencies: {
   code: InvoiceCurrency;
   label: string;
   symbol: string;
+  icon: string;
 }[] = [
-  { code: "TMN", label: "تومان", symbol: "تومان" },
-  { code: "USDT", label: "تتر", symbol: "USDT" },
-  { code: "GRAM", label: "گرام", symbol: "GRAM" },
-  { code: "XTR", label: "استارز", symbol: "XTR" },
+  { code: "TMN", label: "تومان", symbol: "تومان", icon: "ت" },
+  { code: "USDT", label: "تتر", symbol: "USDT", icon: "₮" },
+  { code: "GRAM", label: "گرام", symbol: "GRAM", icon: "◈" },
+  { code: "XTR", label: "استارز", symbol: "XTR", icon: "★" },
 ];
+
+const paymentCurrencies: InvoiceCurrency[] = ["TMN", "GRAM"];
 
 function formatPrice(value: number | null, currency: InvoiceCurrency) {
   if (value === null || !Number.isFinite(value)) {
@@ -73,7 +76,9 @@ export default function PremiumInvoice({
   );
 
   const [note, setNote] = useState("");
-  const [currency, setCurrency] = useState<InvoiceCurrency>("USDT");
+  const [currency, setCurrency] = useState<InvoiceCurrency>("TMN");
+  const [previewCurrency, setPreviewCurrency] =
+    useState<InvoiceCurrency | null>(null);
 
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showUsernameError, setShowUsernameError] = useState(false);
@@ -86,6 +91,21 @@ export default function PremiumInvoice({
     acceptedTerms &&
     selectedPrice !== null &&
     selectedPrice > 0;
+
+  // بستن خودکار کارت قیمت پس از ۱۶ ثانیه
+  useEffect(() => {
+    if (!previewCurrency) return;
+
+    const timeout = window.setTimeout(() => {
+      setPreviewCurrency(null);
+    }, 16000);
+
+    return () => window.clearTimeout(timeout);
+  }, [previewCurrency]);
+
+  const handlePreviewCurrency = (code: InvoiceCurrency) => {
+    setPreviewCurrency((current) => (current === code ? null : code));
+  };
 
   const handleConfirm = () => {
     setShowUsernameError(true);
@@ -104,6 +124,10 @@ export default function PremiumInvoice({
     dateStyle: "long",
     timeStyle: "short",
   }).format(new Date());
+
+  const activePreview = currencies.find(
+    (item) => item.code === previewCurrency,
+  );
 
   return (
     <div className="premium-invoice-overlay" onClick={onClose}>
@@ -132,6 +156,7 @@ export default function PremiumInvoice({
             </header>
 
             <div className="premium-invoice__scroll">
+              {/* مشخصات سفارش */}
               <section className="premium-invoice__section">
                 <div className="premium-invoice__section-title">
                   <span>۰۱</span>
@@ -168,43 +193,69 @@ export default function PremiumInvoice({
                 </div>
               </section>
 
-              <section className="premium-invoice__section">
+              {/* ارزش سفارش */}
+              <section className="premium-invoice__section premium-invoice__value-section">
                 <div className="premium-invoice__section-title">
                   <span>۰۲</span>
                   <h3>ارزش سفارش</h3>
                 </div>
 
-                <div className="premium-invoice__price-list">
-                  {currencies.map((item) => (
+                <div className="premium-invoice__currency-preview">
+                  <div className="premium-invoice__currency-icons">
+                    {currencies.map((item) => (
+                      <button
+                        type="button"
+                        key={item.code}
+                        className={[
+                          "premium-invoice__currency-icon",
+                          previewCurrency === item.code ? "is-active" : "",
+                        ].join(" ")}
+                        onClick={() => handlePreviewCurrency(item.code)}
+                        aria-label={`نمایش قیمت به ${item.label}`}
+                        aria-expanded={previewCurrency === item.code}
+                        title={`قیمت به ${item.label}`}
+                      >
+                        <span>{item.icon}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {previewCurrency && activePreview && (
                     <div
-                      className={[
-                        "premium-invoice__price-row",
-                        currency === item.code ? "is-selected" : "",
-                      ].join(" ")}
-                      key={item.code}
+                      key={previewCurrency}
+                      className="premium-invoice__preview-card"
+                      role="status"
                     >
-                      <div>
-                        <strong>{item.code}</strong>
-                        <small>{item.label}</small>
+                      <div className="premium-invoice__preview-heading">
+                        <span className="premium-invoice__preview-icon">
+                          {activePreview.icon}
+                        </span>
+
+                        <span>قیمت به {activePreview.label}</span>
                       </div>
 
-                      <strong className="premium-invoice__price-value">
-                        {formatPrice(prices[item.code], item.code)}
-                        <small>{item.symbol}</small>
+                      <strong>
+                        {formatPrice(prices[previewCurrency], previewCurrency)}
+                        <small>{activePreview.symbol}</small>
                       </strong>
                     </div>
-                  ))}
+                  )}
                 </div>
 
                 <div className="premium-invoice__total">
-                  <span>مبلغ قابل پرداخت</span>
+                  <div className="premium-invoice__total-label">
+                    <span>مبلغ قابل پرداخت</span>
+                    <small>قیمت نهایی سفارش</small>
+                  </div>
+
                   <strong>
-                    {formatPrice(selectedPrice, currency)}
-                    <small>{currency}</small>
+                    {formatPrice(prices.TMN, "TMN")}
+                    <small>تومان</small>
                   </strong>
                 </div>
               </section>
 
+              {/* اطلاعات گیرنده */}
               <section className="premium-invoice__section">
                 <div className="premium-invoice__section-title">
                   <span>۰۳</span>
@@ -261,6 +312,7 @@ export default function PremiumInvoice({
                 />
               </section>
 
+              {/* روش پرداخت */}
               <section className="premium-invoice__section">
                 <div className="premium-invoice__section-title">
                   <span>۰۴</span>
@@ -268,24 +320,33 @@ export default function PremiumInvoice({
                 </div>
 
                 <div className="premium-invoice__currency-grid">
-                  {currencies.map((item) => (
-                    <button
-                      type="button"
-                      key={item.code}
-                      className={[
-                        "premium-invoice__currency",
-                        currency === item.code ? "is-active" : "",
-                      ].join(" ")}
-                      disabled={
-                        prices[item.code] === null || prices[item.code] === 0
-                      }
-                      onClick={() => setCurrency(item.code)}
-                      aria-pressed={currency === item.code}
-                    >
-                      <strong>{item.code}</strong>
-                      <small>{item.label}</small>
-                    </button>
-                  ))}
+                  {currencies.map((item) => {
+                    const isAvailable = paymentCurrencies.includes(item.code);
+
+                    return (
+                      <button
+                        type="button"
+                        key={item.code}
+                        className={[
+                          "premium-invoice__currency",
+                          currency === item.code ? "is-active" : "",
+                          !isAvailable ? "is-coming-soon" : "",
+                        ].join(" ")}
+                        disabled={!isAvailable}
+                        onClick={() => setCurrency(item.code)}
+                        aria-pressed={currency === item.code}
+                      >
+                        <strong>{item.code}</strong>
+                        <small>{item.label}</small>
+
+                        {!isAvailable && (
+                          <span className="premium-invoice__coming-soon">
+                            به‌زودی
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <p className="premium-invoice__payment-hint">
@@ -293,12 +354,14 @@ export default function PremiumInvoice({
                 </p>
               </section>
 
+              {/* قوانین و مقررات */}
               <section className="premium-invoice__terms">
                 <label>
                   <input
                     type="checkbox"
                     checked={acceptedTerms}
                     onChange={(event) => setAcceptedTerms(event.target.checked)}
+                    onClick={(event) => event.stopPropagation()}
                   />
 
                   <span className="premium-invoice__checkbox" />

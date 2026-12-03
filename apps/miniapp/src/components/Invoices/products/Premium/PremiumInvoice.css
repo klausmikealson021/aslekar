@@ -970,3 +970,307 @@
     overflow-y: auto;
     overscroll-behavior: contain;
 }
+
+/* =========================================
+   PREMIUM INVOICE — PRICE EXPERIENCE
+========================================= */
+
+.premium-invoice__value-section {
+    overflow: visible;
+}
+
+.premium-invoice__currency-preview {
+    position: relative;
+    margin-top: 13px;
+    z-index: 5;
+}
+
+.premium-invoice__currency-icons {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 15px;
+    direction: rtl;
+}
+
+.premium-invoice__currency-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+
+    width: 43px;
+    height: 43px;
+    flex: 0 0 43px;
+
+    border: 1px solid rgba(185, 198, 211, .2);
+    border-radius: 13px;
+
+    color: #dce3eb;
+    background: linear-gradient(145deg, #303943, #171c22);
+
+    box-shadow:
+        inset 0 1px rgba(255, 255, 255, .08),
+        0 5px 13px rgba(0, 0, 0, .24);
+
+    cursor: pointer;
+
+    transition:
+        transform .25s cubic-bezier(.2, .8, .2, 1),
+        border-color .25s ease,
+        color .25s ease,
+        box-shadow .25s ease;
+}
+
+.premium-invoice__currency-icon span {
+    font-size: 21px;
+    font-weight: 900;
+    line-height: 1;
+}
+
+.premium-invoice__currency-icon:hover {
+    transform: translateY(-4px) scale(1.06);
+    border-color: rgba(201, 184, 149, .6);
+    color: #f1dfbd;
+
+    box-shadow:
+        0 7px 18px rgba(0, 0, 0, .35),
+        0 0 14px rgba(201, 184, 149, .1);
+}
+
+.premium-invoice__currency-icon.is-active {
+    transform: translateY(-3px);
+
+    border-color: rgba(201, 184, 149, .7);
+    color: #f1dfbd;
+
+    background: linear-gradient(145deg,
+            rgba(201, 184, 149, .24),
+            rgba(201, 184, 149, .07));
+
+    box-shadow:
+        inset 0 1px rgba(255, 255, 255, .1),
+        0 0 16px rgba(201, 184, 149, .1);
+}
+
+.premium-invoice__currency-icon:active {
+    transform: scale(.94);
+}
+
+/* Compact currency preview card */
+
+.premium-invoice__preview-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+
+    margin-top: 11px;
+    padding: 12px 13px;
+
+    border: 1px solid rgba(201, 184, 149, .34);
+    border-radius: 12px;
+
+    background:
+        radial-gradient(ellipse at 100% 0%,
+            rgba(201, 184, 149, .12),
+            transparent 65%),
+        linear-gradient(145deg, #252b32, #151a20);
+
+    box-shadow:
+        inset 0 1px rgba(255, 255, 255, .06),
+        0 8px 20px rgba(0, 0, 0, .25);
+
+    animation: invoice-price-card-in 260ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.premium-invoice__preview-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    color: #cbd4de;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.premium-invoice__preview-icon {
+    display: grid;
+    place-items: center;
+
+    width: 27px;
+    height: 27px;
+
+    border: 1px solid rgba(201, 184, 149, .3);
+    border-radius: 8px;
+
+    color: #e6d8bb;
+    background: rgba(201, 184, 149, .09);
+
+    font-size: 15px;
+}
+
+.premium-invoice__preview-card>strong {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+
+    color: #f1dfbd;
+    font-size: 15px;
+    font-weight: 900;
+    direction: ltr;
+}
+
+.premium-invoice__preview-card>strong small {
+    color: #c9b895;
+    font-size: 9px;
+}
+
+/* Main payable amount */
+
+.premium-invoice__total {
+    min-height: 78px;
+    margin-top: 12px;
+    padding: 15px 14px;
+
+    border-color: rgba(201, 184, 149, .48);
+    border-radius: 12px;
+}
+
+.premium-invoice__total-label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.premium-invoice__total-label>span {
+    color: #e9ddc7;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.premium-invoice__total-label>small {
+    color: #9da7b2;
+    font-size: 8px;
+}
+
+.premium-invoice__total>strong {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+
+    color: #fff0d2;
+    font-size: clamp(20px, 5.5vw, 25px);
+    font-weight: 950;
+    white-space: nowrap;
+    direction: ltr;
+
+    text-shadow: 0 0 16px rgba(201, 184, 149, .15);
+}
+
+.premium-invoice__total>strong small {
+    margin: 0;
+    color: #d6c5a4;
+    font-size: 10px;
+}
+
+/* Payment methods */
+
+.premium-invoice__currency-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+}
+
+.premium-invoice__currency {
+    position: relative;
+    min-height: 59px;
+    gap: 4px;
+    padding: 9px 5px;
+}
+
+.premium-invoice__currency.is-active {
+    border-color: rgba(201, 184, 149, .7);
+}
+
+.premium-invoice__currency.is-coming-soon {
+    opacity: .48;
+    filter: saturate(.45);
+    cursor: not-allowed;
+}
+
+.premium-invoice__coming-soon {
+    margin-top: 2px;
+    color: #c9b895;
+    font-size: 8px;
+    font-weight: 700;
+}
+
+.premium-invoice__currency.is-coming-soon strong {
+    color: #aab3bd;
+}
+
+/* Terms: checkbox only, no navigation */
+
+.premium-invoice__terms label {
+    cursor: pointer;
+    user-select: none;
+}
+
+.premium-invoice__terms input {
+    cursor: pointer;
+}
+
+.premium-invoice__terms label>span:last-child {
+    pointer-events: none;
+}
+
+/* Keep the invoice scroll area stable */
+
+.premium-invoice__content {
+    overflow: hidden;
+}
+
+.premium-invoice__scroll {
+    min-height: 0;
+    overscroll-behavior: contain;
+}
+
+@keyframes invoice-price-card-in {
+    from {
+        opacity: 0;
+        transform: translateY(-7px) scale(.97);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@media (max-width: 380px) {
+    .premium-invoice__currency-icons {
+        gap: 11px;
+    }
+
+    .premium-invoice__currency-icon {
+        width: 39px;
+        height: 39px;
+        flex-basis: 39px;
+    }
+
+    .premium-invoice__total {
+        padding: 12px 10px;
+    }
+
+    .premium-invoice__total>strong {
+        font-size: 19px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .premium-invoice__currency-icon,
+    .premium-invoice__preview-card {
+        animation: none !important;
+        transition: none !important;
+    }
+}
