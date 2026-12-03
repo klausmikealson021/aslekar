@@ -17,6 +17,7 @@ import { createDb } from "./db/index.js";
 import * as schema from "./db/schema.js";
 import type {
   D1Database,
+  D1PreparedStatement,
   ScheduledController,
 } from "@cloudflare/workers-types";
 import {
@@ -36,6 +37,7 @@ type Bindings = {
   OWNER_TELEGRAM_ID: string;
   JWT_SECRET: string;
   TELEGRAM_BOT_TOKEN: string;
+  GIFT_SYNC_SECRET: string;
 };
 
 type AuthenticatedSession = {
@@ -277,6 +279,452 @@ app.get("/health/database", async (c) => {
     );
   }
 });
+
+
+const REGULAR_GIFT_IDENTITIES = [
+  { id: "gift_heart", telegramGiftId: "5170145012310081615", slug: "heart", title: "هدیه قلبی", emoji: "💝", order: 1 },
+  { id: "gift_teddy", telegramGiftId: "5170233102089322756", slug: "teddy", title: "تدی", emoji: "🧸", order: 2 },
+  { id: "gift_box", telegramGiftId: "5170250947678437525", slug: "gift-box", title: "جعبه هدیه", emoji: "🎁", order: 3 },
+  { id: "gift_rose", telegramGiftId: "5168103777563050263", slug: "rose", title: "گل رز", emoji: "🌹", order: 4 },
+  { id: "gift_birthday_cake", telegramGiftId: "5170144170496491616", slug: "birthday-cake", title: "کیک تولد", emoji: "🎂", order: 5 },
+  { id: "gift_bouquet", telegramGiftId: "5170314324215857265", slug: "bouquet", title: "دسته گل", emoji: "💐", order: 6 },
+  { id: "gift_rocket", telegramGiftId: "5170564780938756245", slug: "rocket", title: "موشک", emoji: "🚀", order: 7 },
+  { id: "gift_champagne", telegramGiftId: "5168043875654172773", slug: "champagne", title: "بطری شامپاین", emoji: "🍾", order: 8 },
+  { id: "gift_trophy", telegramGiftId: "5170690322832818290", slug: "trophy", title: "جام قهرمانی", emoji: "🏆", order: 9 },
+  { id: "gift_ring", telegramGiftId: "5170521118301225164", slug: "ring", title: "انگشتر", emoji: "💍", order: 10 },
+  { id: "gift_diamond", telegramGiftId: "6028601630662853006", slug: "diamond", title: "الماس", emoji: "💎", order: 11 },
+] as const;
+
+type GiftSnapshot = {
+  projectGiftId: string;
+  title: string;
+  telegramGiftId: string;
+  purchaseStars: string;
+  convertStars: string;
+  isLimited: boolean | null;
+  isSoldOut: boolean | null;
+  isPremiumOnly: boolean | null;
+  availability: unknown;
+  perUserAvailability: unknown;
+  soldOutInfo: unknown;
+  upgradeStars: string | null;
+  upgradeVariants: unknown;
+  lockedUntil: unknown;
+  resaleFloorPrice: string | null;
+  hasPeerColor: boolean | null;
+  sticker: unknown;
+  background: unknown;
+};
+
+function giftJson(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  return JSON.stringify(value);
+}
+
+function giftInteger(value: unknown, field: string): number | null {
+  if (value === null || value === undefined) return null;
+
+  const number = Number(value);
+
+  if (!Number.isSafeInteger(number) || number < 0) {
+    throw new Error(`Invalid ${field}`);
+  }
+
+  return number;
+}
+
+function giftBoolean(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "boolean") {
+    throw new Error("Invalid boolean gift field");
+  }
+  return value ? 1 : 0;
+}
+
+function giftObject(value: unknown): Record<string, any> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, any>
+    : {};
+}
+
+function giftChangeType(fields: string[]): string {
+  const groups = new Set<string>();
+
+  for (const field of fields) {
+    if (["purchaseStars", "convertStars", "upgradeStars", "resaleFloorPrice"].includes(field)) {
+      groups.add("price");
+    } else if (
+      ["isLimited", "isSoldOut", "isPremiumOnly", "availability",
+       "perUserAvailability", "soldOutInfo", "lockedUntil"].includes(field)
+    ) {
+      groups.add("availability");
+    } else if (
+      ["sticker", "background", "hasPeerColor"].includes(field)
+    ) {
+      groups.add("appearance");
+    } else {
+      groups.add("metadata");
+    }
+  }
+
+  return groups.size > 1 ? "combined" : [...groups][0] ?? "metadata";
+}
+
+app.post("/internal/telegram/gifts/sync", async (c) => {
+  const secret = c.env.GIFT_SYNC_SECRET;
+  const authorization = c.req.header("Authorization");
+
+  if (
+    !secret ||
+    !authorization ||
+    authorization !== `Bearer ${secret}`
+  ) {
+    return c.json({ success: false, message: "Unauthorized" }, 401);
+  }
+
+  try {
+    const body = await c.req.json<{
+      source?: string;
+      accountId?: string;
+      fetchedAt?: string;
+      totalFetched?: number;
+      gifts?: GiftSnapshot[];
+    }>();
+
+    if (
+      body.source !== "Telegram MTProto" ||
+      body.accountId !== "5149996157" ||
+      body.totalFetched !== 11 ||
+      !Array.isArray(body.gifts) ||
+      body.gifts.length !== 11
+    ) {
+      return c.json({ success: false, message: "Invalid snapshot" }, 400);
+    }
+
+    const incoming = new Map<string, GiftSnapshot>();
+
+    for (const gift of body.gifts) {
+      if (
+        !gift ||
+        typeof gift.projectGiftId !== "string" ||
+        typeof gift.telegramGiftId !== "string" ||
+        incoming.has(gift.projectGiftId)
+      ) {
+        return c.json({ success: false, message: "Invalid gift identity" }, 400);
+      }
+
+      const identity = REGULAR_GIFT_IDENTITIES.find(
+        item => item.id === gift.projectGiftId
+      );
+
+      if (!identity || identity.telegramGiftId !== gift.telegramGiftId) {
+        return c.json({ success: false, message: "Gift identity mismatch" }, 400);
+      }
+
+      if (
+        giftInteger(gift.purchaseStars, "purchaseStars") === null ||
+        giftInteger(gift.convertStars, "convertStars") === null
+      ) {
+        return c.json({ success: false, message: "Missing gift prices" }, 400);
+      }
+
+      incoming.set(gift.projectGiftId, gift);
+    }
+
+    if (REGULAR_GIFT_IDENTITIES.some(item => !incoming.has(item.id))) {
+      return c.json({ success: false, message: "Incomplete gift snapshot" }, 400);
+    }
+
+    const db = c.env.DB;
+    const now = Date.now();
+    const syncId = crypto.randomUUID();
+
+    const existingModels = await db.prepare(`
+      SELECT id, telegram_gift_id
+      FROM gift_models
+    `).all<{ id: string; telegram_gift_id: string }>();
+
+    const modelMap = new Map(
+      (existingModels.results ?? []).map(row => [row.id, row.telegram_gift_id])
+    );
+
+    for (const item of REGULAR_GIFT_IDENTITIES) {
+      const existingId = modelMap.get(item.id);
+
+      if (existingId && existingId !== item.telegramGiftId) {
+        throw new Error(`Existing Telegram ID mismatch: ${item.id}`);
+      }
+    }
+
+    const existingStates = await db.prepare(`
+      SELECT
+        s.gift_model_id,
+        s.current_version_id,
+        s.raw_data,
+        v.version_number
+      FROM gift_current_state s
+      LEFT JOIN gift_versions v
+        ON v.id = s.current_version_id
+    `).all<{
+      gift_model_id: string;
+      current_version_id: string | null;
+      raw_data: string | null;
+      version_number: number | null;
+    }>();
+
+    const stateMap = new Map(
+      (existingStates.results ?? []).map(row => [row.gift_model_id, row])
+    );
+
+    const statements: D1PreparedStatement[] = [];
+
+    let created = 0;
+    let updated = 0;
+    let unchanged = 0;
+
+    for (const identity of REGULAR_GIFT_IDENTITIES) {
+      const gift = incoming.get(identity.id)!;
+      const previous = stateMap.get(identity.id);
+
+      const purchaseStars = giftInteger(gift.purchaseStars, "purchaseStars")!;
+      const convertStars = giftInteger(gift.convertStars, "convertStars")!;
+      const upgradeStars = giftInteger(gift.upgradeStars, "upgradeStars");
+      const resaleFloorPrice = giftInteger(gift.resaleFloorPrice, "resaleFloorPrice");
+
+      const sticker = giftObject(gift.sticker);
+      const stickerDocument = giftObject(sticker.document);
+      const stickerAttributes = Array.isArray(sticker.attributes)
+        ? sticker.attributes
+        : [];
+
+      const stickerEmoji = stickerAttributes.find(
+        (item: any) => item && typeof item.alt === "string"
+      )?.alt ?? null;
+
+      const stickerWidth = giftInteger(sticker.width, "sticker.width");
+      const stickerHeight = giftInteger(sticker.height, "sticker.height");
+
+      const stickerMimeType =
+        typeof sticker.mimeType === "string" ? sticker.mimeType : null;
+
+      const stickerFileName =
+        typeof stickerDocument.fileName === "string"
+          ? stickerDocument.fileName
+          : null;
+
+      const stickerSourceType =
+        typeof sticker.type === "string" ? sticker.type : null;
+
+      const stickerIsValid =
+        stickerWidth !== null && stickerHeight !== null &&
+        stickerWidth > 0 && stickerHeight > 0;
+
+      const rawSnapshot = JSON.stringify(gift);
+
+      let changedFields: string[] = [];
+      let versionId = previous?.current_version_id ?? null;
+      let versionNumber = previous?.version_number ?? 0;
+
+      if (previous?.raw_data) {
+        let oldGift: Record<string, unknown>;
+
+        try {
+          oldGift = JSON.parse(previous.raw_data);
+        } catch {
+          throw new Error(`Invalid previous snapshot: ${identity.id}`);
+        }
+
+        const comparableFields = [
+          "purchaseStars", "convertStars", "isLimited", "isSoldOut",
+          "isPremiumOnly", "availability", "perUserAvailability",
+          "soldOutInfo", "upgradeStars", "upgradeVariants",
+          "lockedUntil", "resaleFloorPrice", "hasPeerColor",
+          "sticker", "background"
+        ];
+
+        changedFields = comparableFields.filter(
+          field => JSON.stringify(oldGift[field]) !== JSON.stringify(
+            (gift as any)[field]
+          )
+        );
+      } else {
+        changedFields = Object.keys(gift);
+      }
+
+      if (!previous) created++;
+      else if (changedFields.length > 0) updated++;
+      else unchanged++;
+
+      statements.push(db.prepare(`
+        INSERT INTO gift_models (
+          id, telegram_gift_id, slug, title, emoji,
+          display_order, is_active, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+        ON CONFLICT(id) DO NOTHING
+      `).bind(
+        identity.id, identity.telegramGiftId, identity.slug,
+        identity.title, identity.emoji, identity.order, now, now
+      ));
+
+      if (!previous || changedFields.length > 0) {
+        versionId = crypto.randomUUID();
+        versionNumber++;
+
+        const changeType = previous
+          ? giftChangeType(changedFields)
+          : "initial";
+
+        statements.push(db.prepare(`
+          INSERT INTO gift_versions (
+            id, gift_model_id, version_number, previous_version_id,
+            change_type, changed_fields, title, purchase_stars,
+            convert_stars, is_limited, is_sold_out, is_premium_only,
+            sticker_source_type, sticker_mime_type, sticker_emoji,
+            sticker_width, sticker_height, snapshot, source_payload,
+            detected_at, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          versionId,
+          identity.id,
+          versionNumber,
+          previous?.current_version_id ?? null,
+          changeType,
+          JSON.stringify(changedFields),
+          identity.title,
+          purchaseStars,
+          convertStars,
+          giftBoolean(gift.isLimited),
+          giftBoolean(gift.isSoldOut),
+          giftBoolean(gift.isPremiumOnly),
+          stickerSourceType,
+          stickerMimeType,
+          stickerEmoji,
+          stickerWidth,
+          stickerHeight,
+          rawSnapshot,
+          rawSnapshot,
+          now,
+          now
+        ));
+      }
+
+      const lockedUntil = gift.lockedUntil == null
+        ? null
+        : typeof gift.lockedUntil === "number"
+          ? gift.lockedUntil < 1e12 ? gift.lockedUntil * 1000 : gift.lockedUntil
+          : Date.parse(String(gift.lockedUntil));
+
+      if (lockedUntil !== null && !Number.isFinite(lockedUntil)) {
+        throw new Error(`Invalid lockedUntil: ${identity.id}`);
+      }
+
+      statements.push(db.prepare(`
+        INSERT INTO gift_current_state (
+          gift_model_id, current_version_id, purchase_stars,
+          convert_stars, is_limited, is_sold_out, is_premium_only,
+          availability, per_user_availability, sold_out_info,
+          upgrade_stars, upgrade_variants, locked_until,
+          resale_floor_price, has_peer_color, sticker_source_type,
+          sticker_mime_type, sticker_emoji, sticker_width,
+          sticker_height, sticker_file_name, sticker_is_valid,
+          raw_data, first_seen_at, last_seen_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(gift_model_id) DO UPDATE SET
+          current_version_id = excluded.current_version_id,
+          purchase_stars = excluded.purchase_stars,
+          convert_stars = excluded.convert_stars,
+          is_limited = excluded.is_limited,
+          is_sold_out = excluded.is_sold_out,
+          is_premium_only = excluded.is_premium_only,
+          availability = excluded.availability,
+          per_user_availability = excluded.per_user_availability,
+          sold_out_info = excluded.sold_out_info,
+          upgrade_stars = excluded.upgrade_stars,
+          upgrade_variants = excluded.upgrade_variants,
+          locked_until = excluded.locked_until,
+          resale_floor_price = excluded.resale_floor_price,
+          has_peer_color = excluded.has_peer_color,
+          sticker_source_type = excluded.sticker_source_type,
+          sticker_mime_type = excluded.sticker_mime_type,
+          sticker_emoji = excluded.sticker_emoji,
+          sticker_width = excluded.sticker_width,
+          sticker_height = excluded.sticker_height,
+          sticker_file_name = excluded.sticker_file_name,
+          sticker_is_valid = excluded.sticker_is_valid,
+          raw_data = excluded.raw_data,
+          last_seen_at = excluded.last_seen_at,
+          updated_at = excluded.updated_at
+      `).bind(
+        identity.id,
+        versionId,
+        purchaseStars,
+        convertStars,
+        giftBoolean(gift.isLimited),
+        giftBoolean(gift.isSoldOut),
+        giftBoolean(gift.isPremiumOnly),
+        giftJson(gift.availability),
+        giftJson(gift.perUserAvailability),
+        giftJson(gift.soldOutInfo),
+        upgradeStars,
+        giftJson(gift.upgradeVariants),
+        lockedUntil,
+        resaleFloorPrice,
+        giftBoolean(gift.hasPeerColor),
+        stickerSourceType,
+        stickerMimeType,
+        stickerEmoji,
+        stickerWidth,
+        stickerHeight,
+        stickerFileName,
+        stickerIsValid ? 1 : 0,
+        rawSnapshot,
+        now,
+        now,
+        now
+      ));
+    }
+
+    statements.push(db.prepare(`
+      INSERT INTO gift_sync_logs (
+        id, status, total_fetched, total_created,
+        total_updated, total_unchanged, total_failed,
+        metadata, started_at, finished_at
+      ) VALUES (?, 'success', 11, ?, ?, ?, 0, ?, ?, ?)
+    `).bind(
+      syncId,
+      created,
+      updated,
+      unchanged,
+      JSON.stringify({
+        source: body.source,
+        accountId: body.accountId,
+        fetchedAt: body.fetchedAt ?? null
+      }),
+      now,
+      now
+    ));
+
+    await db.batch(statements);
+
+    return c.json({
+      success: true,
+      syncId,
+      totalFetched: 11,
+      created,
+      updated,
+      unchanged
+    });
+  } catch (error) {
+    console.error("Regular gift sync error:", error);
+
+    return c.json({
+      success: false,
+      message: "Gift sync failed",
+      error: error instanceof Error ? error.message : "Unknown error"
+    }, 500);
+  }
+});
+
 
 // دریافت قیمت پلن‌های تلگرام پریمیوم
 app.get("/api/pricing/premium", async (c) => {

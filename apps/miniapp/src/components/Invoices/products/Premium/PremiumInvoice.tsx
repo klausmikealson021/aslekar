@@ -159,7 +159,7 @@ export default function PremiumInvoice({
       "",
       "📩 پس از واریز، تصویر رسید پرداخت را همین‌جا ارسال کنید تا سفارش بررسی و تأیید شود.",
       "",
-      "🌐 شبکه اصلی: https://t.me/ORGNETCO",
+      "🌐 شبکه اصلی: @ORGNETCO",
     );
 
     onConfirm({

@@ -1,12 +1,17 @@
 ﻿
 import "dotenv/config";
-import { mkdirSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync
+} from "node:fs";
 import { resolve } from "node:path";
 import { TelegramClient } from "@mtcute/node";
 
-// =========================================
-// TELEGRAM CONNECTION — KEEP AS CONFIGURED
-// =========================================
+import { REGULAR_GIFTS } from "./regular-gifts.config.js";
 
 const apiId = Number(process.env.TELEGRAM_API_ID);
 const apiHash = process.env.TELEGRAM_API_HASH;
@@ -15,8 +20,20 @@ if (!Number.isInteger(apiId) || apiId <= 0 || !apiHash) {
   throw new Error("Telegram API credentials are missing or invalid.");
 }
 
-const sessionDirectory = resolve(process.cwd(), "sessions");
+const TARGET_GIFTS = REGULAR_GIFTS;
 
+const TELEGRAM_GIFT_IDS = TARGET_GIFTS.map(
+  (gift) => gift.telegramGiftId
+);
+
+if (
+  TARGET_GIFTS.length !== 11 ||
+  new Set(TELEGRAM_GIFT_IDS).size !== 11
+) {
+  throw new Error("Exactly 11 unique regular gifts must be configured.");
+}
+
+const sessionDirectory = resolve(process.cwd(), "sessions");
 mkdirSync(sessionDirectory, { recursive: true });
 
 const tg = new TelegramClient({
@@ -33,480 +50,324 @@ const tg = new TelegramClient({
   }
 });
 
-console.log("[Telegram Collector] Connecting...");
-
-const account = await tg.start({
-  phone: () => tg.input("Phone number: "),
-  code: () => tg.input("Telegram login code: "),
-  password: () => tg.input("Two-step verification password: ")
-});
-
-if (String(account.id) !== "5149996157") {
-  console.error(
-    "ERROR: Logged-in account ID does not match the operational account."
-  );
-  process.exit(1);
-}
-
-console.log("[Telegram Collector] Login successful.");
-console.log("Account ID:", account.id);
-
-
-// =========================================
-// FILTER SETTINGS
-// =========================================
-
-const MAX_GIFT_NUMBER = 5000;
-const MIN_PRICE_TON = 300;
-const PAGE_SIZE = 100;
-const NANO_TON = 1_000_000_000;
-
-
-// =========================================
-// HELPERS
-// =========================================
-
-function readProperty(object: any, property: string): any {
-  try {
-    const value = object?.[property];
-
-    return typeof value === "function"
-      ? value.call(object)
-      : value ?? null;
-  } catch {
-    return null;
+function normalizeValue(value: unknown): unknown {
+  if (typeof value === "bigint") {
+    return value.toString();
   }
+
+  if (value === null || value === undefined) {
+    return value;
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(normalizeValue);
+  }
+
+  if (typeof value === "object") {
+    const item = value as Record<string, unknown>;
+
+    if (
+      typeof item.low === "number" &&
+      typeof item.high === "number" &&
+      typeof item.toString === "function"
+    ) {
+      return String(item.toString());
+    }
+
+    const result: Record<string, unknown> = {};
+
+    for (const [key, nestedValue] of Object.entries(item)) {
+      if (typeof nestedValue !== "function") {
+        result[key] = normalizeValue(nestedValue);
+      }
+    }
+
+    return result;
+  }
+
+  return value;
 }
 
-function toNumber(value: any): number | null {
+function normalizeStars(value: unknown): string | null {
   if (value === null || value === undefined) {
     return null;
   }
 
-  const result = Number(String(value));
+  const normalized = String(value);
 
-  return Number.isFinite(result) ? result : null;
+  if (!/^\d+$/.test(normalized)) {
+    throw new Error(`Invalid Telegram Stars value: ${normalized}`);
+  }
+
+  return normalized;
 }
 
-function makeRarity(attribute: any) {
-  const permille = readProperty(attribute, "permille");
-
-  if (permille === null) {
-    return undefined;
+function readPreviousSnapshot(path: string): any | null {
+  if (!existsSync(path)) {
+    return null;
   }
-
-  return {
-    value: Number(permille),
-    unit: "permille" as const,
-    source: "telegram" as const
-  };
-}
-
-
-// =========================================
-// BLACK BACKDROP DETECTION
-// =========================================
-
-function isBlackBackdrop(backdrop: any): boolean {
-  if (!backdrop) {
-    return false;
-  }
-
-  const name = String(
-    readProperty(backdrop, "name") ?? ""
-  ).toLowerCase();
-
-  if (name.includes("black")) {
-    return true;
-  }
-
-  const centerColor = toNumber(
-    readProperty(backdrop, "centerColor")
-  );
-
-  const edgeColor = toNumber(
-    readProperty(backdrop, "edgeColor")
-  );
-
-  if (centerColor === null || edgeColor === null) {
-    return false;
-  }
-
-  function luminance(color: number): number {
-    const red = (color >> 16) & 255;
-    const green = (color >> 8) & 255;
-    const blue = color & 255;
-
-    return (
-      0.2126 * red +
-      0.7152 * green +
-      0.0722 * blue
-    ) / 255;
-  }
-
-  return (
-    luminance(centerColor) <= 0.12 &&
-    luminance(edgeColor) <= 0.12
-  );
-}
-
-
-// =========================================
-// ATTRIBUTE BUILDER
-// =========================================
-
-function makeAttribute(attribute: any) {
-  if (!attribute) {
-    return undefined;
-  }
-
-  return {
-    name: readProperty(attribute, "name"),
-    rarity: makeRarity(attribute)
-  };
-}
-
-
-// =========================================
-// COLLECT BLACK BACKDROP GIFTS
-// =========================================
-
-console.log("\n=========================================");
-console.log("[Black Backdrop Finder] Starting...");
-console.log("=========================================");
-
-console.log("Required conditions:");
-console.log("- Black backdrop");
-console.log(`- Gift number below ${MAX_GIFT_NUMBER}`);
-console.log(`- Price above ${MIN_PRICE_TON} TON`);
-
-const giftTypes = await tg.getStarGiftOptions();
-
-console.log("\nGift types found:", giftTypes.length);
-
-const foundGifts = new Map<string, any>();
-
-let checkedListings = 0;
-let blackBackdropMatches = 0;
-let numberMatches = 0;
-let priceMatches = 0;
-let failedGiftTypes = 0;
-
-
-// =========================================
-// PROCESS GIFT TYPES
-// =========================================
-
-for (let index = 0; index < giftTypes.length; index++) {
-  const giftType = giftTypes[index];
-
-  const giftId = readProperty(giftType, "id");
-
-  if (!giftId) {
-    continue;
-  }
-
-  const giftTitle =
-    readProperty(giftType, "title") ?? String(giftId);
-
-  console.log(
-    `\n[${index + 1}/${giftTypes.length}] Checking ${giftTitle}...`
-  );
-
-  let offset: string | undefined;
-  const visitedOffsets = new Set<string>();
 
   try {
-    do {
-      const page = await tg.getStarGiftResaleOptions({
-        giftId,
-        limit: PAGE_SIZE,
-        offset
-      });
-
-      console.log(
-        `Received ${page.length} collectible listings.`
-      );
-
-      checkedListings += page.length;
-
-
-      // =====================================
-      // PROCESS EACH COLLECTIBLE
-      // =====================================
-
-      for (const collectible of page) {
-
-        // شرط اول: بک‌دراپ مشکی
-
-        const backdrop = readProperty(
-          collectible,
-          "backdrop"
-        );
-
-        if (!isBlackBackdrop(backdrop)) {
-          continue;
-        }
-
-        blackBackdropMatches++;
-
-
-        // شرط دوم: شماره کلکسیونی کمتر از 5000
-
-        const uniqueNumber = toNumber(
-          readProperty(collectible, "num")
-        );
-
-        if (
-          uniqueNumber === null ||
-          uniqueNumber >= MAX_GIFT_NUMBER ||
-          uniqueNumber <= 0
-        ) {
-          continue;
-        }
-
-        numberMatches++;
-
-
-        // شرط سوم: قیمت بیشتر از 300 TON
-
-        const tonPriceRaw = readProperty(
-          collectible,
-          "resellPriceTon"
-        );
-
-        const tonPrice = toNumber(tonPriceRaw);
-
-        if (tonPrice === null || tonPrice <= 0) {
-          continue;
-        }
-
-        const priceInTon = tonPrice / NANO_TON;
-
-        if (priceInTon <= MIN_PRICE_TON) {
-          continue;
-        }
-
-        priceMatches++;
-
-
-        // =================================
-        // COLLECT GIFT INFORMATION
-        // =================================
-
-        const slug = readProperty(
-          collectible,
-          "slug"
-        );
-
-        if (!slug) {
-          continue;
-        }
-
-        const model = readProperty(
-          collectible,
-          "model"
-        );
-
-        const pattern = readProperty(
-          collectible,
-          "pattern"
-        );
-
-        const backdropPermille = readProperty(
-          backdrop,
-          "permille"
-        );
-
-
-        // =================================
-        // SAVE GIFT IN MEMORY
-        // =================================
-
-        foundGifts.set(String(slug), {
-          id: String(slug),
-
-          giftId: String(
-            readProperty(collectible, "regularGiftId")
-          ),
-
-          title: readProperty(
-            collectible,
-            "title"
-          ),
-
-          slug: String(slug),
-
-          number: uniqueNumber,
-
-          media: {
-            type: "unavailable"
-          },
-
-          attributes: {
-            model: makeAttribute(model),
-
-            pattern: makeAttribute(pattern),
-
-            backdrop: {
-              name: readProperty(backdrop, "name"),
-
-              id: readProperty(backdrop, "id"),
-
-              rarity:
-                backdropPermille !== null
-                  ? {
-                      value: Number(backdropPermille),
-                      unit: "permille",
-                      source: "telegram"
-                    }
-                  : undefined,
-
-              centerColor: readProperty(
-                backdrop,
-                "centerColor"
-              ),
-
-              edgeColor: readProperty(
-                backdrop,
-                "edgeColor"
-              ),
-
-              patternColor: readProperty(
-                backdrop,
-                "patternColor"
-              ),
-
-              textColor: readProperty(
-                backdrop,
-                "textColor"
-              )
-            }
-          },
-
-          sale: {
-            type: "fixed_price",
-            status: "available",
-
-            originalPrice: {
-              amount: priceInTon,
-              currency: "TON"
-            }
-          },
-
-          source: {
-            provider: "telegram",
-            updatedAt: new Date().toISOString()
-          }
-        });
-
-        console.log(
-          `[MATCH] ${slug} | #${uniqueNumber} | ${priceInTon} TON`
-        );
-      }
-
-
-      // =====================================
-      // PAGINATION
-      // =====================================
-
-      offset = page.next;
-
-      if (offset) {
-        if (visitedOffsets.has(offset)) {
-          console.warn(
-            "Repeated pagination offset. Stopping this gift type."
-          );
-
-          break;
-        }
-
-        visitedOffsets.add(offset);
-      }
-
-    } while (offset);
-
-  } catch (error) {
-    failedGiftTypes++;
-
-    console.error(
-      `[ERROR] ${giftTitle}:`,
-      error instanceof Error
-        ? error.message
-        : String(error)
-    );
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    throw new Error("Previous snapshot is invalid. It was not overwritten.");
   }
 }
 
+function getChangedFields(
+  previous: Record<string, unknown>,
+  current: Record<string, unknown>
+): string[] {
+  const fields = new Set([
+    ...Object.keys(previous),
+    ...Object.keys(current)
+  ]);
 
-// =========================================
-// SAVE RESULTS
-// =========================================
+  return [...fields].filter(
+    (field) =>
+      JSON.stringify(previous[field]) !== JSON.stringify(current[field])
+  );
+}
 
-const outputDirectory = resolve(
-  process.cwd(),
-  "../miniapp/public/data"
-);
+async function main() {
+  console.log("[Telegram Collector] Connecting...");
 
-mkdirSync(outputDirectory, {
-  recursive: true
-});
+  const account = await tg.start({
+    phone: () => tg.input("Phone number: "),
+    code: () => tg.input("Telegram login code: "),
+    password: () => tg.input("Two-step verification password: ")
+  });
 
-const outputPath = resolve(
-  outputDirectory,
-  "collectible-gifts-black-backdrop.json"
-);
+  if (String(account.id) !== "5149996157") {
+    console.error(
+      "ERROR: Logged-in account ID does not match the operational account."
+    );
+    process.exit(1);
+  }
 
-const result = {
-  updatedAt: new Date().toISOString(),
+  console.log("[Telegram Collector] Login successful.");
+  console.log("Account ID:", account.id);
 
-  filters: {
-    backdrop: "black",
-    maxGiftNumberExclusive: MAX_GIFT_NUMBER,
-    minPriceTonExclusive: MIN_PRICE_TON
-  },
+  try {
+    console.log("[Telegram Collector] Fetching regular gifts...");
 
-  source: "Telegram resale marketplace",
+    const telegramGifts = await tg.getStarGiftOptions();
 
-  total: foundGifts.size,
+    const telegramGiftMap = new Map(
+      telegramGifts.map((gift) => [String(gift.id), gift])
+    );
 
-  checkedListings,
+    const missingIds = TELEGRAM_GIFT_IDS.filter(
+      (id) => !telegramGiftMap.has(id)
+    );
 
-  blackBackdropMatches,
+    if (missingIds.length > 0) {
+      throw new Error(
+        `Some configured Telegram gifts were not found: ${missingIds.join(", ")}`
+      );
+    }
 
-  numberMatches,
+    const snapshotGifts = TARGET_GIFTS.map((projectGift) => {
+     const telegramId = projectGift.telegramGiftId;
+      const telegramGift = telegramGiftMap.get(telegramId);
 
-  priceMatches,
+      if (!telegramGift) {
+        throw new Error(`Telegram gift ${telegramId} is missing.`);
+      }
 
-  failedGiftTypes,
+      return {
+        projectGiftId: projectGift.id,
+        title: projectGift.title,
+        telegramGiftId: telegramId,
 
-  items: Array.from(foundGifts.values())
-};
+        purchaseStars: normalizeStars(telegramGift.purchaseStars),
+        convertStars: normalizeStars(telegramGift.convertStars),
 
-writeFileSync(
-  outputPath,
-  JSON.stringify(result, null, 2),
-  "utf8"
-);
+        isLimited: telegramGift.isLimited ?? null,
+        isSoldOut: telegramGift.isSoldOut ?? null,
+        isPremiumOnly: telegramGift.isPremiumOnly ?? null,
+
+        availability: normalizeValue(telegramGift.availability),
+        perUserAvailability: normalizeValue(
+          telegramGift.perUserAvailability
+        ),
+        soldOutInfo: normalizeValue(telegramGift.soldOutInfo),
+
+        upgradeStars: normalizeStars(telegramGift.upgradeStars),
+        upgradeVariants: normalizeValue(telegramGift.upgradeVariants),
+
+        lockedUntil: normalizeValue(telegramGift.lockedUntil),
+        resaleFloorPrice: normalizeStars(telegramGift.resaleFloorPrice),
+
+        hasPeerColor: telegramGift.hasPeerColor ?? null,
+
+        sticker: normalizeValue(telegramGift.sticker),
+        background: normalizeValue(telegramGift.background)
+      };
+    });
+
+    if (snapshotGifts.length !== 11) {
+      throw new Error("Snapshot validation failed: expected 11 gifts.");
+    }
+
+    const dataDirectory = resolve(process.cwd(), "data");
+    mkdirSync(dataDirectory, { recursive: true });
+
+    const snapshotPath = resolve(
+      dataDirectory,
+      "regular-gifts-current.json"
+    );
+
+    const historyPath = resolve(
+      dataDirectory,
+      "regular-gifts-history.jsonl"
+    );
+
+    const previousSnapshot = readPreviousSnapshot(snapshotPath);
+
+    const previousGifts = new Map<string, Record<string, unknown>>(
+      (previousSnapshot?.gifts ?? []).map(
+        (gift: Record<string, unknown>) => [
+          String(gift.telegramGiftId),
+          gift
+        ]
+      )
+    );
+
+    const changes = snapshotGifts.flatMap((currentGift) => {
+      const previousGift = previousGifts.get(currentGift.telegramGiftId);
+
+      if (!previousGift) {
+        return [{
+          projectGiftId: currentGift.projectGiftId,
+          telegramGiftId: currentGift.telegramGiftId,
+          changeType: "initial",
+          changedFields: Object.keys(currentGift)
+        }];
+      }
+
+      const changedFields = getChangedFields(
+        previousGift,
+        currentGift
+      );
+
+      if (changedFields.length === 0) {
+        return [];
+      }
+
+      return [{
+        projectGiftId: currentGift.projectGiftId,
+        telegramGiftId: currentGift.telegramGiftId,
+        changeType: "updated",
+        changedFields
+      }];
+    });
+
+    const output = {
+      source: "Telegram MTProto",
+      accountId: String(account.id),
+      fetchedAt: new Date().toISOString(),
+      totalFetched: snapshotGifts.length,
+      totalChanged: changes.length,
+      gifts: snapshotGifts,
+      changes
+    };
 
 
-// =========================================
-// FINAL SUMMARY
-// =========================================
+    const apiUrl =
+      process.env.GIFT_SYNC_API_URL ??
+      "https://original-net-api-production.mute-king-746a.workers.dev";
 
-console.log("\n=========================================");
-console.log("BLACK BACKDROP FINDER SUMMARY");
-console.log("=========================================");
+    const syncSecret = process.env.GIFT_SYNC_SECRET;
 
-console.log("Gift types:", giftTypes.length);
-console.log("Checked listings:", checkedListings);
-console.log("Black backdrop matches:", blackBackdropMatches);
-console.log("Number matches:", numberMatches);
-console.log("Price matches:", priceMatches);
-console.log("Final unique gifts:", foundGifts.size);
-console.log("Failed gift types:", failedGiftTypes);
+    if (!syncSecret) {
+      throw new Error("GIFT_SYNC_SECRET is missing.");
+    }
 
-console.log("\nUpdated file:");
-console.log(outputPath);
+    console.log("[Telegram Collector] Sending snapshot to API...");
 
-console.log("\n[Black Backdrop Finder] Completed.");
+    const response = await fetch(
+      `${apiUrl}/internal/telegram/gifts/sync`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${syncSecret}`
+        },
+        body: JSON.stringify(output)
+      }
+    );
+
+    const syncResult = await response.json() as {
+      success?: boolean;
+      message?: string;
+      created?: number;
+      updated?: number;
+      unchanged?: number;
+      totalFetched?: number;
+    };
+
+    if (!response.ok || !syncResult.success) {
+      throw new Error(
+        syncResult.message ?? `API sync failed: ${response.status}`
+      );
+    }
+
+    console.log("[Telegram Collector] API sync successful.");
+    console.log("Created:", syncResult.created);
+    console.log("Updated:", syncResult.updated);
+    console.log("Unchanged:", syncResult.unchanged);
+
+
+    const temporaryPath = `${snapshotPath}.tmp`;
+
+    writeFileSync(
+      temporaryPath,
+      JSON.stringify(output, null, 2),
+      "utf8"
+    );
+
+    renameSync(temporaryPath, snapshotPath);
+
+    appendFileSync(
+      historyPath,
+      JSON.stringify({
+        fetchedAt: output.fetchedAt,
+        totalFetched: output.totalFetched,
+        totalChanged: output.totalChanged,
+        changes
+      }) + "\n",
+      "utf8"
+    );
+
+    console.log("------------------------------------");
+    console.log("[Telegram Collector] Sync completed.");
+    console.log("Total gifts:", snapshotGifts.length);
+    console.log("Changed gifts:", changes.length);
+    console.log("Snapshot:", snapshotPath);
+    console.log("History:", historyPath);
+    console.log("------------------------------------");
+
+    console.table(
+      snapshotGifts.map((gift) => ({
+        projectId: gift.projectGiftId,
+        title: gift.title,
+        telegramId: gift.telegramGiftId,
+        purchase: gift.purchaseStars,
+        convert: gift.convertStars
+      }))
+    );
+
+    if (changes.length > 0) {
+      console.log("[Telegram Collector] Detected changes:");
+      console.table(changes);
+    } else {
+      console.log("[Telegram Collector] No changes detected.");
+    }
+  } catch (error) {
+    console.error("[Telegram Collector] Sync failed:", error);
+    process.exitCode = 1;
+  }
+}
+
+await main();
