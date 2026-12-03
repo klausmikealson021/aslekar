@@ -1,3 +1,5 @@
+import { openTelegramUrl } from "../../../../telegram/links";
+
 import { useEffect, useState } from "react";
 import "./PremiumInvoice.css";
 
@@ -80,17 +82,12 @@ export default function PremiumInvoice({
   const [previewCurrency, setPreviewCurrency] =
     useState<InvoiceCurrency | null>(null);
 
-  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showUsernameError, setShowUsernameError] = useState(false);
 
   const usernameValid = validateUsername(username);
   const selectedPrice = prices[currency];
-
   const canContinue =
-    usernameValid &&
-    acceptedTerms &&
-    selectedPrice !== null &&
-    selectedPrice > 0;
+    usernameValid && selectedPrice !== null && selectedPrice > 0;
 
   // بستن خودکار کارت قیمت پس از ۱۶ ثانیه
   useEffect(() => {
@@ -110,14 +107,70 @@ export default function PremiumInvoice({
   const handleConfirm = () => {
     setShowUsernameError(true);
 
-    if (!usernameValid || !acceptedTerms) return;
+    if (!usernameValid) return;
     if (selectedPrice === null || selectedPrice <= 0) return;
 
+    const cleanUsername = username.trim().replace(/^@/, "");
+
+    const formatAmount = (value: number, digits = 0) =>
+      new Intl.NumberFormat("fa-IR", {
+        maximumFractionDigits: digits,
+        minimumFractionDigits: 0,
+      }).format(value);
+
+    const trackingCode = `ON-${Date.now().toString(36).toUpperCase()}`;
+
+    const lines = [
+      "🧾 سفارش خرید Telegram Premium",
+      "",
+      `👤 گیرنده: @${cleanUsername}`,
+      `📦 پلن: ${plan.name}`,
+      `🔖 کد پیگیری: ${trackingCode}`,
+    ];
+
+    if (currency === "TMN") {
+      lines.push(
+        "",
+        `💰 مبلغ قابل پرداخت: ${formatAmount(prices.TMN!)} تومان`,
+        "",
+        "💳 اطلاعات پرداخت",
+        "شماره کارت:",
+        "6219861938954152",
+        "به نام: یزدانی",
+      );
+    }
+
+    if (currency === "GRAM") {
+      lines.push(
+        "",
+        `💎 مبلغ قابل پرداخت: ${formatAmount(prices.GRAM!, 4)} GRAM`,
+        `💰 معادل تومانی: ${formatAmount(prices.TMN!)} تومان`,
+        "",
+        "💳 آدرس کیف پول:",
+        "UQCk6feDocVWU3VY0UT0GjpJKHMdvBtC8YfgCGVyDHIXz0Pa",
+      );
+    }
+
+    if (note.trim()) {
+      lines.push("", `📝 توضیحات: ${note.trim()}`);
+    }
+
+    lines.push(
+      "",
+      "📩 پس از واریز، تصویر رسید پرداخت را همین‌جا ارسال کنید تا سفارش بررسی و تأیید شود.",
+      "",
+      "🌐 شبکه اصلی: https://t.me/ORGNETCO",
+    );
+
     onConfirm({
-      username: username.trim().replace(/^@/, ""),
+      username: cleanUsername,
       note: note.trim(),
       currency,
     });
+
+    openTelegramUrl(
+      `https://t.me/CHETBE?text=${encodeURIComponent(lines.join("\n"))}`,
+    );
   };
 
   const date = new Intl.DateTimeFormat("fa-IR", {
@@ -352,28 +405,6 @@ export default function PremiumInvoice({
                 <p className="premium-invoice__payment-hint">
                   روش و اطلاعات پرداخت پس از تأیید سفارش نمایش داده می‌شود.
                 </p>
-              </section>
-
-              {/* قوانین و مقررات */}
-              <section className="premium-invoice__terms">
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={acceptedTerms}
-                    onChange={(event) => setAcceptedTerms(event.target.checked)}
-                    onClick={(event) => event.stopPropagation()}
-                  />
-
-                  <span className="premium-invoice__checkbox" />
-
-                  <span>
-                    قوانین و مقررات خرید را مطالعه کرده‌ام و می‌پذیرم.
-                  </span>
-                </label>
-
-                {!acceptedTerms && (
-                  <small>برای ادامه، پذیرش قوانین الزامی است.</small>
-                )}
               </section>
             </div>
 
