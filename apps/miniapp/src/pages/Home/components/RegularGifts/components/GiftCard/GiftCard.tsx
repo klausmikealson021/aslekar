@@ -96,7 +96,7 @@ export default function GiftCard({ gift }: GiftCardProps) {
           <div className="gift-card__telegram-price">
             <Star size={14} />
             <span>
-              قیمت فروش:{" "}
+              {" "}
               {(gift.sellPriceStars ?? gift.telegramStarsPrice).toLocaleString(
                 "en-US",
               )}{" "}
