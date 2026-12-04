@@ -1,8 +1,3 @@
-
-import WalletPopup from "./Wallet/WalletPopup";
-
-import CartPopup from "./Cart/CartPopup";
-
 import SearchBox from "./Search/SearchBox";
 
 import "./Header.css";
@@ -25,7 +20,7 @@ type HeaderPanel = "cart" | null;
 
 interface HeaderProps {
   telegramUser: TelegramAuthUser | null;
-  sessionId: string | null;
+  onComingSoon: () => void;
 }
 
 const menuItems = [
@@ -38,29 +33,24 @@ const menuItems = [
   "درباره ORIGINAL NET",
 ];
 
-export default function Header({ telegramUser, sessionId }: HeaderProps) {
+export default function Header({ telegramUser, onComingSoon }: HeaderProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [activePanel, setActivePanel] = useState<HeaderPanel>(null);
   const [avatarError, setAvatarError] = useState(false);
-  const [walletOpen, setWalletOpen] = useState(false);
-  const [cartOpen, setCartOpen] = useState(false);
 
   const panelTitles = {
-  cart: "سبد خرید",
-};
+    cart: "سبد خرید",
+  };
 
   const displayName =
-    telegramUser?.firstName ||
-    telegramUser?.username ||
-    "مهمان";
+    telegramUser?.firstName || telegramUser?.username || "مهمان";
 
   const username = telegramUser?.username
     ? `@${telegramUser.username}`
     : "حساب تلگرام";
 
-  const showAvatar =
-    Boolean(telegramUser?.photoUrl) && !avatarError;
+  const showAvatar = Boolean(telegramUser?.photoUrl) && !avatarError;
 
   const openPanel = (panel: HeaderPanel) => {
     setActivePanel(panel);
@@ -69,12 +59,10 @@ export default function Header({ telegramUser, sessionId }: HeaderProps) {
   };
 
   const toggleSearch = () => {
-  setSearchOpen((current) => !current);
-  setMenuOpen(false);
-  setActivePanel(null);
-  setWalletOpen(false);
-  setCartOpen(false);
-};
+    setSearchOpen((current) => !current);
+    setMenuOpen(false);
+    setActivePanel(null);
+  };
 
   const toggleMenu = () => {
     setMenuOpen((current) => !current);
@@ -95,11 +83,7 @@ export default function Header({ telegramUser, sessionId }: HeaderProps) {
             setSearchOpen(false);
           }}
         >
-          <img
-            className="header-logo"
-            src={headerLogo}
-            alt="ORIGINAL NET"
-          />
+          <img className="header-logo" src={headerLogo} alt="ORIGINAL NET" />
         </button>
 
         <div className="header-profile">
@@ -125,31 +109,30 @@ export default function Header({ telegramUser, sessionId }: HeaderProps) {
       {/* ردیف دوم: ابزارهای فروشگاه */}
       <div className="header-bottom-row">
         <button
-  className={`header-icon-button ${walletOpen ? "is-active" : ""}`}
-  aria-label="کیف پول"
-  aria-expanded={walletOpen}
-  onClick={() => {
-    setWalletOpen(true);
-    setActivePanel(null);
-    setMenuOpen(false);
-    setSearchOpen(false);
-  }}
->
-  <Wallet />
-</button>
+          className="header-icon-button"
+          aria-label="کیف پول"
+          onClick={() => {
+            setMenuOpen(false);
+            setSearchOpen(false);
+            setActivePanel(null);
+            onComingSoon();
+          }}
+        >
+          <Wallet />
+        </button>
 
         <button
-  className={`header-icon-button ${cartOpen ? "is-active" : ""}`}
-  aria-label="سبد خرید"
-  aria-expanded={cartOpen}
-  onClick={() => {
-    setCartOpen(true);
-    setMenuOpen(false);
-    setSearchOpen(false);
-  }}
->
-  <ShoppingCart />
-</button>
+          className="header-icon-button"
+          aria-label="سبد خرید"
+          onClick={() => {
+            setMenuOpen(false);
+            setSearchOpen(false);
+            setActivePanel(null);
+            onComingSoon();
+          }}
+        >
+          <ShoppingCart />
+        </button>
 
         <button
           className={`header-icon-button ${searchOpen ? "is-active" : ""}`}
@@ -161,20 +144,17 @@ export default function Header({ telegramUser, sessionId }: HeaderProps) {
         </button>
 
         <button
-  className={`header-icon-button header-menu-disabled ${menuOpen ? "is-active" : ""}`}
-  aria-label={menuOpen ? "بستن منو" : "باز کردن منو"}
-  aria-expanded={menuOpen}
-  onClick={toggleMenu}
->
-  {menuOpen ? <X /> : <Menu />}
-</button>
+          className={`header-icon-button header-menu-disabled ${menuOpen ? "is-active" : ""}`}
+          aria-label={menuOpen ? "بستن منو" : "باز کردن منو"}
+          aria-expanded={menuOpen}
+          onClick={toggleMenu}
+        >
+          {menuOpen ? <X /> : <Menu />}
+        </button>
       </div>
 
       {/* بخش جستجو */}
-      <SearchBox
-  isOpen={searchOpen}
-  onClose={() => setSearchOpen(false)}
-/>
+      <SearchBox isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
 
       {/* منوی اصلی */}
       {menuOpen && (
@@ -218,25 +198,11 @@ export default function Header({ telegramUser, sessionId }: HeaderProps) {
           <span>{panelTitles[activePanel]}</span>
           <span>این بخش در مراحل بعدی توسعه فعال می‌شود.</span>
 
-          <button
-            aria-label="بستن"
-            onClick={() => setActivePanel(null)}
-          >
+          <button aria-label="بستن" onClick={() => setActivePanel(null)}>
             <X size={16} />
           </button>
         </div>
       )}
-      <WalletPopup
-  isOpen={walletOpen}
-  onClose={() => setWalletOpen(false)}
-  sessionId={sessionId}
-/>
-
-<CartPopup
-  isOpen={cartOpen}
-  onClose={() => setCartOpen(false)}
-/>
-
     </header>
   );
 }
