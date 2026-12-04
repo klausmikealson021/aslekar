@@ -167,3 +167,20 @@
         font-size: 7px;
     }
 }
+
+/* تنظیم ارتفاع صفحه اصلی و جای‌گیری فوتر */
+.app {
+    display: flex;
+    flex-direction: column;
+
+    min-height: calc(100vh - var(--bottom-nav-safe-space));
+    min-height: calc(100dvh - var(--bottom-nav-safe-space));
+
+    padding-bottom: 0;
+}
+
+/* قرارگیری فوتر در انتهای فضای قابل استفاده */
+.on-footer {
+    margin-top: auto;
+    padding-bottom: 24px;
+}
