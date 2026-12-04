@@ -1398,9 +1398,675 @@ app.post("/api/telegram/auth", async (c) => {
   }
 });
 
+
+type CreateOrderBody = {
+  idempotencyKey: string;
+  currencyCode: "TMN" | "GRAM";
+  customerNote?: string;
+  items: {
+    productType: "premium" | "telegram_stars" | "ordinary_gift";
+    productRefId?: string;
+    quantity: number;
+    recipientUsername?: string;
+  }[];
+};
+
+app.use("/api/orders", sessionAuth);
+
+app.post("/api/orders", async (c) => {
+  const session = c.get("session");
+
+  let body: CreateOrderBody;
+
+  try {
+    body = await c.req.json<CreateOrderBody>();
+  } catch {
+    return c.json(
+      { success: false, message: "Invalid request body" },
+      400
+    );
+  }
+
+  if (
+    typeof body.idempotencyKey !== "string" ||
+    body.idempotencyKey.length < 8 ||
+    body.idempotencyKey.length > 128
+  ) {
+    return c.json(
+      { success: false, message: "Invalid idempotency key" },
+      400
+    );
+  }
+
+  if (!["TMN", "GRAM"].includes(body.currencyCode)) {
+    return c.json(
+      { success: false, message: "Unsupported payment currency" },
+      400
+    );
+  }
+
+  if (
+    !Array.isArray(body.items) ||
+    body.items.length < 1 ||
+    body.items.length > 20
+  ) {
+    return c.json(
+      { success: false, message: "Invalid order items" },
+      400
+    );
+  }
+
+  if (
+    body.customerNote !== undefined &&
+    (
+      typeof body.customerNote !== "string" ||
+      body.customerNote.length > 1000
+    )
+  ) {
+    return c.json(
+      { success: false, message: "Invalid customer note" },
+      400
+    );
+  }
+
+  const db = createDb(c.env.DB);
+
+  try {
+    // بررسی درخواست تکراری
+    const existingOrder = await db
+      .select()
+      .from(schema.orders)
+      .where(
+        eq(
+          schema.orders.idempotencyKey,
+          body.idempotencyKey
+        )
+      )
+      .limit(1)
+      .get();
+
+    if (existingOrder) {
+      if (existingOrder.telegramUserId !== session.telegramUserId) {
+        return c.json(
+          { success: false, message: "Idempotency conflict" },
+          409
+        );
+      }
+
+      const existingItems = await db
+        .select()
+        .from(schema.orderItems)
+        .where(eq(schema.orderItems.orderId, existingOrder.id))
+        .all();
+
+      return c.json({
+        success: true,
+        reused: true,
+        order: existingOrder,
+        items: existingItems,
+      });
+    }
+
+    const now = new Date();
+    const currencyCode = body.currencyCode;
+
+    // دریافت نرخ‌های معتبر منتخب
+    const getRate = async (
+      base: string,
+      quote: string
+    ): Promise<number> => {
+      const rate = await db
+        .select({
+          rateValue: schema.exchangeRates.rateValue,
+          rateScale: schema.exchangeRates.rateScale,
+        })
+        .from(schema.exchangeRates)
+        .where(
+          and(
+            eq(schema.exchangeRates.baseCurrencyCode, base),
+            eq(schema.exchangeRates.quoteCurrencyCode, quote),
+            eq(schema.exchangeRates.rateSide, "sell"),
+            eq(schema.exchangeRates.isSelected, true),
+            or(
+              isNull(schema.exchangeRates.expiresAt),
+              gt(schema.exchangeRates.expiresAt, now)
+            )
+          )
+        )
+        .limit(1)
+        .get();
+
+      if (
+        !rate ||
+        rate.rateValue <= 0 ||
+        rate.rateScale <= 0
+      ) {
+        throw new Error(`Exchange rate unavailable: ${base}/${quote}`);
+      }
+
+      return rate.rateValue / rate.rateScale;
+    };
+
+    let usdtTmn: number | null = null;
+    let gramUsdt: number | null = null;
+
+    const getPremiumRates = async () => {
+      if (usdtTmn === null || gramUsdt === null) {
+        [usdtTmn, gramUsdt] = await Promise.all([
+          getRate("USDT", "TMN"),
+          getRate("GRAM", "USDT"),
+        ]);
+      }
+
+      return { usdtTmn, gramUsdt };
+    };
+
+    const preparedItems: {
+      id: string;
+      productType: "premium" | "telegram_stars" | "ordinary_gift";
+      productRefId: string;
+      variantKey: string | null;
+      productTitle: string;
+      quantity: number;
+      currencyCode: "TMN" | "GRAM";
+      unitPrice: number;
+      totalPrice: number;
+      baseCurrencyCode: string;
+      basePurchaseAmount: number;
+      baseProfitAmount: number;
+      productSnapshot: string;
+    }[] = [];
+
+    for (const item of body.items) {
+      if (
+        !["premium", "telegram_stars", "ordinary_gift"].includes(
+          item.productType
+        ) ||
+        !Number.isSafeInteger(item.quantity) ||
+        item.quantity <= 0 ||
+        item.quantity > 10_000_000
+      ) {
+        return c.json(
+          { success: false, message: "Invalid product or quantity" },
+          400
+        );
+      }
+
+      const username = item.recipientUsername
+        ?.trim()
+        .replace(/^@/, "");
+
+      if (
+        username !== undefined &&
+        (
+          username.length < 5 ||
+          username.length > 32 ||
+          !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(username)
+        )
+      ) {
+        return c.json(
+          { success: false, message: "Invalid recipient username" },
+          400
+        );
+      }
+
+      let productRefId = item.productRefId ?? "";
+      let variantKey: string | null = null;
+      let productTitle = "";
+      let quantity = item.quantity;
+
+      let baseCurrencyCode = "";
+      let basePurchaseAmount = 0;
+      let baseProfitAmount = 0;
+      let totalPrice = 0;
+
+      let snapshot: Record<string, unknown> = {};
+
+      // --------------------------------
+      // TELEGRAM PREMIUM
+      // --------------------------------
+      if (item.productType === "premium") {
+        if (!productRefId) {
+          return c.json(
+            { success: false, message: "Premium plan is required" },
+            400
+          );
+        }
+
+        if (quantity !== 1) {
+          return c.json(
+            { success: false, message: "Premium quantity must be 1" },
+            400
+          );
+        }
+
+        const duration = Number(productRefId);
+
+        const premiumCondition = Number.isSafeInteger(duration)
+          ? or(
+              eq(schema.premiumPricing.id, productRefId),
+              eq(schema.premiumPricing.durationMonths, duration)
+            )
+          : eq(schema.premiumPricing.id, productRefId);
+
+        const premium = await db
+          .select()
+          .from(schema.premiumPricing)
+          .where(
+            and(
+              eq(schema.premiumPricing.isActive, true),
+              eq(schema.premiumPricing.currencyCode, "USDT"),
+              premiumCondition
+            )
+          )
+          .limit(1)
+          .get();
+
+        if (!premium) {
+          return c.json(
+            { success: false, message: "Premium plan not found" },
+            404
+          );
+        }
+
+        if (
+          premium.purchasePrice <= 0 ||
+          premium.profitAmount < 0
+        ) {
+          throw new Error("Invalid Premium pricing");
+        }
+
+        const rates = await getPremiumRates();
+
+        const purchaseUsdt = premium.purchasePrice / 10000;
+        const profitUsdt = premium.profitAmount / 10000;
+        const sellUsdt = purchaseUsdt + profitUsdt;
+
+        const tmnAmount = Math.round(sellUsdt * rates.usdtTmn);
+        const gramAmount = Math.round(
+          (sellUsdt / rates.gramUsdt) * 10000
+        );
+
+        totalPrice =
+          currencyCode === "TMN" ? tmnAmount : gramAmount;
+
+        productRefId = premium.id;
+        variantKey = `${premium.durationMonths}_months`;
+        productTitle = `Telegram Premium - ${premium.durationMonths} Months`;
+
+        baseCurrencyCode = "USDT";
+        basePurchaseAmount = premium.purchasePrice;
+        baseProfitAmount = premium.profitAmount;
+
+        snapshot = {
+          durationMonths: premium.durationMonths,
+          recipientUsername: username ?? null,
+          baseCurrencyCode,
+          purchasePrice: purchaseUsdt,
+          profitAmount: profitUsdt,
+          sellPrice: sellUsdt,
+          exchangeRates: rates,
+        };
+      }
+
+      // --------------------------------
+      // TELEGRAM STARS
+      // --------------------------------
+      if (item.productType === "telegram_stars") {
+        const starsPrice = await getStarsOrderPrice(
+          db,
+          quantity
+        );
+
+        const tmnAmount = starsPrice.total.tmn;
+        const gramAmount = Math.ceil(
+          starsPrice.total.gram * 10000
+        );
+
+        totalPrice =
+          currencyCode === "TMN" ? tmnAmount : gramAmount;
+
+        productRefId = "telegram_stars";
+        variantKey = `${quantity}_stars`;
+        productTitle = `Telegram Stars - ${quantity}`;
+
+        baseCurrencyCode = "USDT";
+        basePurchaseAmount = Math.round(
+          starsPrice.supplyCost.usdt * 10000
+        );
+        baseProfitAmount = Math.round(
+          (
+            starsPrice.total.usdt -
+            starsPrice.supplyCost.usdt
+          ) * 10000
+        );
+
+        snapshot = {
+          quantity,
+          recipientUsername: username ?? null,
+          tier: starsPrice.tier,
+          supplyCost: starsPrice.supplyCost,
+          fixedOrderFeeTmn: starsPrice.fixedOrderFeeTmn,
+          total: starsPrice.total,
+        };
+      }
+
+      // --------------------------------
+      // REGULAR TELEGRAM GIFT
+      // --------------------------------
+      if (item.productType === "ordinary_gift") {
+        if (!productRefId) {
+          return c.json(
+            { success: false, message: "Gift ID is required" },
+            400
+          );
+        }
+
+        const gift = await db
+          .select({
+            id: schema.giftModels.id,
+            title: schema.giftModels.title,
+            emoji: schema.giftModels.emoji,
+            purchaseStars: schema.giftCurrentState.purchaseStars,
+            isSoldOut: schema.giftCurrentState.isSoldOut,
+            profitStars: schema.ordinaryGiftPricing.profitStars,
+          })
+          .from(schema.giftModels)
+          .innerJoin(
+            schema.giftCurrentState,
+            eq(
+              schema.giftCurrentState.giftModelId,
+              schema.giftModels.id
+            )
+          )
+          .innerJoin(
+            schema.ordinaryGiftPricing,
+            eq(
+              schema.ordinaryGiftPricing.giftModelId,
+              schema.giftModels.id
+            )
+          )
+          .where(
+            and(
+              eq(schema.giftModels.id, productRefId),
+              eq(schema.giftModels.isActive, true),
+              eq(schema.ordinaryGiftPricing.isActive, true),
+              or(
+                eq(schema.giftCurrentState.isSoldOut, false),
+                isNull(schema.giftCurrentState.isSoldOut)
+              )
+            )
+          )
+          .limit(1)
+          .get();
+
+        if (!gift) {
+          return c.json(
+            { success: false, message: "Gift unavailable" },
+            404
+          );
+        }
+
+        if (
+          gift.purchaseStars === null ||
+          !Number.isSafeInteger(gift.purchaseStars) ||
+          !Number.isSafeInteger(gift.profitStars) ||
+          gift.purchaseStars < 0 ||
+          gift.profitStars < 0
+        ) {
+          throw new Error("Invalid gift pricing");
+        }
+
+        const reference = await getStarsReference(db);
+
+        const sellStars =
+          gift.purchaseStars + gift.profitStars;
+
+        const unitTmn = Math.ceil(
+          sellStars * reference.perStar.tmn
+        );
+
+        const unitGram = Math.ceil(
+          sellStars * reference.perStar.gram * 10000
+        );
+
+        const unitPrice =
+          currencyCode === "TMN" ? unitTmn : unitGram;
+
+        totalPrice = unitPrice * quantity;
+
+        productTitle = gift.title ?? gift.emoji;
+        baseCurrencyCode = "XTR";
+        basePurchaseAmount = gift.purchaseStars;
+        baseProfitAmount = gift.profitStars;
+
+        snapshot = {
+          giftId: gift.id,
+          emoji: gift.emoji,
+          recipientUsername: username ?? null,
+          purchaseStars: gift.purchaseStars,
+          profitStars: gift.profitStars,
+          sellPriceStars: sellStars,
+          referencePricePerStar: reference.perStar,
+        };
+      }
+
+      const unitPrice =
+        item.productType === "ordinary_gift"
+          ? totalPrice / quantity
+          : Math.round(totalPrice / quantity);
+
+      if (
+        !Number.isSafeInteger(totalPrice) ||
+        totalPrice <= 0 ||
+        !Number.isSafeInteger(unitPrice) ||
+        unitPrice <= 0
+      ) {
+        throw new Error("Invalid calculated order amount");
+      }
+
+      preparedItems.push({
+        id: crypto.randomUUID(),
+        productType: item.productType,
+        productRefId,
+        variantKey,
+        productTitle,
+        quantity,
+        currencyCode,
+        unitPrice,
+        totalPrice,
+        baseCurrencyCode,
+        basePurchaseAmount,
+        baseProfitAmount,
+        productSnapshot: JSON.stringify({
+          ...snapshot,
+          currencyCode,
+          unitPrice,
+          totalPrice,
+          pricedAt: now.toISOString(),
+        }),
+      });
+    }
+
+    const subtotal = preparedItems.reduce(
+      (sum, item) => sum + item.totalPrice,
+      0
+    );
+
+    if (!Number.isSafeInteger(subtotal) || subtotal <= 0) {
+      throw new Error("Invalid order subtotal");
+    }
+
+    const orderId = crypto.randomUUID();
+    const orderNumber =
+      `ON-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+
+    const expiresAt = new Date(
+      now.getTime() + 30 * 60 * 1000
+    );
+
+    // ساخت عملیات دیتابیس؛ اجرای همه با هم و اتمیک
+    const statements = [
+      c.env.DB.prepare(`
+        INSERT INTO orders (
+          id,
+          order_number,
+          idempotency_key,
+          telegram_user_id,
+          status,
+          currency_code,
+          subtotal,
+          discount_amount,
+          total_amount,
+          paid_amount,
+          refunded_amount,
+          customer_note,
+          expires_at,
+          created_at,
+          updated_at
+        )
+        VALUES (?, ?, ?, ?, 'pending_payment', ?, ?, 0, ?, 0, 0, ?, ?, ?, ?)
+      `).bind(
+        orderId,
+        orderNumber,
+        body.idempotencyKey,
+        session.telegramUserId,
+        currencyCode,
+        subtotal,
+        subtotal,
+        body.customerNote?.trim() || null,
+        expiresAt.getTime(),
+        now.getTime(),
+        now.getTime()
+      ),
+
+      ...preparedItems.map((item) =>
+        c.env.DB.prepare(`
+          INSERT INTO order_items (
+            id,
+            order_id,
+            product_type,
+            product_ref_id,
+            variant_key,
+            product_title,
+            quantity,
+            currency_code,
+            unit_price,
+            total_price,
+            base_currency_code,
+            base_purchase_amount,
+            base_profit_amount,
+            product_snapshot,
+            created_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          item.id,
+          orderId,
+          item.productType,
+          item.productRefId,
+          item.variantKey,
+          item.productTitle,
+          item.quantity,
+          item.currencyCode,
+          item.unitPrice,
+          item.totalPrice,
+          item.baseCurrencyCode,
+          item.basePurchaseAmount,
+          item.baseProfitAmount,
+          item.productSnapshot,
+          now.getTime()
+        )
+      ),
+
+      c.env.DB.prepare(`
+        INSERT INTO order_status_history (
+          id,
+          order_id,
+          previous_status,
+          new_status,
+          changed_by,
+          description,
+          created_at
+        )
+        VALUES (?, ?, NULL, 'pending_payment', NULL, ?, ?)
+      `).bind(
+        crypto.randomUUID(),
+        orderId,
+        "Order created",
+        now.getTime()
+      ),
+    ];
+
+    await c.env.DB.batch(statements);
+
+    return c.json({
+      success: true,
+      reused: false,
+      order: {
+        id: orderId,
+        orderNumber,
+        status: "pending_payment",
+        currencyCode,
+        subtotal,
+        totalAmount: subtotal,
+        expiresAt: expiresAt.toISOString(),
+      },
+      items: preparedItems.map((item) => ({
+        id: item.id,
+        productType: item.productType,
+        productRefId: item.productRefId,
+        variantKey: item.variantKey,
+        productTitle: item.productTitle,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        totalPrice: item.totalPrice,
+      })),
+    });
+  } catch (error) {
+    console.error("Create order API error:", error);
+
+    // بررسی درخواست تکراری در صورت برخورد هم‌زمان
+    const duplicate = await db
+      .select()
+      .from(schema.orders)
+      .where(
+        eq(
+          schema.orders.idempotencyKey,
+          body.idempotencyKey
+        )
+      )
+      .limit(1)
+      .get()
+      .catch(() => null);
+
+    if (duplicate) {
+      if (duplicate.telegramUserId !== session.telegramUserId) {
+        return c.json(
+          { success: false, message: "Idempotency conflict" },
+          409
+        );
+      }
+
+      return c.json({
+        success: true,
+        reused: true,
+        order: duplicate,
+      });
+    }
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not create order",
+      },
+      503
+    );
+  }
+});
+
+
 // دریافت اطلاعات پروفایل کاربر
-app.use("/api/profile", sessionAuth);
-app.use("/api/wallet", sessionAuth);
 
 app.get("/api/profile", async (c) => {
   try {
