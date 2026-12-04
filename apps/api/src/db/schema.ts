@@ -1401,6 +1401,8 @@ export const orders = sqliteTable(
 
     orderNumber: text("order_number").notNull().unique(),
 
+    idempotencyKey: text("idempotency_key"),
+
     telegramUserId: text("telegram_user_id")
       .notNull()
       .references(() => telegramMiniappUsers.telegramUserId),
@@ -1461,7 +1463,7 @@ export const orders = sqliteTable(
       mode: "timestamp_ms"
     }).notNull().$defaultFn(() => new Date())
   },
-  (table) => [
+    (table) => [
     index("orders_user_date_idx")
       .on(table.telegramUserId, table.createdAt),
 
@@ -1469,7 +1471,10 @@ export const orders = sqliteTable(
       .on(table.status, table.createdAt),
 
     index("orders_number_idx")
-      .on(table.orderNumber)
+      .on(table.orderNumber),
+
+    uniqueIndex("orders_idempotency_key_unique")
+      .on(table.idempotencyKey)
   ]
 );
 
@@ -1620,6 +1625,20 @@ export const payments = sqliteTable(
 
     proofFileKey: text("proof_file_key"),
 
+    idempotencyKey: text("idempotency_key"),
+
+proofFileUniqueId: text("proof_file_unique_id"),
+
+proofTelegramChatId: text("proof_telegram_chat_id"),
+
+proofTelegramMessageId: integer("proof_telegram_message_id"),
+
+proofTelegramUserId: text("proof_telegram_user_id"),
+
+proofReceivedAt: integer("proof_received_at", {
+  mode: "timestamp_ms"
+}),
+
     customerNote: text("customer_note"),
 
     adminNote: text("admin_note"),
@@ -1657,7 +1676,65 @@ export const payments = sqliteTable(
       .on(table.status),
 
     index("payments_external_reference_idx")
-      .on(table.externalReference)
+      .on(table.externalReference),
+
+    uniqueIndex("payments_idempotency_key_unique")
+      .on(table.idempotencyKey),
+  ]
+);
+
+
+// توکن‌های یک‌بارمصرف برای اتصال امن رسید به سفارش
+export const orderReceiptTokens = sqliteTable(
+  "order_receipt_tokens",
+  {
+    id: text("id").primaryKey(),
+
+    tokenHash: text("token_hash").notNull(),
+
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id),
+
+    paymentId: text("payment_id")
+      .notNull()
+      .references(() => payments.id),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramMiniappUsers.telegramUserId),
+
+    expiresAt: integer("expires_at", {
+      mode: "timestamp_ms"
+    }).notNull(),
+
+    usedAt: integer("used_at", {
+      mode: "timestamp_ms"
+    }),
+
+    revokedAt: integer("revoked_at", {
+      mode: "timestamp_ms"
+    }),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull().$defaultFn(() => new Date())
+  },
+  (table) => [
+    uniqueIndex("order_receipt_tokens_hash_unique")
+      .on(table.tokenHash),
+
+    index("order_receipt_tokens_order_idx")
+      .on(table.orderId),
+
+    index("order_receipt_tokens_payment_idx")
+      .on(table.paymentId),
+
+    index("order_receipt_tokens_user_idx")
+      .on(table.telegramUserId),
+
+    index("order_receipt_tokens_expiry_idx")
+      .on(table.expiresAt)
   ]
 );
 
