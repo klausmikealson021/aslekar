@@ -53,7 +53,7 @@ export const regularGifts: RegularGift[] = [
     availability: "available",
   },
   {
-    id: "gift_champagne",
+    id: "gift_diamond",
     title: "الماس",
     media: { type: "tgs", url: "diamond.tgs" },
     telegramStarsPrice: 100,
@@ -74,7 +74,7 @@ export const regularGifts: RegularGift[] = [
     availability: "available",
   },
   {
-    id: "gift_diamond",
+    id: "gift_champagne",
     title: "شامپاین",
     media: { type: "tgs", url: "champagne.tgs" },
     telegramStarsPrice: 50,
