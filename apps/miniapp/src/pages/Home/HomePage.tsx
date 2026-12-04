@@ -12,6 +12,7 @@ import ComingSoonPopup from "./components/ComingSoonPopup/ComingSoonPopup";
 import TopUsers from "./components/TopUsers/TopUsers";
 import CustomerReviews from "./components/CustomerReviews/CustomerReviews";
 import type { TelegramAuthUser } from "../../telegram/auth";
+import Footer from "./components/Footer/Footer";
 
 const SHOW_COLLECTIBLE_GIFTS = false;
 const SHOW_COLLECTIBLE_USERNAMES = false;
@@ -57,6 +58,8 @@ export default function HomePage({
 
       {SHOW_TOP_USERS && <TopUsers />}
       {SHOW_CUSTOMER_REVIEWS && <CustomerReviews />}
+
+      <Footer />
 
       <ComingSoonPopup
         isOpen={comingSoonOpen}
