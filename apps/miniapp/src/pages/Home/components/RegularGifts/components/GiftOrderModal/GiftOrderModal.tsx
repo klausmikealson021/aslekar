@@ -37,9 +37,53 @@ type StarsReferenceResponse = {
 
 type ExchangeCurrency = "TMN" | "USDT" | "GRAM";
 
+function getUsernameError(value: string): string {
+  const username = value.startsWith("@") ? value.slice(1) : value;
+
+  if (!username) {
+    return "لطفاً نام کاربری تلگرام را وارد کنید.";
+  }
+
+  if (username.length < 5) {
+    return "نام کاربری باید حداقل ۵ کاراکتر داشته باشد.";
+  }
+
+  if (username.length > 32) {
+    return "نام کاربری نمی‌تواند بیشتر از ۳۲ کاراکتر باشد.";
+  }
+
+  if (!/^[a-zA-Z]/.test(username)) {
+    return "نام کاربری باید با یک حرف انگلیسی شروع شود.";
+  }
+
+  if (!/^[a-zA-Z0-9_]+$/.test(username)) {
+    return "فقط حروف انگلیسی، عدد و آندرلاین (_) مجاز است.";
+  }
+
+  return "";
+}
+
 export default function GiftOrderModal({ gift, onClose }: GiftOrderModalProps) {
   const [quantity, setQuantity] = useState(1);
   const [username, setUsername] = useState("");
+  const [usernameTouched, setUsernameTouched] = useState(false);
+  const [usernameHelpOpen, setUsernameHelpOpen] = useState(false);
+
+  // بستن خودکار راهنمای یوزرنیم پس از ۱۰ ثانیه
+  useEffect(() => {
+    if (!usernameHelpOpen) return;
+
+    const timeout = window.setTimeout(() => {
+      setUsernameHelpOpen(false);
+    }, 10000);
+
+    return () => {
+      window.clearTimeout(timeout);
+    };
+  }, [usernameHelpOpen]);
+
+  const usernameError = getUsernameError(username);
+  const showUsernameError = usernameTouched && !!usernameError;
 
   const [starsReference, setStarsReference] =
     useState<StarsReferenceResponse | null>(null);
@@ -327,16 +371,101 @@ export default function GiftOrderModal({ gift, onClose }: GiftOrderModalProps) {
           <div className="gift-order-modal__recipient">
             <label htmlFor="gift-recipient">یوزرنیم گیرنده</label>
 
-            <input
-              id="gift-recipient"
-              type="text"
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              placeholder="@username"
-              dir="ltr"
-              autoComplete="off"
-            />
+            <div
+              className={[
+                "gift-order-modal__username-input-wrap",
+                showUsernameError ? "has-error" : "",
+              ].join(" ")}
+            >
+              <button
+                type="button"
+                className="gift-order-modal__at-icon"
+                aria-label="راهنمای نام کاربری"
+                aria-expanded={usernameHelpOpen}
+                aria-controls="gift-username-help"
+                onClick={() => setUsernameHelpOpen((open) => !open)}
+              >
+                @
+              </button>
 
+              <input
+                id="gift-recipient"
+                type="text"
+                className={[
+                  "gift-order-modal__username-input",
+                  showUsernameError ? "is-invalid" : "",
+                ].join(" ")}
+                value={username}
+                onChange={(event) => {
+                  setUsername(event.target.value);
+                  setUsernameTouched(true);
+                }}
+                onBlur={() => setUsernameTouched(true)}
+                placeholder="@username"
+                maxLength={33}
+                dir="ltr"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label="نام کاربری تلگرام گیرنده"
+                aria-invalid={showUsernameError}
+              />
+
+              {usernameHelpOpen && (
+                <div
+                  className="gift-order-modal__help-panel"
+                  id="gift-username-help"
+                  role="dialog"
+                  aria-label="راهنمای قوانین نام کاربری"
+                  dir="rtl"
+                >
+                  <div className="gift-order-modal__help-header">
+                    <span className="gift-order-modal__help-title">
+                      راهنمای نام کاربری
+                    </span>
+
+                    <button
+                      type="button"
+                      className="gift-order-modal__help-close"
+                      aria-label="بستن راهنما"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setUsernameHelpOpen(false);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <p className="gift-order-modal__help-intro">
+                    برای ثبت درست نام کاربری، این چند نکته رو رعایت کن:
+                  </p>
+
+                  <ul className="gift-order-modal__help-list">
+                    <li>نام کاربری باید با یک حرف انگلیسی شروع بشه.</li>
+                    <li>حداقل ۵ و حداکثر ۳۲ کاراکتر داشته باشه.</li>
+                    <li>فقط حروف انگلیسی، عدد و آندرلاین (_) مجازه.</li>
+                    <li>علامت @ رو می‌تونی وارد کنی یا ننویسی.</li>
+                  </ul>
+
+                  <div className="gift-order-modal__help-example">
+                    <span>نمونه درست:</span>
+                    <strong dir="ltr">@original_net</strong>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <p className="gift-order-modal__username-hint">
+              نام کاربری تلگرام گیرنده را بدون اشتباه وارد کنید.
+            </p>
+
+            {showUsernameError && (
+              <p className="gift-order-modal__username-error" role="alert">
+                {usernameError}
+              </p>
+            )}
+
+            {/* این دکمه باید بدون هیچ تغییری باقی بماند */}
             <button
               type="button"
               className="gift-order-modal__my-account"
