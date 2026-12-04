@@ -7,6 +7,7 @@ import "./GiftCard.css";
 export type RegularGift = {
   id: string;
   title: string;
+  emoji?: string;
 
   media: {
     type: "image" | "tgs" | "webm" | "unavailable";

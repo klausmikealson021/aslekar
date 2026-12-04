@@ -127,7 +127,7 @@ export default function RegularGiftInvoice({
     const lines = [
       "🧾 سفارش خرید گیفت تلگرام",
       "",
-      `🎁 نام گیفت: ${gift.title}`,
+      `${gift.emoji || "🎁"} نام گیفت: ${gift.title}`,
       `🆔 شناسه محصول: ${gift.id}`,
       `⭐ قیمت هر گیفت: ${formatAmount(unitPriceStars)} Stars`,
       `📦 تعداد گیفت: ${formatAmount(quantity)}`,

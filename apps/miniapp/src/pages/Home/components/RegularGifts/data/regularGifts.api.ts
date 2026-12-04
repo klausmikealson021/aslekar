@@ -71,6 +71,7 @@ export async function fetchRegularGifts(): Promise<RegularGift[]> {
     return {
       id: item.id,
       title: item.title,
+      emoji: item.emoji?.trim() || localGift.emoji || "🎁",
       media: localGift.media,
 
       telegramStarsPrice: Number(item.purchaseStars),
