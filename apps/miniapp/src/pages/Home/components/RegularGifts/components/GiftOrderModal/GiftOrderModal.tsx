@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 import GiftAnimation from "../../../../../../components/GiftAnimation";
+import RegularGiftInvoice from "../../../../../../components/Invoices/products/RegularGift/RegularGiftInvoice";
 import { API_BASE_URL } from "../../../../../../telegram/auth";
 import type { RegularGift } from "../GiftCard/GiftCard";
 
@@ -68,6 +69,7 @@ export default function GiftOrderModal({ gift, onClose }: GiftOrderModalProps) {
   const [username, setUsername] = useState("");
   const [usernameTouched, setUsernameTouched] = useState(false);
   const [usernameHelpOpen, setUsernameHelpOpen] = useState(false);
+  const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
 
   // بستن خودکار راهنمای یوزرنیم پس از ۱۰ ثانیه
   useEffect(() => {
@@ -166,6 +168,14 @@ export default function GiftOrderModal({ gift, onClose }: GiftOrderModalProps) {
       }
     : null;
 
+  const invoicePrices = exchangePrices
+    ? {
+        TMN: exchangePrices.TMN * quantity,
+        USDT: exchangePrices.USDT * quantity,
+        GRAM: exchangePrices.GRAM * quantity,
+      }
+    : null;
+
   // مقدار ارز انتخاب‌شده
   const exchangeValue = exchangePrices
     ? exchangeCurrency === "TMN"
@@ -222,8 +232,54 @@ export default function GiftOrderModal({ gift, onClose }: GiftOrderModalProps) {
   };
 
   const handleContinue = () => {
-    // در مرحله بعد به صفحه تأیید و فاکتور متصل می‌شود.
+    setUsernameTouched(true);
+
+    if (usernameError) {
+      return;
+    }
+
+    if (exchangeLoading || !invoicePrices) {
+      window.alert(
+        "نرخ ارز هنوز دریافت نشده است. لطفاً چند لحظه صبر کنید و دوباره تلاش کنید.",
+      );
+      return;
+    }
+
+    if (exchangeError) {
+      window.alert(
+        "دریافت نرخ ارز ناموفق بود. فعلاً امکان صدور فاکتور وجود ندارد.",
+      );
+      return;
+    }
+
+    if (
+      !Number.isFinite(totalUnitPrice) ||
+      totalUnitPrice <= 0 ||
+      !Number.isInteger(quantity) ||
+      quantity < 1
+    ) {
+      window.alert("اطلاعات قیمت یا تعداد گیفت معتبر نیست.");
+      return;
+    }
+
+    setIsInvoiceOpen(true);
   };
+
+  if (isInvoiceOpen && invoicePrices) {
+    return (
+      <RegularGiftInvoice
+        gift={gift}
+        quantity={quantity}
+        unitPriceStars={totalUnitPrice}
+        username={username}
+        prices={invoicePrices}
+        onClose={() => setIsInvoiceOpen(false)}
+        onConfirm={() => {
+          setIsInvoiceOpen(false);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="gift-order-modal__overlay" onClick={onClose}>
