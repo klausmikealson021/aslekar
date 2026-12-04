@@ -977,9 +977,56 @@ app.get("/api/pricing/stars", async (c) => {
     const db = createDb(c.env.DB);
     const reference = await getStarsReference(db);
 
+    const rates = await db
+      .select({
+        baseCurrencyCode: schema.exchangeRates.baseCurrencyCode,
+        quoteCurrencyCode: schema.exchangeRates.quoteCurrencyCode,
+        rateSide: schema.exchangeRates.rateSide,
+        fetchedAt: schema.exchangeRates.fetchedAt,
+        expiresAt: schema.exchangeRates.expiresAt,
+      })
+      .from(schema.exchangeRates)
+      .where(
+        and(
+          eq(schema.exchangeRates.isSelected, true),
+          eq(schema.exchangeRates.rateSide, "sell"),
+          or(
+            and(
+              eq(schema.exchangeRates.baseCurrencyCode, "USDT"),
+              eq(schema.exchangeRates.quoteCurrencyCode, "TMN")
+            ),
+            and(
+              eq(schema.exchangeRates.baseCurrencyCode, "GRAM"),
+              eq(schema.exchangeRates.quoteCurrencyCode, "USDT")
+            )
+          ),
+          or(
+            isNull(schema.exchangeRates.expiresAt),
+            gt(schema.exchangeRates.expiresAt, new Date())
+          )
+        )
+      )
+      .all();
+
+    const usdtTmn = rates.find(
+      (rate) =>
+        rate.baseCurrencyCode === "USDT" &&
+        rate.quoteCurrencyCode === "TMN"
+    );
+
+    const gramUsdt = rates.find(
+      (rate) =>
+        rate.baseCurrencyCode === "GRAM" &&
+        rate.quoteCurrencyCode === "USDT"
+    );
+
     return c.json({
       success: true,
       reference,
+      ratesUpdatedAt: {
+        usdtTmn: usdtTmn?.fetchedAt ?? null,
+        gramUsdt: gramUsdt?.fetchedAt ?? null,
+      },
     });
   } catch (error) {
     console.error("Stars reference API error:", error);

@@ -261,30 +261,129 @@
 /* EXCHANGE PRICES */
 
 .gift-order-modal__exchange {
+  position: relative;
+
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 10px;
 
-  margin-top: 2px;
+  width: 100%;
+  min-height: 91px;
+  margin-top: 3px;
+  padding: 12px 42px;
+
+  background:
+    linear-gradient(145deg,
+      rgba(190, 151, 76, 0.105),
+      rgba(190, 151, 76, 0.025) 55%,
+      rgba(0, 0, 0, 0.12));
+
+  border: 1px solid rgba(190, 151, 76, 0.28);
+  border-radius: 12px;
+
+  box-shadow:
+    inset 0 1px 0 rgba(255, 239, 194, 0.045),
+    0 5px 18px rgba(0, 0, 0, 0.12);
 }
 
-.gift-order-modal__exchange > span {
-  padding: 5px 8px;
+/* EXCHANGE VALUE */
 
-  color: #c9b68f;
-  background: rgba(190, 151, 76, 0.07);
+.gift-order-modal__exchange>span {
+  display: block;
 
-  border: 1px solid rgba(190, 151, 76, 0.18);
+  max-width: 100%;
+  padding: 0;
+
+  color: #f0d49b;
+  background: transparent;
+
+  border: none;
+  border-radius: 0;
+
+  font-family: "Space Mono", monospace;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+  direction: ltr;
+
+  overflow-wrap: anywhere;
+}
+
+/* CURRENCY SELECTOR */
+
+.gift-order-modal__exchange-options {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+
+  padding: 3px;
+
+  background: rgba(0, 0, 0, 0.24);
+
+  border: 1px solid rgba(190, 151, 76, 0.16);
+  border-radius: 8px;
+}
+
+.gift-order-modal__exchange-options button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  min-width: 55px;
+  min-height: 27px;
+  padding: 4px 10px;
+
+  color: #9d9078;
+  background: transparent;
+
+  border: 1px solid transparent;
   border-radius: 6px;
 
   font-family: "Space Mono", monospace;
-  font-size: 9px;
-  direction: ltr;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+
+  cursor: pointer;
+
+  transition:
+    color 180ms ease,
+    background 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
 }
 
+.gift-order-modal__exchange-options button:hover {
+  color: #ead3a4;
+  background: rgba(190, 151, 76, 0.09);
+}
+
+.gift-order-modal__exchange-options button[aria-pressed="true"] {
+  color: #21190e;
+
+  background: linear-gradient(135deg,
+      #e4c987,
+      #bd9654);
+
+  border-color: rgba(255, 225, 164, 0.55);
+
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* UPDATE CLOCK */
+
 .gift-order-modal__update {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+
   display: flex;
   align-items: center;
   justify-content: center;
@@ -292,13 +391,29 @@
   width: 29px;
   height: 29px;
 
-  color: #d8b66e;
-  background: rgba(190, 151, 76, 0.1);
+  color: #c9a568;
+  background: rgba(190, 151, 76, 0.09);
 
   border: 1px solid rgba(190, 151, 76, 0.25);
   border-radius: 50%;
 
-  cursor: pointer;
+  cursor: help;
+
+  transition:
+    color 180ms ease,
+    background 180ms ease,
+    border-color 180ms ease;
+}
+
+.gift-order-modal__update:hover {
+  color: #f2d69d;
+  background: rgba(190, 151, 76, 0.19);
+  border-color: rgba(220, 183, 112, 0.5);
+}
+
+.gift-order-modal__update svg {
+  width: 15px;
+  height: 15px;
 }
 
 /* RECIPIENT */

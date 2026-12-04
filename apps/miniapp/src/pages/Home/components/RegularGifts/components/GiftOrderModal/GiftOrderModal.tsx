@@ -8,8 +8,11 @@ import {
   Plus,
   ChevronDown,
 } from "lucide-react";
+
 import GiftAnimation from "../../../../../../components/GiftAnimation";
+import { API_BASE_URL } from "../../../../../../telegram/auth";
 import type { RegularGift } from "../GiftCard/GiftCard";
+
 import "./GiftOrderModal.css";
 
 type GiftOrderModalProps = {
@@ -17,10 +20,37 @@ type GiftOrderModalProps = {
   onClose: () => void;
 };
 
+type StarsReferenceResponse = {
+  success: boolean;
+  reference: {
+    perStar: {
+      tmn: number;
+      usdt: number;
+      gram: number;
+    };
+  };
+  ratesUpdatedAt: {
+    usdtTmn: string | null;
+    gramUsdt: string | null;
+  };
+};
+
+type ExchangeCurrency = "TMN" | "USDT" | "GRAM";
+
 export default function GiftOrderModal({ gift, onClose }: GiftOrderModalProps) {
   const [quantity, setQuantity] = useState(1);
   const [username, setUsername] = useState("");
 
+  const [starsReference, setStarsReference] =
+    useState<StarsReferenceResponse | null>(null);
+
+  const [exchangeCurrency, setExchangeCurrency] =
+    useState<ExchangeCurrency>("TMN");
+
+  const [exchangeLoading, setExchangeLoading] = useState(true);
+  const [exchangeError, setExchangeError] = useState(false);
+
+  // قیمت اصلی و سود فروشگاه
   const profitStars = gift.profitStars ?? 0;
 
   const totalUnitPrice =
@@ -28,10 +58,94 @@ export default function GiftOrderModal({ gift, onClose }: GiftOrderModalProps) {
 
   const totalPrice = totalUnitPrice * quantity;
 
+  // دریافت نرخ مرجع قیمت هر Star از API
+  useEffect(() => {
+    let isActive = true;
+
+    const fetchStarsReference = async () => {
+      try {
+        setExchangeLoading(true);
+        setExchangeError(false);
+
+        const response = await fetch(`${API_BASE_URL}/api/pricing/stars`);
+
+        if (!response.ok) {
+          throw new Error("Stars reference request failed");
+        }
+
+        const result = (await response.json()) as StarsReferenceResponse;
+
+        if (
+          !result.success ||
+          !result.reference?.perStar ||
+          !Number.isFinite(result.reference.perStar.tmn) ||
+          !Number.isFinite(result.reference.perStar.usdt) ||
+          !Number.isFinite(result.reference.perStar.gram)
+        ) {
+          throw new Error("Invalid Stars reference data");
+        }
+
+        if (isActive) {
+          setStarsReference(result);
+        }
+      } catch (error) {
+        console.error("Stars reference error:", error);
+
+        if (isActive) {
+          setExchangeError(true);
+        }
+      } finally {
+        if (isActive) {
+          setExchangeLoading(false);
+        }
+      }
+    };
+
+    fetchStarsReference();
+
+    return () => {
+      isActive = false;
+    };
+  }, []);
+
+  // فایل انیمیشن گیفت
   const animationFile = gift.media.url
     ? gift.media.url.replace(/\.tgs$/i, "")
     : gift.id;
 
+  // محاسبه قیمت معادل هر گیفت
+  const exchangePrices = starsReference
+    ? {
+        TMN: totalUnitPrice * starsReference.reference.perStar.tmn,
+        USDT: totalUnitPrice * starsReference.reference.perStar.usdt,
+        GRAM: totalUnitPrice * starsReference.reference.perStar.gram,
+      }
+    : null;
+
+  // مقدار ارز انتخاب‌شده
+  const exchangeValue = exchangePrices
+    ? exchangeCurrency === "TMN"
+      ? Math.round(exchangePrices.TMN).toLocaleString("en-US")
+      : exchangePrices[exchangeCurrency].toFixed(4)
+    : null;
+
+  // محاسبه زمان آخرین به‌روزرسانی نرخ‌ها
+  const rateTimestamps = [
+    starsReference?.ratesUpdatedAt.usdtTmn,
+    starsReference?.ratesUpdatedAt.gramUsdt,
+  ]
+    .filter((value): value is string => Boolean(value))
+    .map((value) => new Date(value).getTime())
+    .filter((value) => Number.isFinite(value));
+
+  const ratesUpdatedAt =
+    rateTimestamps.length === 2 ? new Date(Math.min(...rateTimestamps)) : null;
+
+  const formattedRatesUpdatedAt = ratesUpdatedAt
+    ? ratesUpdatedAt.toLocaleString("fa-IR")
+    : null;
+
+  // بستن مودال با Escape
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -48,10 +162,12 @@ export default function GiftOrderModal({ gift, onClose }: GiftOrderModalProps) {
     };
   }, [onClose]);
 
+  // افزایش تعداد گیفت
   const increaseQuantity = () => {
     setQuantity((current) => current + 1);
   };
 
+  // کاهش تعداد گیفت
   const decreaseQuantity = () => {
     setQuantity((current) => Math.max(1, current - 1));
   };
@@ -153,16 +269,53 @@ export default function GiftOrderModal({ gift, onClose }: GiftOrderModalProps) {
             </div>
 
             <div className="gift-order-modal__exchange">
-              {gift.prices?.toman && <span>{gift.prices.toman} تومان</span>}
+              {exchangeLoading ? (
+                <span>در حال دریافت نرخ ارز...</span>
+              ) : exchangeError || !exchangePrices ? (
+                <span>دریافت نرخ ارز ناموفق بود</span>
+              ) : (
+                <>
+                  <span>
+                    {exchangeValue}{" "}
+                    {exchangeCurrency === "TMN" ? "تومان" : exchangeCurrency}
+                  </span>
 
-              {gift.prices?.usdt && <span>{gift.prices.usdt} USDT</span>}
+                  <div className="gift-order-modal__exchange-options">
+                    <button
+                      type="button"
+                      onClick={() => setExchangeCurrency("TMN")}
+                      aria-pressed={exchangeCurrency === "TMN"}
+                    >
+                      TMN
+                    </button>
 
-              {gift.prices?.gram && <span>{gift.prices.gram} TON</span>}
+                    <button
+                      type="button"
+                      onClick={() => setExchangeCurrency("USDT")}
+                      aria-pressed={exchangeCurrency === "USDT"}
+                    >
+                      USDT
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setExchangeCurrency("GRAM")}
+                      aria-pressed={exchangeCurrency === "GRAM"}
+                    >
+                      GRAM
+                    </button>
+                  </div>
+                </>
+              )}
 
               <button
                 type="button"
                 className="gift-order-modal__update"
-                title="زمان آخرین به‌روزرسانی قیمت"
+                title={
+                  formattedRatesUpdatedAt
+                    ? `آخرین به‌روزرسانی: ${formattedRatesUpdatedAt}`
+                    : "زمان به‌روزرسانی نامشخص"
+                }
               >
                 <Clock3 size={15} />
               </button>
