@@ -54,9 +54,9 @@ export const regularGifts: RegularGift[] = [
   },
   {
     id: "gift_champagne",
-    title: "بطری شامپاین",
-    media: { type: "tgs", url: "champagne.tgs" },
-    telegramStarsPrice: 50,
+    title: "الماس",
+    media: { type: "tgs", url: "diamond.tgs" },
+    telegramStarsPrice: 100,
     availability: "available",
   },
   {
@@ -75,9 +75,9 @@ export const regularGifts: RegularGift[] = [
   },
   {
     id: "gift_diamond",
-    title: "الماس",
-    media: { type: "tgs", url: "diamond.tgs" },
-    telegramStarsPrice: 100,
+    title: "شامپاین",
+    media: { type: "tgs", url: "champagne.tgs" },
+    telegramStarsPrice: 50,
     availability: "available",
   },
 ];
