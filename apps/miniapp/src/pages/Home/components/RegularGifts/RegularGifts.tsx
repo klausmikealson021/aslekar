@@ -1,8 +1,7 @@
-
 import GiftSectionHeader from "./components/GiftSectionHeader/GiftSectionHeader";
 import GiftSlider from "./components/GiftSlider/GiftSlider";
 import type { RegularGift } from "./components/GiftCard/GiftCard";
-import { regularGifts } from "./data/regularGifts.data";
+import useRegularGifts from "./useRegularGifts";
 import "./RegularGifts.css";
 
 type RegularGiftsProps = {
@@ -13,20 +12,19 @@ type RegularGiftsProps = {
 };
 
 export default function RegularGifts({
-  gifts = regularGifts,
+  gifts,
   loading = false,
   error = false,
   onViewAll,
 }: RegularGiftsProps) {
+  const databaseGifts = useRegularGifts(!gifts);
+  const displayedGifts = gifts ?? databaseGifts;
+
   return (
     <section className="regular-gifts">
       <GiftSectionHeader onViewAll={onViewAll} />
 
-      <GiftSlider
-        gifts={gifts}
-        loading={loading}
-        error={error}
-      />
+      <GiftSlider gifts={displayedGifts} loading={loading} error={error} />
     </section>
   );
 }

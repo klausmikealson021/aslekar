@@ -1,5 +1,5 @@
 import GiftCard from "../components/GiftCard/GiftCard";
-import { regularGifts } from "../data/regularGifts.data";
+import useRegularGifts from "../useRegularGifts";
 import "./AllRegularGiftsPage.css";
 
 interface AllRegularGiftsPageProps {
@@ -9,9 +9,7 @@ interface AllRegularGiftsPageProps {
 export default function AllRegularGiftsPage({
   onNavigate,
 }: AllRegularGiftsPageProps) {
-  interface AllRegularGiftsPageProps {
-    onNavigate: (path: string) => void;
-  }
+  const gifts = useRegularGifts();
 
   return (
     <main className="all-regular-gifts">
@@ -31,12 +29,12 @@ export default function AllRegularGiftsPage({
         </div>
 
         <div className="all-regular-gifts__count">
-          {regularGifts.length.toLocaleString("fa-IR")} گیفت
+          {gifts.length.toLocaleString("fa-IR")} گیفت
         </div>
       </header>
 
       <section className="all-regular-gifts__grid">
-        {regularGifts.map((gift) => (
+        {gifts.map((gift) => (
           <div className="all-regular-gifts__item" key={gift.id}>
             <GiftCard gift={gift} />
           </div>

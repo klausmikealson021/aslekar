@@ -281,6 +281,67 @@ app.get("/health/database", async (c) => {
 });
 
 
+// دریافت اطلاعات گیفت‌های معمولی از دیتابیس
+app.get("/api/gifts/regular", async (c) => {
+  try {
+    const result = await c.env.DB.prepare(`
+      SELECT
+        gm.id,
+        gm.telegram_gift_id AS telegramGiftId,
+        gm.title,
+        gm.emoji,
+        gm.display_order AS displayOrder,
+
+        s.purchase_stars AS purchaseStars,
+        s.convert_stars AS convertStars,
+        s.is_limited AS isLimited,
+        s.is_sold_out AS isSoldOut,
+        s.is_premium_only AS isPremiumOnly,
+        s.availability,
+        s.per_user_availability AS perUserAvailability,
+        s.sold_out_info AS soldOutInfo,
+        s.upgrade_stars AS upgradeStars,
+        s.upgrade_variants AS upgradeVariants,
+        s.locked_until AS lockedUntil,
+        s.resale_floor_price AS resaleFloorPrice,
+        s.has_peer_color AS hasPeerColor,
+        s.last_seen_at AS lastSeenAt
+
+      FROM gift_models gm
+      INNER JOIN gift_current_state s
+        ON s.gift_model_id = gm.id
+
+      WHERE gm.is_active = 1
+
+      ORDER BY gm.display_order ASC
+    `).all();
+
+    const gifts = result.results ?? [];
+
+    if (gifts.length !== 11) {
+      return c.json({
+        success: false,
+        message: "Regular gifts data is incomplete",
+      }, 503);
+    }
+
+    return c.json({
+      success: true,
+      total: gifts.length,
+      gifts,
+    });
+
+  } catch (error) {
+    console.error("Regular gifts API error:", error);
+
+    return c.json({
+      success: false,
+      message: "Could not load regular gifts",
+    }, 503);
+  }
+});
+
+
 const REGULAR_GIFT_IDENTITIES = [
   { id: "gift_heart", telegramGiftId: "5170145012310081615", slug: "heart", title: "هدیه قلبی", emoji: "💝", order: 1 },
   { id: "gift_teddy", telegramGiftId: "5170233102089322756", slug: "teddy", title: "تدی", emoji: "🧸", order: 2 },

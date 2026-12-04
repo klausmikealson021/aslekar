@@ -1,7 +1,7 @@
 
 import { getTelegramInitData, isTelegramSdkReady } from "./init";
 
-const API_BASE_URL = "https://original-net-api-production.mute-king-746a.workers.dev";
+export const API_BASE_URL = "https://original-net-api-production.mute-king-746a.workers.dev";
 
 export interface TelegramAuthUser {
   id: number;

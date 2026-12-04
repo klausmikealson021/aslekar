@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { Gift, Star, Clock3, AlertCircle } from "lucide-react";
 import GiftAnimation from "../../../../../../components/GiftAnimation";
@@ -15,6 +14,7 @@ export type RegularGift = {
   };
 
   telegramStarsPrice: number;
+  convertStars?: number;
   serviceFeeStars?: number;
 
   prices?: {
@@ -68,13 +68,7 @@ export default function GiftCard({ gift }: GiftCardProps) {
           )}
 
           {gift.media.type === "webm" && gift.media.url && (
-            <video
-              src={gift.media.url}
-              autoPlay
-              muted
-              loop
-              playsInline
-            />
+            <video src={gift.media.url} autoPlay muted loop playsInline />
           )}
 
           {gift.media.type === "tgs" && (
@@ -92,9 +86,7 @@ export default function GiftCard({ gift }: GiftCardProps) {
             </div>
           )}
 
-          {gift.isLimited && (
-            <span className="gift-card__limited">محدود</span>
-          )}
+          {gift.isLimited && <span className="gift-card__limited">محدود</span>}
         </div>
 
         <div className="gift-card__content">
@@ -102,9 +94,7 @@ export default function GiftCard({ gift }: GiftCardProps) {
 
           <div className="gift-card__telegram-price">
             <Star size={14} />
-            <span>
-              {gift.telegramStarsPrice.toLocaleString("en-US")} Stars
-            </span>
+            <span>{gift.telegramStarsPrice.toLocaleString("en-US")} Stars</span>
           </div>
 
           <div className="gift-card__details">
@@ -126,9 +116,7 @@ export default function GiftCard({ gift }: GiftCardProps) {
           )}
 
           {gift.availability === "unavailable" && (
-            <div className="gift-card__status">
-              اطلاعات موجود نیست
-            </div>
+            <div className="gift-card__status">اطلاعات موجود نیست</div>
           )}
 
           {isAvailable && (
