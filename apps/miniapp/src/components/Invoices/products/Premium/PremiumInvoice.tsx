@@ -1,5 +1,3 @@
-import { openTelegramUrl } from "../../../../telegram/links";
-
 import { useEffect, useState } from "react";
 import "./PremiumInvoice.css";
 
@@ -23,7 +21,15 @@ interface PremiumInvoiceProps {
     username: string;
     note: string;
     currency: InvoiceCurrency;
-  }) => void;
+  }) => Promise<{
+    success: boolean;
+    order?: {
+      orderNumber: string;
+      currencyCode: "TMN" | "GRAM";
+      totalAmount: number;
+    };
+    message?: string;
+  }>;
 }
 
 const currencies: {
@@ -83,6 +89,13 @@ export default function PremiumInvoice({
     useState<InvoiceCurrency | null>(null);
 
   const [showUsernameError, setShowUsernameError] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [createdOrder, setCreatedOrder] = useState<{
+    orderNumber: string;
+    currencyCode: "TMN" | "GRAM";
+    totalAmount: number;
+  } | null>(null);
 
   const usernameValid = validateUsername(username);
   const selectedPrice = prices[currency];
@@ -104,73 +117,41 @@ export default function PremiumInvoice({
     setPreviewCurrency((current) => (current === code ? null : code));
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     setShowUsernameError(true);
+    setSubmitError("");
 
     if (!usernameValid) return;
     if (selectedPrice === null || selectedPrice <= 0) return;
+    if (isSubmitting || createdOrder) return;
 
     const cleanUsername = username.trim().replace(/^@/, "");
 
-    const formatAmount = (value: number, digits = 0) =>
-      new Intl.NumberFormat("fa-IR", {
-        maximumFractionDigits: digits,
-        minimumFractionDigits: 0,
-      }).format(value);
+    try {
+      setIsSubmitting(true);
 
-    const trackingCode = `ON-${Date.now().toString(36).toUpperCase()}`;
+      const result = await onConfirm({
+        username: cleanUsername,
+        note: note.trim(),
+        currency,
+      });
 
-    const lines = [
-      "🧾 سفارش خرید Telegram Premium",
-      "",
-      `👤 گیرنده: @${cleanUsername}`,
-      `📦 پلن: ${plan.name}`,
-      `🔖 کد پیگیری: ${trackingCode}`,
-    ];
+      if (!result.success || !result.order) {
+        throw new Error(result.message || "ثبت سفارش ناموفق بود.");
+      }
 
-    if (currency === "TMN") {
-      lines.push(
-        "",
-        `💰 مبلغ قابل پرداخت: ${formatAmount(prices.TMN!)} تومان`,
-        "",
-        "💳 اطلاعات پرداخت",
-        "شماره کارت:",
-        "6219861938954152",
-        "به نام: یزدانی",
+      setCreatedOrder(result.order);
+    } catch (error) {
+      console.error("[Original Net] Order creation error:", error);
+
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "ثبت سفارش ناموفق بود. دوباره تلاش کنید.",
       );
+    } finally {
+      setIsSubmitting(false);
     }
-
-    if (currency === "GRAM") {
-      lines.push(
-        "",
-        `💎 مبلغ قابل پرداخت: ${formatAmount(prices.GRAM!, 4)} GRAM`,
-        `💰 معادل تومانی: ${formatAmount(prices.TMN!)} تومان`,
-        "",
-        "💳 آدرس کیف پول:",
-        "UQCk6feDocVWU3VY0UT0GjpJKHMdvBtC8YfgCGVyDHIXz0Pa",
-      );
-    }
-
-    if (note.trim()) {
-      lines.push("", `📝 توضیحات: ${note.trim()}`);
-    }
-
-    lines.push(
-      "",
-      "📩 پس از واریز، تصویر رسید پرداخت را همین‌جا ارسال کنید تا سفارش بررسی و تأیید شود.",
-      "",
-      "🌐 شبکه اصلی: @ORGNETCO",
-    );
-
-    onConfirm({
-      username: cleanUsername,
-      note: note.trim(),
-      currency,
-    });
-
-    openTelegramUrl(
-      `https://t.me/CHETBE?text=${encodeURIComponent(lines.join("\n"))}`,
-    );
   };
 
   const date = new Intl.DateTimeFormat("fa-IR", {
@@ -242,7 +223,9 @@ export default function PremiumInvoice({
 
                 <div className="premium-invoice__meta">
                   <span>شماره سفارش</span>
-                  <strong className="is-pending">پس از ثبت سفارش</strong>
+                  <strong className="is-pending">
+                    {createdOrder?.orderNumber ?? "پس از ثبت سفارش"}
+                  </strong>
                 </div>
               </section>
 
@@ -302,8 +285,17 @@ export default function PremiumInvoice({
                   </div>
 
                   <strong>
-                    {formatPrice(prices.TMN, "TMN")}
-                    <small>تومان</small>
+                    {createdOrder
+                      ? formatPrice(
+                          createdOrder.currencyCode === "GRAM"
+                            ? createdOrder.totalAmount / 10000
+                            : createdOrder.totalAmount,
+                          createdOrder.currencyCode,
+                        )
+                      : formatPrice(prices.TMN, "TMN")}
+                    <small>
+                      {createdOrder ? createdOrder.currencyCode : "تومان"}
+                    </small>
                   </strong>
                 </div>
               </section>
@@ -329,6 +321,7 @@ export default function PremiumInvoice({
                     id="premium-invoice-username"
                     type="text"
                     value={username}
+                    disabled={isSubmitting || !!createdOrder}
                     maxLength={32}
                     placeholder="username"
                     dir="ltr"
@@ -358,6 +351,7 @@ export default function PremiumInvoice({
                 <textarea
                   id="premium-invoice-note"
                   value={note}
+                  disabled={isSubmitting || !!createdOrder}
                   onChange={(event) => setNote(event.target.value)}
                   maxLength={500}
                   rows={3}
@@ -385,7 +379,9 @@ export default function PremiumInvoice({
                           currency === item.code ? "is-active" : "",
                           !isAvailable ? "is-coming-soon" : "",
                         ].join(" ")}
-                        disabled={!isAvailable}
+                        disabled={
+                          !isAvailable || isSubmitting || !!createdOrder
+                        }
                         onClick={() => setCurrency(item.code)}
                         aria-pressed={currency === item.code}
                       >
@@ -412,12 +408,39 @@ export default function PremiumInvoice({
               <button
                 type="button"
                 className="premium-invoice__confirm"
-                disabled={!canContinue}
+                disabled={!canContinue || isSubmitting || !!createdOrder}
                 onClick={handleConfirm}
               >
-                <span>تأیید اطلاعات و ادامه</span>
-                <span aria-hidden="true">←</span>
+                <span>
+                  {isSubmitting
+                    ? "در حال ثبت سفارش..."
+                    : createdOrder
+                      ? "سفارش با موفقیت ثبت شد"
+                      : "تأیید اطلاعات و ثبت سفارش"}
+                </span>
+
+                <span aria-hidden="true">
+                  {isSubmitting ? "..." : createdOrder ? "✓" : "←"}
+                </span>
               </button>
+
+              {submitError && (
+                <p className="premium-invoice__error" role="alert">
+                  {submitError}
+                </p>
+              )}
+
+              {createdOrder && (
+                <div className="premium-invoice__order-success" role="status">
+                  <strong>سفارش شما ثبت شد.</strong>
+
+                  <p>شماره سفارش: {createdOrder.orderNumber}</p>
+
+                  <p>مبلغ نهایی از سرور دریافت و ثبت شده است.</p>
+
+                  <p>اطلاعات پرداخت و ارسال رسید در مرحله بعد فعال خواهد شد.</p>
+                </div>
+              )}
 
               <button
                 type="button"

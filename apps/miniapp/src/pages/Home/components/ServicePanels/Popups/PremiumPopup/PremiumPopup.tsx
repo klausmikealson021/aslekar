@@ -1,5 +1,7 @@
 import PremiumInvoice from "../../../../../../components/Invoices/products/Premium/PremiumInvoice";
 
+import { createOrder } from "../../../../../../telegram/orders";
+
 import { useEffect, useRef, useState } from "react";
 import "./PremiumPopup.css";
 
@@ -578,7 +580,10 @@ function CurrencyGlyph({ currency }: { currency: Currency }) {
   );
 }
 
-export default function PremiumPopup({ onClose }: PremiumPopupProps) {
+export default function PremiumPopup({
+  sessionId,
+  onClose,
+}: PremiumPopupProps) {
   const [invoiceOpen, setInvoiceOpen] = useState(false);
 
   const [invoicePrices, setInvoicePrices] = useState<InvoicePrices>({
@@ -600,6 +605,7 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
   const [activeCurrency, setActiveCurrency] = useState<Currency | null>(null);
   const [expandedFeature, setExpandedFeature] = useState<number | null>(null);
   const switchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const orderIdempotencyKey = useRef<string | null>(null);
   const [videoFailed, setVideoFailed] = useState(false);
   const [premiumPrices, setPremiumPrices] = useState<PremiumPrice[]>([]);
   const [pricesLoading, setPricesLoading] = useState(true);
@@ -844,6 +850,8 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
         GRAM: gram,
         XTR: stars,
       });
+
+      orderIdempotencyKey.current = crypto.randomUUID();
 
       setInvoiceOpen(true);
     } catch (error) {
@@ -1253,18 +1261,37 @@ export default function PremiumPopup({ onClose }: PremiumPopupProps) {
             prices={invoicePrices}
             username={username}
             onClose={() => setInvoiceOpen(false)}
-            onConfirm={(data: {
-              username: string;
-              note: string;
-              currency: InvoiceCurrency;
-            }) => {
-              console.log("Premium checkout data:", {
-                productType: "premium",
-                productRefId: selectedPrice?.id,
-                quantity: 1,
-                username: data.username,
-                note: data.note,
-                currency: data.currency,
+            onConfirm={async (data) => {
+              if (!sessionId) {
+                throw new Error(
+                  "نشست کاربر معتبر نیست. دوباره وارد Mini App شوید.",
+                );
+              }
+
+              if (!selectedPrice?.id) {
+                throw new Error("شناسه پلن پریمیوم معتبر نیست.");
+              }
+
+              if (data.currency !== "TMN" && data.currency !== "GRAM") {
+                throw new Error("روش پرداخت انتخاب‌شده پشتیبانی نمی‌شود.");
+              }
+
+              if (!orderIdempotencyKey.current) {
+                orderIdempotencyKey.current = crypto.randomUUID();
+              }
+
+              return createOrder(sessionId, {
+                idempotencyKey: orderIdempotencyKey.current,
+                currencyCode: data.currency,
+                customerNote: data.note,
+                items: [
+                  {
+                    productType: "premium",
+                    productRefId: selectedPrice.id,
+                    quantity: 1,
+                    recipientUsername: data.username,
+                  },
+                ],
               });
             }}
           />
