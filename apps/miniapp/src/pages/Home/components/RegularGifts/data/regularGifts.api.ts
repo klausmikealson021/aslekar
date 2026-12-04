@@ -7,11 +7,12 @@ interface RegularGiftApiItem {
   telegramGiftId: string;
   title: string;
   emoji: string | null;
-  displayOrder: number;
   purchaseStars: number;
-  convertStars: number;
-  isLimited: number | boolean;
-  isSoldOut: number | boolean;
+convertStars: number;
+profitStars: number;
+sellPriceStars: number;
+isLimited: number | boolean;
+isSoldOut: number | boolean;
   isPremiumOnly: number | boolean;
   availability: string | null;
   perUserAvailability: number | null;
@@ -53,9 +54,17 @@ export async function fetchRegularGifts(): Promise<RegularGift[]> {
   return result.gifts.map((item) => {
     const localGift = localGifts.get(item.id);
 
-    if (!localGift || !Number.isFinite(Number(item.purchaseStars))) {
-      throw new Error(`Invalid regular gift data: ${item.id}`);
-    }
+    if (
+  !localGift ||
+  !Number.isFinite(Number(item.purchaseStars)) ||
+  !Number.isFinite(Number(item.profitStars)) ||
+  !Number.isFinite(Number(item.sellPriceStars)) ||
+  Number(item.profitStars) < 0 ||
+  Number(item.sellPriceStars) !==
+    Number(item.purchaseStars) + Number(item.profitStars)
+) {
+  throw new Error(`Invalid regular gift pricing data: ${item.id}`);
+}
 
     const isSoldOut = toBoolean(item.isSoldOut);
 
@@ -65,7 +74,10 @@ export async function fetchRegularGifts(): Promise<RegularGift[]> {
       media: localGift.media,
 
       telegramStarsPrice: Number(item.purchaseStars),
-      convertStars: Number(item.convertStars),
+convertStars: Number(item.convertStars),
+
+profitStars: Number(item.profitStars),
+sellPriceStars: Number(item.sellPriceStars),
 
       availability: isSoldOut
         ? "sold_out"

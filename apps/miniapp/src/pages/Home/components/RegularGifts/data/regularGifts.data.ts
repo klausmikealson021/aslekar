@@ -4,7 +4,7 @@ import type { RegularGift } from "../components/GiftCard/GiftCard";
 export const regularGifts: RegularGift[] = [
   {
     id: "gift_heart",
-    title: "هدیه قلبی",
+    title: "قلب",
     media: { type: "tgs", url: "heart-gift.tgs" },
     telegramStarsPrice: 15,
     availability: "available",

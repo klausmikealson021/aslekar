@@ -294,6 +294,10 @@ app.get("/api/gifts/regular", async (c) => {
 
         s.purchase_stars AS purchaseStars,
         s.convert_stars AS convertStars,
+
+        p.profit_stars AS profitStars,
+        (s.purchase_stars + p.profit_stars) AS sellPriceStars,
+
         s.is_limited AS isLimited,
         s.is_sold_out AS isSoldOut,
         s.is_premium_only AS isPremiumOnly,
@@ -308,8 +312,13 @@ app.get("/api/gifts/regular", async (c) => {
         s.last_seen_at AS lastSeenAt
 
       FROM gift_models gm
+
       INNER JOIN gift_current_state s
         ON s.gift_model_id = gm.id
+
+      LEFT JOIN ordinary_gift_pricing p
+        ON p.gift_model_id = gm.id
+        AND p.is_active = 1
 
       WHERE gm.is_active = 1
 
@@ -322,6 +331,31 @@ app.get("/api/gifts/regular", async (c) => {
       return c.json({
         success: false,
         message: "Regular gifts data is incomplete",
+      }, 503);
+    }
+
+    // جلوگیری از ارسال قیمت ناقص یا سود ثبت‌نشده
+    const hasInvalidPricing = gifts.some((gift: any) => {
+      const purchase = Number(gift.purchaseStars);
+      const profit = Number(gift.profitStars);
+      const sell = Number(gift.sellPriceStars);
+
+      return (
+        !Number.isSafeInteger(purchase) ||
+        !Number.isSafeInteger(profit) ||
+        !Number.isSafeInteger(sell) ||
+        purchase < 0 ||
+        profit < 0 ||
+        sell !== purchase + profit
+      );
+    });
+
+    if (hasInvalidPricing) {
+      console.error("Regular gifts pricing data is incomplete");
+
+      return c.json({
+        success: false,
+        message: "Regular gifts pricing data is incomplete",
       }, 503);
     }
 

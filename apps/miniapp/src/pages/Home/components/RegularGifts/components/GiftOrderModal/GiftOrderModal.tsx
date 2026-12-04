@@ -15,18 +15,17 @@ import "./GiftOrderModal.css";
 type GiftOrderModalProps = {
   gift: RegularGift;
   onClose: () => void;
-  serviceFeeStars?: number;
 };
 
-export default function GiftOrderModal({
-  gift,
-  onClose,
-  serviceFeeStars = 0,
-}: GiftOrderModalProps) {
+export default function GiftOrderModal({ gift, onClose }: GiftOrderModalProps) {
   const [quantity, setQuantity] = useState(1);
   const [username, setUsername] = useState("");
 
-  const totalUnitPrice = gift.telegramStarsPrice + serviceFeeStars;
+  const profitStars = gift.profitStars ?? 0;
+
+  const totalUnitPrice =
+    gift.sellPriceStars ?? gift.telegramStarsPrice + profitStars;
+
   const totalPrice = totalUnitPrice * quantity;
 
   const animationFile = gift.media.url
@@ -67,10 +66,7 @@ export default function GiftOrderModal({
   };
 
   return (
-    <div
-      className="gift-order-modal__overlay"
-      onClick={onClose}
-    >
+    <div className="gift-order-modal__overlay" onClick={onClose}>
       <section
         className="gift-order-modal"
         role="dialog"
@@ -101,13 +97,7 @@ export default function GiftOrderModal({
               )}
 
               {gift.media.type === "webm" && gift.media.url && (
-                <video
-                  src={gift.media.url}
-                  autoPlay
-                  muted
-                  loop
-                  playsInline
-                />
+                <video src={gift.media.url} autoPlay muted loop playsInline />
               )}
 
               {gift.media.type === "tgs" && (
@@ -154,30 +144,20 @@ export default function GiftOrderModal({
 
             <div className="gift-order-modal__price-row">
               <span>سود فروشگاه</span>
-              <strong>
-                {serviceFeeStars.toLocaleString("en-US")} ⭐
-              </strong>
+              <strong>{profitStars.toLocaleString("en-US")} ⭐</strong>
             </div>
 
             <div className="gift-order-modal__price-row gift-order-modal__price-row--total">
               <span>قیمت نهایی هر گیفت</span>
-              <strong>
-                {totalUnitPrice.toLocaleString("en-US")} ⭐
-              </strong>
+              <strong>{totalUnitPrice.toLocaleString("en-US")} ⭐</strong>
             </div>
 
             <div className="gift-order-modal__exchange">
-              {gift.prices?.toman && (
-                <span>{gift.prices.toman} تومان</span>
-              )}
+              {gift.prices?.toman && <span>{gift.prices.toman} تومان</span>}
 
-              {gift.prices?.usdt && (
-                <span>{gift.prices.usdt} USDT</span>
-              )}
+              {gift.prices?.usdt && <span>{gift.prices.usdt} USDT</span>}
 
-              {gift.prices?.gram && (
-                <span>{gift.prices.gram} TON</span>
-              )}
+              {gift.prices?.gram && <span>{gift.prices.gram} TON</span>}
 
               <button
                 type="button"
@@ -192,9 +172,7 @@ export default function GiftOrderModal({
           <div className="gift-order-modal__divider" />
 
           <div className="gift-order-modal__recipient">
-            <label htmlFor="gift-recipient">
-              یوزرنیم گیرنده
-            </label>
+            <label htmlFor="gift-recipient">یوزرنیم گیرنده</label>
 
             <input
               id="gift-recipient"
@@ -243,9 +221,7 @@ export default function GiftOrderModal({
 
           <div className="gift-order-modal__final-total">
             <span>مجموع سفارش</span>
-            <strong>
-              {totalPrice.toLocaleString("en-US")} ⭐
-            </strong>
+            <strong>{totalPrice.toLocaleString("en-US")} ⭐</strong>
           </div>
 
           <button

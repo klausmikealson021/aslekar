@@ -15,7 +15,8 @@ export type RegularGift = {
 
   telegramStarsPrice: number;
   convertStars?: number;
-  serviceFeeStars?: number;
+  profitStars?: number;
+  sellPriceStars?: number;
 
   prices?: {
     toman?: string;
@@ -94,7 +95,13 @@ export default function GiftCard({ gift }: GiftCardProps) {
 
           <div className="gift-card__telegram-price">
             <Star size={14} />
-            <span>{gift.telegramStarsPrice.toLocaleString("en-US")} Stars</span>
+            <span>
+              قیمت فروش:{" "}
+              {(gift.sellPriceStars ?? gift.telegramStarsPrice).toLocaleString(
+                "en-US",
+              )}{" "}
+              Stars
+            </span>
           </div>
 
           <div className="gift-card__details">
@@ -134,7 +141,6 @@ export default function GiftCard({ gift }: GiftCardProps) {
       {isOrderModalOpen && (
         <GiftOrderModal
           gift={gift}
-          serviceFeeStars={gift.serviceFeeStars ?? 0}
           onClose={() => setIsOrderModalOpen(false)}
         />
       )}
