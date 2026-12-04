@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import "./PremiumPopup.css";
 
 interface PremiumPopupProps {
+  sessionId: string | null;
   onClose: () => void;
 }
 

@@ -43,7 +43,7 @@ export default function HomePage({
       />
 
       <HeroSlider />
-      <ServicePanels />
+      <ServicePanels sessionId={sessionId} />
 
       <RegularGifts onViewAll={() => onNavigate("/regular-gifts")} />
 

@@ -1,4 +1,3 @@
-
 import "./Popups/ProductPopup.css";
 import { useState } from "react";
 import "./ServicePanels.css";
@@ -28,7 +27,11 @@ const services = [
   },
 ];
 
-export default function ServicePanels() {
+interface ServicePanelsProps {
+  sessionId: string | null;
+}
+
+export default function ServicePanels({ sessionId }: ServicePanelsProps) {
   const [activePopup, setActivePopup] = useState<string | null>(null);
 
   return (
@@ -72,11 +75,17 @@ export default function ServicePanels() {
       </section>
 
       {activePopup === "premium" && (
-        <PremiumPopup onClose={() => setActivePopup(null)} />
+        <PremiumPopup
+          sessionId={sessionId}
+          onClose={() => setActivePopup(null)}
+        />
       )}
 
       {activePopup === "stars" && (
-        <StarsPopup onClose={() => setActivePopup(null)} />
+        <StarsPopup
+          sessionId={sessionId}
+          onClose={() => setActivePopup(null)}
+        />
       )}
     </>
   );

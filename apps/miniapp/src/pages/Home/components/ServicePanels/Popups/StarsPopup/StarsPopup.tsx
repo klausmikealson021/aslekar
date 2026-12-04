@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import "./StarsPopup.css";
 
 interface StarsPopupProps {
+  sessionId: string | null;
   onClose: () => void;
 }
 
