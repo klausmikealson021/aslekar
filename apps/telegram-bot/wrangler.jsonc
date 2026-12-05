@@ -27,7 +27,7 @@
       "services": [
         {
           "binding": "API",
-          "service": "original-net-api",
+          "service": "original-net-api-production",
         },
       ],
     },

@@ -447,6 +447,29 @@ export const telegramMiniappUsers = sqliteTable(
       { mode: "boolean" }
     ),
 
+        // Telegram Bot subscriber tracking
+    botChatId: text("bot_chat_id"),
+
+    botStartedAt: integer("bot_started_at", {
+      mode: "timestamp_ms"
+    }),
+
+    botLastSeenAt: integer("bot_last_seen_at", {
+      mode: "timestamp_ms"
+    }),
+
+    botLastMessageAt: integer("bot_last_message_at", {
+      mode: "timestamp_ms"
+    }),
+
+    botBlockedAt: integer("bot_blocked_at", {
+      mode: "timestamp_ms"
+    }),
+
+    botStatus: text("bot_status", {
+      enum: ["not_started", "active", "blocked"]
+    }).notNull().default("not_started"),
+
     firstSeenAt: integer("first_seen_at", {
       mode: "timestamp_ms"
     }).notNull(),
