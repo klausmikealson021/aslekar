@@ -31,6 +31,7 @@ import {
 } from "drizzle-orm";
 
 type Bindings = {
+  TELEGRAM_BOT_API_SECRET: string;
   DB: D1Database;
   APP_ENV: "development" | "production";
   APP_NAME: string;
@@ -222,6 +223,30 @@ const sessionAuth = createMiddleware<{
   }
 });
 
+// Authenticate requests from the Telegram Bot Worker
+const telegramBotAuth = createMiddleware<{
+  Bindings: Bindings;
+}>(async (c, next) => {
+  const secret = c.env.TELEGRAM_BOT_API_SECRET;
+  const authorization = c.req.header("Authorization");
+
+  if (
+    !secret ||
+    !authorization ||
+    authorization !== `Bearer ${secret}`
+  ) {
+    return c.json(
+      {
+        success: false,
+        message: "Unauthorized",
+      },
+      401
+    );
+  }
+
+  await next();
+});
+
 // Generate a unique public ID for Telegram users
 function generatePublicId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(5));
@@ -245,6 +270,191 @@ app.use(
     maxAge: 86400,
   })
 );
+
+// Authenticate Telegram Bot Worker on internal API routes
+app.use("/internal/telegram-bot/*", telegramBotAuth);
+
+
+app.post("/internal/telegram-bot/receipts/validate", async (c) => {
+  try {
+    const body = await c.req.json<{
+      token?: string;
+      telegramUserId?: string | number;
+    }>();
+
+    const token = body.token?.trim();
+    const telegramUserId = String(body.telegramUserId ?? "").trim();
+
+    if (
+      !token ||
+      token.length > 256 ||
+      !/^[a-fA-F0-9]+$/.test(token) ||
+      !telegramUserId ||
+      !/^\d+$/.test(telegramUserId)
+    ) {
+      return c.json(
+        {
+          success: false,
+          message: "Invalid request"
+        },
+        400
+      );
+    }
+
+    // Hash the raw receipt token using SHA-256.
+    const tokenBuffer = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(token)
+    );
+
+    const tokenHash = Array.from(new Uint8Array(tokenBuffer))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+
+    const now = Date.now();
+
+    const result = await c.env.DB.prepare(`
+      SELECT
+        t.id AS receiptTokenId,
+        t.order_id AS orderId,
+        t.payment_id AS paymentId,
+        t.telegram_user_id AS telegramUserId,
+        t.expires_at AS tokenExpiresAt,
+        t.used_at AS usedAt,
+        t.revoked_at AS revokedAt,
+
+        o.order_number AS orderNumber,
+        o.status AS orderStatus,
+        o.currency_code AS orderCurrencyCode,
+        o.total_amount AS totalAmount,
+        o.expires_at AS orderExpiresAt,
+
+        p.status AS paymentStatus,
+        p.amount AS paymentAmount,
+        p.currency_code AS paymentCurrencyCode
+
+      FROM order_receipt_tokens t
+
+      INNER JOIN orders o
+        ON o.id = t.order_id
+
+      INNER JOIN payments p
+        ON p.id = t.payment_id
+
+      WHERE t.token_hash = ?
+        AND t.telegram_user_id = ?
+
+      LIMIT 1
+    `)
+      .bind(tokenHash, telegramUserId)
+      .first<{
+        receiptTokenId: string;
+        orderId: string;
+        paymentId: string;
+        telegramUserId: string;
+        tokenExpiresAt: number;
+        usedAt: number | null;
+        revokedAt: number | null;
+        orderNumber: string;
+        orderStatus: string;
+        orderCurrencyCode: string;
+        totalAmount: number;
+        orderExpiresAt: number | null;
+        paymentStatus: string;
+        paymentAmount: number;
+        paymentCurrencyCode: string;
+      }>();
+
+    if (!result) {
+      return c.json(
+        {
+          success: false,
+          message: "Invalid or unavailable receipt token"
+        },
+        404
+      );
+    }
+
+    if (
+      result.usedAt !== null ||
+      result.revokedAt !== null ||
+      result.tokenExpiresAt <= now
+    ) {
+      return c.json(
+        {
+          success: false,
+          message: "Receipt token has expired or is unavailable"
+        },
+        410
+      );
+    }
+
+    if (
+      result.orderStatus !== "pending_payment" ||
+      (result.orderExpiresAt !== null &&
+        result.orderExpiresAt <= now)
+    ) {
+      return c.json(
+        {
+          success: false,
+          message: "Order is not available for payment"
+        },
+        409
+      );
+    }
+
+    if (
+      result.paymentStatus !== "pending" &&
+      result.paymentStatus !== "rejected"
+    ) {
+      return c.json(
+        {
+          success: false,
+          message: "Payment is not available for receipt submission"
+        },
+        409
+      );
+    }
+
+    return c.json({
+      success: true,
+      data: {
+        order: {
+          id: result.orderId,
+          orderNumber: result.orderNumber,
+          status: result.orderStatus,
+          currencyCode: result.orderCurrencyCode,
+          totalAmount: result.totalAmount
+        },
+        payment: {
+          id: result.paymentId,
+          status: result.paymentStatus,
+          amount: result.paymentAmount,
+          currencyCode: result.paymentCurrencyCode
+        },
+        receiptToken: {
+          id: result.receiptTokenId,
+          expiresAt: result.tokenExpiresAt
+        }
+      }
+    });
+
+  } catch (error) {
+    console.error(
+      "Telegram receipt token validation failed:",
+      error
+    );
+
+    return c.json(
+      {
+        success: false,
+        message: "Internal server error"
+      },
+      500
+    );
+  }
+});
+
 
 // Health Check
 app.get("/health", (c) => {

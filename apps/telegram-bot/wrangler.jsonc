@@ -3,15 +3,13 @@
   "name": "original-net-telegram-bot",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-19",
-  "compatibility_flags": [
-    "nodejs_compat"
-  ],
+  "compatibility_flags": ["nodejs_compat"],
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "on-market-db-dev",
-      "database_id": "e3855226-bade-4936-959a-aa74a4d18f58"
-    }
+      "database_id": "e3855226-bade-4936-959a-aa74a4d18f58",
+    },
   ],
   "env": {
     "production": {
@@ -19,9 +17,12 @@
         {
           "binding": "DB",
           "database_name": "on-market-db-dev",
-          "database_id": "e3855226-bade-4936-959a-aa74a4d18f58"
-        }
-      ]
-    }
-  }
+          "database_id": "e3855226-bade-4936-959a-aa74a4d18f58",
+        },
+      ],
+      "vars": {
+        "API_BASE_URL": "https://original-net-api-production.mute-king-746a.workers.dev",
+      },
+    },
+  },
 }
