@@ -1,6 +1,13 @@
 ﻿
-import { Bot, InlineKeyboard, webhookCallback } from "grammy";
+import {
+  Bot,
+  InlineKeyboard,
+  webhookCallback,
+  type Context,
+} from "grammy";
+
 import { richBlocks } from "./core/messaging/blocks.js";
+
 import {
   buildRichMessage,
   replyRichMessage,
@@ -11,20 +18,22 @@ interface Env {
   WEBHOOK_SECRET: string;
   API_BASE_URL: string;
   TELEGRAM_BOT_API_SECRET: string;
+  RECEIPT_ARCHIVE_CHAT_ID: string;
 }
 
+interface ReceiptOrder {
+  id: string;
+  orderNumber: string;
+  status: string;
+  currencyCode: string;
+  totalAmount: number;
+}
 
 interface ReceiptValidationResponse {
   success: boolean;
   message?: string;
   data?: {
-    order: {
-      id: string;
-      orderNumber: string;
-      status: string;
-      currencyCode: string;
-      totalAmount: number;
-    };
+    order: ReceiptOrder;
     payment: {
       id: string;
       status: string;
@@ -37,6 +46,46 @@ interface ReceiptValidationResponse {
     };
   };
 }
+
+interface ReceiptPendingResponse {
+  success: boolean;
+  message?: string;
+  data?: {
+    pending: boolean;
+    expiresAt?: number;
+    order?: ReceiptOrder;
+    payment?: {
+      id: string;
+      status: string;
+      amount: number;
+      currencyCode: string;
+    };
+  };
+}
+
+interface ReceiptSubmitResponse {
+  success: boolean;
+  message?: string;
+}
+
+interface ArchivedTelegramMessage {
+  message_id: number;
+  photo?: Array<{
+    file_id: string;
+    file_unique_id: string;
+  }>;
+  document?: {
+    file_id: string;
+    file_unique_id: string;
+  };
+}
+
+type ArchiveSender = (
+  chatId: string,
+  caption: string,
+) => Promise<ArchivedTelegramMessage>;
+
+const MAX_RECEIPT_FILE_SIZE = 20 * 1024 * 1024;
 
 async function validateReceiptToken(
   env: Env,
@@ -71,97 +120,426 @@ async function validateReceiptToken(
   return result;
 }
 
+async function getPendingReceipt(
+  env: Env,
+  telegramUserId: string,
+): Promise<ReceiptPendingResponse> {
+  const response = await fetch(
+    `${env.API_BASE_URL}/internal/telegram-bot/receipts/pending`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${env.TELEGRAM_BOT_API_SECRET}`,
+      },
+      body: JSON.stringify({
+        telegramUserId,
+      }),
+    },
+  );
 
-function createBot(token: string, env: Env) {
-  const bot = new Bot(token);
+  const result =
+    (await response.json()) as ReceiptPendingResponse;
 
-  
-bot.command("start", async (ctx) => {
-  const startPayload = ctx.match.trim();
+  if (!response.ok) {
+    return {
+      success: false,
+      message: result.message ?? "Could not check receipt session.",
+    };
+  }
 
-  // Receipt deep link
-  if (startPayload.startsWith("receipt_")) {
-    const token = startPayload.slice("receipt_".length);
+  return result;
+}
 
-    if (!/^[a-fA-F0-9]{48}$/.test(token)) {
-      await ctx.reply("لینک رسید نامعتبر است یا ساختار درستی ندارد.");
-      return;
-    }
+async function submitReceipt(
+  env: Env,
+  telegramUserId: string,
+  fileId: string,
+  fileUniqueId: string,
+  archiveMessageId: number,
+): Promise<ReceiptSubmitResponse> {
+  const response = await fetch(
+    `${env.API_BASE_URL}/internal/telegram-bot/receipts/submit`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${env.TELEGRAM_BOT_API_SECRET}`,
+      },
+      body: JSON.stringify({
+        telegramUserId,
+        fileId,
+        fileUniqueId,
+        archiveChatId: env.RECEIPT_ARCHIVE_CHAT_ID,
+        archiveMessageId,
+      }),
+    },
+  );
 
-    if (!ctx.from) {
-      await ctx.reply("امکان شناسایی حساب تلگرام شما وجود ندارد.");
-      return;
-    }
+  const result =
+    (await response.json()) as ReceiptSubmitResponse;
 
-    await ctx.reply("در حال بررسی لینک سفارش شما...");
+  if (!response.ok) {
+    return {
+      success: false,
+      message: result.message ?? "Receipt submission failed.",
+    };
+  }
 
-    try {
-      const result = await validateReceiptToken(
-        env,
-        token,
-        String(ctx.from.id),
-      );
+  return result;
+}
 
-      if (!result.success || !result.data) {
-        await ctx.reply(
-          result.message ?? "این لینک معتبر نیست یا اعتبار آن به پایان رسیده است.",
-        );
-        return;
-      }
+async function processReceiptUpload(
+  ctx: Context,
+  env: Env,
+  mediaType: "photo" | "document",
+  sendToArchive: ArchiveSender,
+) {
+  if (!ctx.from || ctx.chat?.type !== "private") {
+    return;
+  }
 
-      await ctx.reply(
-        [
-          "✅ لینک سفارش با موفقیت تأیید شد.",
-          "",
-          `شماره سفارش: ${result.data.order.orderNumber}`,
-          "",
-          "سفارش شما شناسایی شد.",
-          "مرحله دریافت تصویر رسید در حال تکمیل است.",
-        ].join("\n"),
-      );
+  const telegramUserId = String(ctx.from.id);
 
-    } catch (error) {
-      console.error("Receipt validation request failed:", error);
+  let pending: ReceiptPendingResponse;
 
-      await ctx.reply(
-        "ارتباط با سامانه سفارش‌ها موقتاً برقرار نشد. لطفاً کمی بعد دوباره تلاش کنید.",
-      );
-    }
+  try {
+    pending = await getPendingReceipt(
+      env,
+      telegramUserId,
+    );
+  } catch (error) {
+    console.error("Pending receipt lookup failed:", error);
+
+    await ctx.reply(
+      "ارتباط با سامانه سفارش‌ها برقرار نشد. لطفاً کمی بعد دوباره تلاش کنید.",
+    );
 
     return;
   }
 
-  // Normal /start
-  const keyboard = new InlineKeyboard().url(
-    "ارتباط با پشتیبانی",
-    "https://t.me/mikealson_og",
-  );
+  if (
+    !pending.success ||
+    !pending.data?.pending ||
+    !pending.data.order
+  ) {
+    await ctx.reply(
+      "در حال حاضر سفارش فعالی برای دریافت رسید وجود ندارد.\n\nلطفاً از صفحه سفارش‌ها، لینک ارسال رسید را دوباره باز کنید.",
+    );
 
-  await ctx.reply("به اکوسیستم ORIGINAL NET خوش آمدید!", {
-    reply_markup: keyboard,
+    return;
+  }
+
+  if (!env.RECEIPT_ARCHIVE_CHAT_ID) {
+    console.error("Receipt archive chat ID is missing.");
+
+    await ctx.reply(
+      "سامانه دریافت رسید موقتاً در دسترس نیست.",
+    );
+
+    return;
+  }
+
+  let archivedMessage: ArchivedTelegramMessage | null = null;
+
+  try {
+    const orderNumber = pending.data.order.orderNumber;
+
+    const caption = [
+      "ORIGINAL NET | PAYMENT RECEIPT",
+      "",
+      `Order: ${orderNumber}`,
+      `Telegram User ID: ${telegramUserId}`,
+      `Media Type: ${mediaType}`,
+    ].join("\n");
+
+    archivedMessage = await sendToArchive(
+      env.RECEIPT_ARCHIVE_CHAT_ID,
+      caption,
+    );
+
+    const archivedMedia =
+      mediaType === "photo"
+        ? archivedMessage.photo?.[
+            archivedMessage.photo.length - 1
+          ]
+        : archivedMessage.document;
+
+    if (
+      !archivedMedia?.file_id ||
+      !archivedMedia.file_unique_id
+    ) {
+      throw new Error(
+        "Archived Telegram media metadata is missing.",
+      );
+    }
+
+    const result = await submitReceipt(
+      env,
+      telegramUserId,
+      archivedMedia.file_id,
+      archivedMedia.file_unique_id,
+      archivedMessage.message_id,
+    );
+
+    if (!result.success) {
+      throw new Error(
+        result.message ?? "Receipt submission failed.",
+      );
+    }
+
+    await ctx.reply(
+      [
+        "✅ رسید پرداخت با موفقیت دریافت شد.",
+        "",
+        `شماره سفارش: ${orderNumber}`,
+        "",
+        "رسید شما برای بررسی ثبت شد.",
+      ].join("\n"),
+    );
+
+  } catch (error) {
+    console.error("Receipt upload failed:", error);
+
+    if (archivedMessage) {
+      try {
+        await ctx.api.deleteMessage(
+          env.RECEIPT_ARCHIVE_CHAT_ID,
+          archivedMessage.message_id,
+        );
+      } catch (cleanupError) {
+        console.error(
+          "Could not remove archived receipt after failure:",
+          cleanupError,
+        );
+      }
+    }
+
+    await ctx.reply(
+      "ثبت رسید با مشکل مواجه شد. لطفاً کمی بعد دوباره تلاش کنید.",
+    );
+  }
+}
+
+function createBot(token: string, env: Env) {
+  const bot = new Bot(token);
+
+  // ==========================================
+  // START COMMAND
+  // ==========================================
+
+  bot.command("start", async (ctx) => {
+    const startPayload = ctx.match.trim();
+
+    if (startPayload.startsWith("receipt_")) {
+      const token = startPayload.slice(
+        "receipt_".length,
+      );
+
+      if (!/^[a-fA-F0-9]{48}$/.test(token)) {
+        await ctx.reply(
+          "لینک رسید نامعتبر است یا ساختار درستی ندارد.",
+        );
+
+        return;
+      }
+
+      if (!ctx.from || ctx.chat?.type !== "private") {
+        await ctx.reply(
+          "لطفاً لینک رسید را در گفتگوی خصوصی ربات باز کنید.",
+        );
+
+        return;
+      }
+
+      await ctx.reply(
+        "در حال بررسی لینک سفارش شما...",
+      );
+
+      try {
+        const result = await validateReceiptToken(
+          env,
+          token,
+          String(ctx.from.id),
+        );
+
+        if (!result.success || !result.data) {
+          await ctx.reply(
+            result.message ??
+              "این لینک معتبر نیست یا اعتبار آن به پایان رسیده است.",
+          );
+
+          return;
+        }
+
+        await ctx.reply(
+          [
+            "✅ لینک سفارش تأیید شد.",
+            "",
+            `شماره سفارش: ${result.data.order.orderNumber}`,
+            "",
+            "اکنون تصویر رسید پرداخت یا فایل PDF آن را ارسال کنید.",
+            "",
+            "پس از دریافت، رسید به‌صورت خودکار در سامانه ثبت می‌شود.",
+          ].join("\n"),
+        );
+
+      } catch (error) {
+        console.error(
+          "Receipt validation request failed:",
+          error,
+        );
+
+        await ctx.reply(
+          "ارتباط با سامانه سفارش‌ها موقتاً برقرار نشد. لطفاً کمی بعد دوباره تلاش کنید.",
+        );
+      }
+
+      return;
+    }
+
+    const keyboard = new InlineKeyboard().url(
+      "ارتباط با پشتیبانی",
+      "https://t.me/mikealson_og",
+    );
+
+    await ctx.reply(
+      "به اکوسیستم ORIGINAL NET خوش آمدید!",
+      {
+        reply_markup: keyboard,
+      },
+    );
   });
-});
 
+  // ==========================================
+  // PHOTO RECEIPT
+  // ==========================================
+
+  bot.on("message:photo", async (ctx) => {
+    const photos = ctx.message.photo;
+    const photo = photos[photos.length - 1];
+
+    if (!photo) {
+      await ctx.reply(
+        "تصویر ارسالی معتبر نیست. لطفاً دوباره ارسال کنید.",
+      );
+
+      return;
+    }
+
+    if (
+      typeof photo.file_size === "number" &&
+      photo.file_size > MAX_RECEIPT_FILE_SIZE
+    ) {
+      await ctx.reply(
+        "حجم تصویر رسید بیش از حد مجاز است. لطفاً تصویر کوچک‌تری ارسال کنید.",
+      );
+
+      return;
+    }
+
+    await processReceiptUpload(
+      ctx,
+      env,
+      "photo",
+      (chatId, caption) =>
+        ctx.api.sendPhoto(
+          chatId,
+          photo.file_id,
+          { caption },
+        ),
+    );
+  });
+
+  // ==========================================
+  // DOCUMENT RECEIPT
+  // ==========================================
+
+  bot.on("message:document", async (ctx) => {
+    const document = ctx.message.document;
+
+    const mimeType =
+      document.mime_type?.toLowerCase() ?? "";
+
+    const isAllowedType =
+      mimeType.startsWith("image/") ||
+      mimeType === "application/pdf";
+
+    if (!isAllowedType) {
+      await ctx.reply(
+        "فقط فایل تصویری یا PDF برای رسید پرداخت پذیرفته می‌شود.",
+      );
+
+      return;
+    }
+
+    if (
+      typeof document.file_size === "number" &&
+      document.file_size > MAX_RECEIPT_FILE_SIZE
+    ) {
+      await ctx.reply(
+        "حجم فایل رسید بیش از حد مجاز است. حداکثر حجم مجاز ۲۰ مگابایت است.",
+      );
+
+      return;
+    }
+
+    await processReceiptUpload(
+      ctx,
+      env,
+      "document",
+      (chatId, caption) =>
+        ctx.api.sendDocument(
+          chatId,
+          document.file_id,
+          { caption },
+        ),
+    );
+  });
+
+  // ==========================================
+  // RICH MESSAGE TEST
+  // ==========================================
 
   bot.command("rich_test", async (ctx) => {
     const message = buildRichMessage([
       richBlocks.heading("آزمایش پیام Rich", 1),
-      richBlocks.paragraph("این پیام برای بررسی قابلیت‌های قالب‌بندی تلگرام است."),
+
+      richBlocks.paragraph(
+        "این پیام برای بررسی قابلیت‌های قالب‌بندی تلگرام است.",
+      ),
+
       richBlocks.divider(),
-      richBlocks.quote("این یک نقل‌قول آزمایشی است."),
-      richBlocks.expandableQuote("این یک نقل‌قول بازشونده آزمایشی است."),
-      richBlocks.pullQuote("این یک نقل‌قول برجسته آزمایشی است."),
+
+      richBlocks.quote(
+        "این یک نقل‌قول آزمایشی است.",
+      ),
+
+      richBlocks.expandableQuote(
+        "این یک نقل‌قول بازشونده آزمایشی است.",
+      ),
+
+      richBlocks.pullQuote(
+        "این یک نقل‌قول برجسته آزمایشی است.",
+      ),
+
       richBlocks.formula("a + b = c"),
+
       richBlocks.list([
         {
           label: "قابلیت اول",
-          blocks: [richBlocks.paragraph("متن آزمایشی اول")],
+          blocks: [
+            richBlocks.paragraph("متن آزمایشی اول"),
+          ],
         },
         {
           label: "قابلیت دوم",
-          blocks: [richBlocks.paragraph("متن آزمایشی دوم")],
+          blocks: [
+            richBlocks.paragraph("متن آزمایشی دوم"),
+          ],
         },
       ]),
+
       richBlocks.table([
         [
           { text: "عنوان", isHeader: true },
@@ -172,6 +550,7 @@ bot.command("start", async (ctx) => {
           { text: "آزمایشی" },
         ],
       ]),
+
       richBlocks.footer("پایان آزمایش"),
     ]);
 
@@ -181,10 +560,19 @@ bot.command("start", async (ctx) => {
   return bot;
 }
 
+// ==========================================
+// CLOUDFLARE WORKER
+// ==========================================
+
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(
+    request: Request,
+    env: Env,
+  ): Promise<Response> {
     if (request.method === "GET") {
-      return new Response("ORIGINAL NET Telegram Bot is running.");
+      return new Response(
+        "ORIGINAL NET Telegram Bot is running.",
+      );
     }
 
     if (request.method !== "POST") {
@@ -194,15 +582,17 @@ export default {
     }
 
     if (
-  !env.BOT_TOKEN ||
-  !env.WEBHOOK_SECRET ||
-  !env.API_BASE_URL ||
-  !env.TELEGRAM_BOT_API_SECRET
-) {
-  return new Response("Bot configuration is incomplete.", {
-    status: 500,
-  });
-}
+      !env.BOT_TOKEN ||
+      !env.WEBHOOK_SECRET ||
+      !env.API_BASE_URL ||
+      !env.TELEGRAM_BOT_API_SECRET ||
+      !env.RECEIPT_ARCHIVE_CHAT_ID
+    ) {
+      return new Response(
+        "Bot configuration is incomplete.",
+        { status: 500 },
+      );
+    }
 
     const receivedSecret = request.headers.get(
       "X-Telegram-Bot-Api-Secret-Token",
@@ -214,8 +604,15 @@ export default {
       });
     }
 
-    const bot = createBot(env.BOT_TOKEN, env);
-    const handleUpdate = webhookCallback(bot, "cloudflare-mod");
+    const bot = createBot(
+      env.BOT_TOKEN,
+      env,
+    );
+
+    const handleUpdate = webhookCallback(
+      bot,
+      "cloudflare-mod",
+    );
 
     return handleUpdate(request);
   },
