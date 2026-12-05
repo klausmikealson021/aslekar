@@ -16,7 +16,9 @@ import {
 interface Env {
   BOT_TOKEN: string;
   WEBHOOK_SECRET: string;
-  API_BASE_URL: string;
+  API: {
+    fetch: (request: Request | string, init?: RequestInit) => Promise<Response>;
+  };
   TELEGRAM_BOT_API_SECRET: string;
   RECEIPT_ARCHIVE_CHAT_ID: string;
 }
@@ -92,8 +94,8 @@ async function validateReceiptToken(
   token: string,
   telegramUserId: string,
 ): Promise<ReceiptValidationResponse> {
-  const response = await fetch(
-    `${env.API_BASE_URL}/internal/telegram-bot/receipts/validate`,
+  const response = await env.API.fetch(
+  "https://api.internal/internal/telegram-bot/receipts/validate",
     {
       method: "POST",
       headers: {
@@ -124,8 +126,8 @@ async function getPendingReceipt(
   env: Env,
   telegramUserId: string,
 ): Promise<ReceiptPendingResponse> {
-  const response = await fetch(
-    `${env.API_BASE_URL}/internal/telegram-bot/receipts/pending`,
+  const response = await env.API.fetch(
+  "https://api.internal/internal/telegram-bot/receipts/pending",
     {
       method: "POST",
       headers: {
@@ -158,8 +160,8 @@ async function submitReceipt(
   fileUniqueId: string,
   archiveMessageId: number,
 ): Promise<ReceiptSubmitResponse> {
-  const response = await fetch(
-    `${env.API_BASE_URL}/internal/telegram-bot/receipts/submit`,
+  const response = await env.API.fetch(
+  "https://api.internal/internal/telegram-bot/receipts/submit",
     {
       method: "POST",
       headers: {
@@ -584,7 +586,6 @@ export default {
     if (
       !env.BOT_TOKEN ||
       !env.WEBHOOK_SECRET ||
-      !env.API_BASE_URL ||
       !env.TELEGRAM_BOT_API_SECRET ||
       !env.RECEIPT_ARCHIVE_CHAT_ID
     ) {
