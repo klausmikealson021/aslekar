@@ -2841,8 +2841,21 @@ app.post("/api/orders", async (c) => {
 });
 
 
-app.post("/api/orders/:orderId/receipt-link", async (c) => {
-  const session = c.get("session");
+app.post(
+  "/api/orders/:orderId/receipt-link",
+  sessionAuth,
+  async (c) => {
+    const session = c.get("session");
+
+    if (!session) {
+      return c.json(
+        {
+          success: false,
+          message: "Authentication required",
+        },
+        401
+      );
+    }
   const orderId = c.req.param("orderId");
 
   const botUsername = c.env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, "");
