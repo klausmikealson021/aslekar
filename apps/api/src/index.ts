@@ -274,7 +274,11 @@ app.use(
 // Authenticate Telegram Bot Worker on internal API routes
 app.use("/internal/telegram-bot/*", telegramBotAuth);
 
+// ==========================================
+// TELEGRAM RECEIPT UPLOAD API
+// ==========================================
 
+// 1. اعتبارسنجی توکن و ایجاد وضعیت انتظار پایدار
 app.post("/internal/telegram-bot/receipts/validate", async (c) => {
   try {
     const body = await c.req.json<{
@@ -287,27 +291,21 @@ app.post("/internal/telegram-bot/receipts/validate", async (c) => {
 
     if (
       !token ||
-      token.length > 256 ||
-      !/^[a-fA-F0-9]+$/.test(token) ||
-      !telegramUserId ||
+      !/^[a-fA-F0-9]{48}$/.test(token) ||
       !/^\d+$/.test(telegramUserId)
     ) {
       return c.json(
-        {
-          success: false,
-          message: "Invalid request"
-        },
+        { success: false, message: "Invalid request" },
         400
       );
     }
 
-    // Hash the raw receipt token using SHA-256.
-    const tokenBuffer = await crypto.subtle.digest(
+    const digest = await crypto.subtle.digest(
       "SHA-256",
       new TextEncoder().encode(token)
     );
 
-    const tokenHash = Array.from(new Uint8Array(tokenBuffer))
+    const tokenHash = Array.from(new Uint8Array(digest))
       .map((byte) => byte.toString(16).padStart(2, "0"))
       .join("");
 
@@ -331,7 +329,8 @@ app.post("/internal/telegram-bot/receipts/validate", async (c) => {
 
         p.status AS paymentStatus,
         p.amount AS paymentAmount,
-        p.currency_code AS paymentCurrencyCode
+        p.currency_code AS paymentCurrencyCode,
+        p.proof_file_key AS proofFileKey
 
       FROM order_receipt_tokens t
 
@@ -343,6 +342,8 @@ app.post("/internal/telegram-bot/receipts/validate", async (c) => {
 
       WHERE t.token_hash = ?
         AND t.telegram_user_id = ?
+        AND p.telegram_user_id = o.telegram_user_id
+        AND p.order_id = o.id
 
       LIMIT 1
     `)
@@ -363,14 +364,12 @@ app.post("/internal/telegram-bot/receipts/validate", async (c) => {
         paymentStatus: string;
         paymentAmount: number;
         paymentCurrencyCode: string;
+        proofFileKey: string | null;
       }>();
 
     if (!result) {
       return c.json(
-        {
-          success: false,
-          message: "Invalid or unavailable receipt token"
-        },
+        { success: false, message: "Invalid receipt token" },
         404
       );
     }
@@ -381,24 +380,20 @@ app.post("/internal/telegram-bot/receipts/validate", async (c) => {
       result.tokenExpiresAt <= now
     ) {
       return c.json(
-        {
-          success: false,
-          message: "Receipt token has expired or is unavailable"
-        },
+        { success: false, message: "Receipt token expired or unavailable" },
         410
       );
     }
 
     if (
       result.orderStatus !== "pending_payment" ||
-      (result.orderExpiresAt !== null &&
-        result.orderExpiresAt <= now)
+      (
+        result.orderExpiresAt !== null &&
+        result.orderExpiresAt <= now
+      )
     ) {
       return c.json(
-        {
-          success: false,
-          message: "Order is not available for payment"
-        },
+        { success: false, message: "Order is not available for payment" },
         409
       );
     }
@@ -408,13 +403,54 @@ app.post("/internal/telegram-bot/receipts/validate", async (c) => {
       result.paymentStatus !== "rejected"
     ) {
       return c.json(
-        {
-          success: false,
-          message: "Payment is not available for receipt submission"
-        },
+        { success: false, message: "Payment is not available" },
         409
       );
     }
+
+    if (result.proofFileKey !== null) {
+      return c.json(
+        { success: false, message: "A receipt has already been submitted" },
+        409
+      );
+    }
+
+    const pendingExpiresAt = Math.min(
+      result.tokenExpiresAt,
+      result.orderExpiresAt ?? result.tokenExpiresAt
+    );
+
+    await c.env.DB.prepare(`
+      INSERT INTO telegram_bot_pending_receipts (
+        id,
+        receipt_token_id,
+        payment_id,
+        order_id,
+        telegram_user_id,
+        expires_at,
+        created_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+
+      ON CONFLICT(telegram_user_id)
+      DO UPDATE SET
+        id = excluded.id,
+        receipt_token_id = excluded.receipt_token_id,
+        payment_id = excluded.payment_id,
+        order_id = excluded.order_id,
+        expires_at = excluded.expires_at,
+        created_at = excluded.created_at
+    `)
+      .bind(
+        crypto.randomUUID(),
+        result.receiptTokenId,
+        result.paymentId,
+        result.orderId,
+        telegramUserId,
+        pendingExpiresAt,
+        now
+      )
+      .run();
 
     return c.json({
       success: true,
@@ -434,27 +470,554 @@ app.post("/internal/telegram-bot/receipts/validate", async (c) => {
         },
         receiptToken: {
           id: result.receiptTokenId,
-          expiresAt: result.tokenExpiresAt
+          expiresAt: pendingExpiresAt
         }
       }
     });
 
   } catch (error) {
-    console.error(
-      "Telegram receipt token validation failed:",
-      error
-    );
+    console.error("Telegram receipt validation failed:", error);
 
     return c.json(
-      {
-        success: false,
-        message: "Internal server error"
-      },
+      { success: false, message: "Internal server error" },
       500
     );
   }
 });
 
+
+// 2. دریافت وضعیت انتظار رسید بدون نیاز به توکن
+app.post("/internal/telegram-bot/receipts/pending", async (c) => {
+  try {
+    const body = await c.req.json<{
+      telegramUserId?: string | number;
+    }>();
+
+    const telegramUserId = String(body.telegramUserId ?? "").trim();
+
+    if (!/^\d+$/.test(telegramUserId)) {
+      return c.json(
+        { success: false, message: "Invalid Telegram user ID" },
+        400
+      );
+    }
+
+    const now = Date.now();
+
+    const pending = await c.env.DB.prepare(`
+      SELECT
+        pending.payment_id AS paymentId,
+        pending.order_id AS orderId,
+        pending.expires_at AS pendingExpiresAt,
+
+        t.id AS receiptTokenId,
+        t.expires_at AS tokenExpiresAt,
+        t.used_at AS usedAt,
+        t.revoked_at AS revokedAt,
+
+        p.status AS paymentStatus,
+        p.amount AS paymentAmount,
+        p.currency_code AS paymentCurrencyCode,
+        p.proof_file_key AS proofFileKey,
+
+        o.order_number AS orderNumber,
+        o.status AS orderStatus,
+        o.currency_code AS orderCurrencyCode,
+        o.total_amount AS totalAmount,
+        o.expires_at AS orderExpiresAt
+
+      FROM telegram_bot_pending_receipts pending
+
+      INNER JOIN order_receipt_tokens t
+        ON t.id = pending.receipt_token_id
+
+      INNER JOIN payments p
+        ON p.id = pending.payment_id
+
+      INNER JOIN orders o
+        ON o.id = pending.order_id
+
+      WHERE pending.telegram_user_id = ?
+        AND pending.expires_at > ?
+        AND t.telegram_user_id = pending.telegram_user_id
+        AND t.payment_id = pending.payment_id
+        AND t.order_id = pending.order_id
+        AND p.telegram_user_id = pending.telegram_user_id
+        AND p.order_id = pending.order_id
+
+      LIMIT 1
+    `)
+      .bind(telegramUserId, now)
+      .first<{
+        paymentId: string;
+        orderId: string;
+        pendingExpiresAt: number;
+        receiptTokenId: string;
+        tokenExpiresAt: number;
+        usedAt: number | null;
+        revokedAt: number | null;
+        paymentStatus: string;
+        paymentAmount: number;
+        paymentCurrencyCode: string;
+        proofFileKey: string | null;
+        orderNumber: string;
+        orderStatus: string;
+        orderCurrencyCode: string;
+        totalAmount: number;
+        orderExpiresAt: number | null;
+      }>();
+
+    if (!pending) {
+      return c.json({
+        success: true,
+        data: {
+          pending: false
+        }
+      });
+    }
+
+    const unavailable =
+      pending.usedAt !== null ||
+      pending.revokedAt !== null ||
+      pending.tokenExpiresAt <= now ||
+      pending.pendingExpiresAt <= now ||
+      pending.orderStatus !== "pending_payment" ||
+      (
+        pending.orderExpiresAt !== null &&
+        pending.orderExpiresAt <= now
+      ) ||
+      (
+        pending.paymentStatus !== "pending" &&
+        pending.paymentStatus !== "rejected"
+      ) ||
+      pending.proofFileKey !== null;
+
+    if (unavailable) {
+      await c.env.DB.prepare(`
+        DELETE FROM telegram_bot_pending_receipts
+        WHERE receipt_token_id = ?
+          AND telegram_user_id = ?
+      `)
+        .bind(pending.receiptTokenId, telegramUserId)
+        .run();
+
+      return c.json({
+        success: true,
+        data: {
+          pending: false
+        }
+      });
+    }
+
+    return c.json({
+      success: true,
+      data: {
+        pending: true,
+        expiresAt: pending.pendingExpiresAt,
+        order: {
+          id: pending.orderId,
+          orderNumber: pending.orderNumber,
+          status: pending.orderStatus,
+          currencyCode: pending.orderCurrencyCode,
+          totalAmount: pending.totalAmount
+        },
+        payment: {
+          id: pending.paymentId,
+          status: pending.paymentStatus,
+          amount: pending.paymentAmount,
+          currencyCode: pending.paymentCurrencyCode
+        }
+      }
+    });
+
+  } catch (error) {
+    console.error("Telegram pending receipt lookup failed:", error);
+
+    return c.json(
+      { success: false, message: "Internal server error" },
+      500
+    );
+  }
+});
+
+
+// 3. ثبت نهایی رسید آرشیوشده در تلگرام
+// در این مسیر دیگر توکن خام دریافت نمی‌شود.
+app.post("/internal/telegram-bot/receipts/submit", async (c) => {
+  try {
+    const body = await c.req.json<{
+      telegramUserId?: string | number;
+      fileId?: string;
+      fileUniqueId?: string;
+      archiveChatId?: string | number;
+      archiveMessageId?: number;
+    }>();
+
+    const telegramUserId = String(body.telegramUserId ?? "").trim();
+    const fileId = body.fileId?.trim();
+    const fileUniqueId = body.fileUniqueId?.trim();
+    const archiveChatId = String(body.archiveChatId ?? "").trim();
+    const archiveMessageId = body.archiveMessageId;
+
+    if (
+      !/^\d+$/.test(telegramUserId) ||
+      !fileId ||
+      fileId.length > 512 ||
+      !fileUniqueId ||
+      fileUniqueId.length > 256 ||
+      !/^-?\d+$/.test(archiveChatId) ||
+      typeof archiveMessageId !== "number" ||
+      !Number.isSafeInteger(archiveMessageId) ||
+      archiveMessageId <= 0
+    ) {
+      return c.json(
+        { success: false, message: "Invalid receipt submission" },
+        400
+      );
+    }
+
+    const now = Date.now();
+
+    const pending = await c.env.DB.prepare(`
+      SELECT
+        pending.receipt_token_id AS tokenId,
+        pending.payment_id AS paymentId,
+        pending.order_id AS orderId,
+
+        t.expires_at AS tokenExpiresAt,
+        t.used_at AS usedAt,
+        t.revoked_at AS revokedAt,
+
+        p.status AS paymentStatus,
+        p.proof_file_key AS proofFileKey,
+
+        o.status AS orderStatus,
+        o.expires_at AS orderExpiresAt
+
+      FROM telegram_bot_pending_receipts pending
+
+      INNER JOIN order_receipt_tokens t
+        ON t.id = pending.receipt_token_id
+
+      INNER JOIN payments p
+        ON p.id = pending.payment_id
+
+      INNER JOIN orders o
+        ON o.id = pending.order_id
+
+      WHERE pending.telegram_user_id = ?
+        AND pending.expires_at > ?
+        AND t.telegram_user_id = pending.telegram_user_id
+        AND t.payment_id = pending.payment_id
+        AND t.order_id = pending.order_id
+        AND p.telegram_user_id = pending.telegram_user_id
+        AND p.order_id = pending.order_id
+
+      LIMIT 1
+    `)
+      .bind(telegramUserId, now)
+      .first<{
+        tokenId: string;
+        paymentId: string;
+        orderId: string;
+        tokenExpiresAt: number;
+        usedAt: number | null;
+        revokedAt: number | null;
+        paymentStatus: string;
+        proofFileKey: string | null;
+        orderStatus: string;
+        orderExpiresAt: number | null;
+      }>();
+
+    if (!pending) {
+      return c.json(
+        { success: false, message: "No active receipt upload session" },
+        404
+      );
+    }
+
+    if (
+      pending.usedAt !== null ||
+      pending.revokedAt !== null ||
+      pending.tokenExpiresAt <= now ||
+      pending.orderStatus !== "pending_payment" ||
+      (
+        pending.orderExpiresAt !== null &&
+        pending.orderExpiresAt <= now
+      )
+    ) {
+      return c.json(
+        { success: false, message: "Receipt session expired or unavailable" },
+        410
+      );
+    }
+
+    if (
+      pending.paymentStatus !== "pending" &&
+      pending.paymentStatus !== "rejected"
+    ) {
+      return c.json(
+        { success: false, message: "Payment cannot accept a receipt" },
+        409
+      );
+    }
+
+    if (pending.proofFileKey !== null) {
+      return c.json(
+        { success: false, message: "A receipt has already been submitted" },
+        409
+      );
+    }
+
+    // تمام شرایط مهم در خود SQL نیز دوباره بررسی می‌شوند.
+    // D1 batch عملیات زیر را در یک تراکنش اجرا می‌کند.
+    await c.env.DB.batch([
+      // ثبت اطلاعات رسید و تغییر وضعیت پرداخت
+      c.env.DB.prepare(`
+        UPDATE payments
+
+        SET
+          status = 'submitted',
+          proof_file_key = ?,
+          proof_file_unique_id = ?,
+          proof_telegram_chat_id = ?,
+          proof_telegram_message_id = ?,
+          proof_telegram_user_id = ?,
+          proof_received_at = ?,
+          updated_at = ?
+
+        WHERE id = ?
+          AND telegram_user_id = ?
+          AND status IN ('pending', 'rejected')
+          AND proof_file_key IS NULL
+
+          AND EXISTS (
+            SELECT 1
+
+            FROM telegram_bot_pending_receipts pending
+
+            INNER JOIN order_receipt_tokens t
+              ON t.id = pending.receipt_token_id
+
+            INNER JOIN orders o
+              ON o.id = pending.order_id
+
+            WHERE pending.receipt_token_id = ?
+              AND pending.telegram_user_id = ?
+              AND pending.payment_id = payments.id
+              AND pending.order_id = o.id
+              AND pending.expires_at > ?
+
+              AND t.telegram_user_id = ?
+              AND t.payment_id = payments.id
+              AND t.order_id = o.id
+              AND t.used_at IS NULL
+              AND t.revoked_at IS NULL
+              AND t.expires_at > ?
+
+              AND o.status = 'pending_payment'
+              AND (
+                o.expires_at IS NULL
+                OR o.expires_at > ?
+              )
+          )
+      `).bind(
+        fileId,
+        fileUniqueId,
+        archiveChatId,
+        archiveMessageId,
+        telegramUserId,
+        now,
+        now,
+        pending.paymentId,
+        telegramUserId,
+        pending.tokenId,
+        telegramUserId,
+        now,
+        telegramUserId,
+        now,
+        now
+      ),
+
+      // مصرف یک‌باره توکن فقط پس از ثبت موفق رسید
+      c.env.DB.prepare(`
+        UPDATE order_receipt_tokens
+
+        SET used_at = ?
+
+        WHERE id = ?
+          AND telegram_user_id = ?
+          AND used_at IS NULL
+          AND revoked_at IS NULL
+          AND expires_at > ?
+
+          AND EXISTS (
+            SELECT 1
+
+            FROM payments p
+
+            INNER JOIN orders o
+              ON o.id = p.order_id
+
+            WHERE p.id = ?
+              AND p.status = 'submitted'
+              AND p.proof_file_key = ?
+              AND p.proof_file_unique_id = ?
+              AND p.proof_telegram_user_id = ?
+              AND o.status = 'pending_payment'
+              AND (
+                o.expires_at IS NULL
+                OR o.expires_at > ?
+              )
+          )
+      `).bind(
+        now,
+        pending.tokenId,
+        telegramUserId,
+        now,
+        pending.paymentId,
+        fileId,
+        fileUniqueId,
+        telegramUserId,
+        now
+      ),
+
+      // ثبت رویداد پرداخت
+      c.env.DB.prepare(`
+        INSERT INTO payment_events (
+          id,
+          payment_id,
+          event_type,
+          previous_status,
+          new_status,
+          description,
+          metadata,
+          created_at
+        )
+
+        SELECT
+          ?,
+          ?,
+          'receipt_submitted',
+          ?,
+          'submitted',
+          'Receipt image archived in Telegram',
+          ?,
+          ?
+
+        WHERE EXISTS (
+          SELECT 1
+
+          FROM order_receipt_tokens t
+
+          INNER JOIN payments p
+            ON p.id = t.payment_id
+
+          WHERE t.id = ?
+            AND t.used_at = ?
+            AND p.status = 'submitted'
+            AND p.proof_file_key = ?
+            AND p.proof_file_unique_id = ?
+        )
+      `).bind(
+        crypto.randomUUID(),
+        pending.paymentId,
+        pending.paymentStatus,
+        JSON.stringify({
+          archiveChatId,
+          archiveMessageId,
+          fileUniqueId
+        }),
+        now,
+        pending.tokenId,
+        now,
+        fileId,
+        fileUniqueId
+      ),
+
+      // حذف وضعیت انتظار پس از مصرف موفق توکن
+      c.env.DB.prepare(`
+        DELETE FROM telegram_bot_pending_receipts
+
+        WHERE receipt_token_id = ?
+          AND telegram_user_id = ?
+
+          AND EXISTS (
+            SELECT 1
+            FROM order_receipt_tokens t
+
+            WHERE t.id = ?
+              AND t.used_at = ?
+          )
+      `).bind(
+        pending.tokenId,
+        telegramUserId,
+        pending.tokenId,
+        now
+      )
+    ]);
+
+    // تأیید نهایی نتیجه ثبت در دیتابیس
+    const confirmed = await c.env.DB.prepare(`
+      SELECT
+        p.status AS status,
+        p.proof_file_key AS proofFileKey,
+        p.proof_file_unique_id AS proofFileUniqueId,
+        p.proof_telegram_user_id AS proofTelegramUserId,
+        t.used_at AS tokenUsedAt
+
+      FROM payments p
+
+      INNER JOIN order_receipt_tokens t
+        ON t.payment_id = p.id
+
+      WHERE p.id = ?
+        AND t.id = ?
+    `)
+      .bind(pending.paymentId, pending.tokenId)
+      .first<{
+        status: string;
+        proofFileKey: string | null;
+        proofFileUniqueId: string | null;
+        proofTelegramUserId: string | null;
+        tokenUsedAt: number | null;
+      }>();
+
+    if (
+      confirmed?.status !== "submitted" ||
+      confirmed.proofFileKey !== fileId ||
+      confirmed.proofFileUniqueId !== fileUniqueId ||
+      confirmed.proofTelegramUserId !== telegramUserId ||
+      confirmed.tokenUsedAt !== now
+    ) {
+      return c.json(
+        {
+          success: false,
+          message: "Receipt submission could not be completed"
+        },
+        409
+      );
+    }
+
+    return c.json({
+      success: true,
+      message: "Receipt submitted successfully",
+      data: {
+        paymentId: pending.paymentId,
+        orderId: pending.orderId,
+        status: "submitted"
+      }
+    });
+
+  } catch (error) {
+    console.error("Telegram receipt submission failed:", error);
+
+    return c.json(
+      { success: false, message: "Internal server error" },
+      500
+    );
+  }
+});
 
 // Health Check
 app.get("/health", (c) => {

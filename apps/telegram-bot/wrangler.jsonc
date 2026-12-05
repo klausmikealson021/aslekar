@@ -22,6 +22,7 @@
       ],
       "vars": {
         "API_BASE_URL": "https://original-net-api-production.mute-king-746a.workers.dev",
+        "RECEIPT_ARCHIVE_CHAT_ID": "-1003825408410",
       },
     },
   },

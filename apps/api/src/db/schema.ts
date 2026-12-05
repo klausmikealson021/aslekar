@@ -1738,6 +1738,50 @@ export const orderReceiptTokens = sqliteTable(
   ]
 );
 
+// وضعیت پایدار انتظار دریافت تصویر رسید در ربات تلگرام
+export const telegramBotPendingReceipts = sqliteTable(
+  "telegram_bot_pending_receipts",
+  {
+    id: text("id").primaryKey(),
+
+    receiptTokenId: text("receipt_token_id")
+      .notNull()
+      .references(() => orderReceiptTokens.id),
+
+    paymentId: text("payment_id")
+      .notNull()
+      .references(() => payments.id),
+
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id),
+
+    telegramUserId: text("telegram_user_id")
+      .notNull()
+      .references(() => telegramMiniappUsers.telegramUserId),
+
+    expiresAt: integer("expires_at", {
+      mode: "timestamp_ms"
+    }).notNull(),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms"
+    }).notNull()
+  },
+  (table) => [
+    uniqueIndex("telegram_bot_pending_receipts_token_unique")
+      .on(table.receiptTokenId),
+
+    uniqueIndex("telegram_bot_pending_receipts_user_unique")
+      .on(table.telegramUserId),
+
+    index("telegram_bot_pending_receipts_expiry_idx")
+      .on(table.expiresAt),
+
+    index("telegram_bot_pending_receipts_payment_idx")
+      .on(table.paymentId)
+  ]
+);
 
 // 33. رویدادهای پرداخت و تغییر وضعیت آن
 export const paymentEvents = sqliteTable(
