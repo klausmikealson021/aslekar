@@ -2186,6 +2186,7 @@ type CreateOrderBody = {
 };
 
 app.use("/api/orders", sessionAuth);
+app.use("/api/orders/*", sessionAuth);
 
 app.post("/api/orders", async (c) => {
   const session = c.get("session");
