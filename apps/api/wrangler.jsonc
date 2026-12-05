@@ -1,41 +1,40 @@
-
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "original-net-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-19",
-  "compatibility_flags": [
-    "nodejs_compat"
-  ],
+  "compatibility_flags": ["nodejs_compat"],
   "env": {
     "production": {
       "triggers": {
-  "crons": ["0 */3 * * *"]
-},
+        "crons": ["0 */3 * * *"],
+      },
       "vars": {
         "APP_ENV": "production",
         "APP_NAME": "Original Net API",
-        "OWNER_TELEGRAM_ID": "6006974147"
+        "OWNER_TELEGRAM_ID": "6006974147",
+        "TELEGRAM_BOT_USERNAME": "Opuploadbot",
       },
       "d1_databases": [
         {
           "binding": "DB",
           "database_name": "on-market-db-dev",
-          "database_id": "e3855226-bade-4936-959a-aa74a4d18f58"
-        }
-      ]
-    }
+          "database_id": "e3855226-bade-4936-959a-aa74a4d18f58",
+        },
+      ],
+    },
   },
   "vars": {
     "APP_ENV": "development",
     "APP_NAME": "Original Net API",
-    "OWNER_TELEGRAM_ID": "6006974147"
+    "OWNER_TELEGRAM_ID": "6006974147",
+    "TELEGRAM_BOT_USERNAME": "Opuploadbot",
   },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "on-market-db-dev",
-      "database_id": "e3855226-bade-4936-959a-aa74a4d18f58"
-    }
-  ]
+      "database_id": "e3855226-bade-4936-959a-aa74a4d18f58",
+    },
+  ],
 }

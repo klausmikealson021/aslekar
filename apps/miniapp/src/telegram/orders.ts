@@ -47,6 +47,21 @@ export interface CreateOrderResponse {
   }[];
 }
 
+export interface CreateReceiptLinkResponse {
+  success: boolean;
+  message?: string;
+  payment?: {
+    id: string;
+    amount: number;
+    currencyCode: OrderCurrency;
+    status: string;
+  };
+  receipt?: {
+    expiresAt: string;
+    botUrl: string;
+  };
+}
+
 export async function createOrder(
   sessionId: string,
   order: CreateOrderRequest,
@@ -69,6 +84,43 @@ export async function createOrder(
   if (!response.ok || !result.success || !result.order) {
     throw new Error(
       result.message || `ثبت سفارش ناموفق بود (${response.status})`,
+    );
+  }
+
+  return result;
+}
+
+export async function createReceiptLink(
+  sessionId: string,
+  orderId: string,
+): Promise<CreateReceiptLinkResponse> {
+  if (!sessionId) {
+    throw new Error("نشست کاربر معتبر نیست.");
+  }
+
+  if (!orderId) {
+    throw new Error("شناسه سفارش معتبر نیست.");
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/orders/${encodeURIComponent(orderId)}/receipt-link`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${sessionId}`,
+      },
+    },
+  );
+
+  const result = (await response.json()) as CreateReceiptLinkResponse;
+
+  if (
+    !response.ok ||
+    !result.success ||
+    !result.receipt?.botUrl
+  ) {
+    throw new Error(
+      result.message || "ساخت لینک ارسال رسید ناموفق بود.",
     );
   }
 

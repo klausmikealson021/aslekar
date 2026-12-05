@@ -37,6 +37,7 @@ type Bindings = {
   OWNER_TELEGRAM_ID: string;
   JWT_SECRET: string;
   TELEGRAM_BOT_TOKEN: string;
+  TELEGRAM_BOT_USERNAME: string;
   GIFT_SYNC_SECRET: string;
 };
 
@@ -2060,6 +2061,186 @@ app.post("/api/orders", async (c) => {
         success: false,
         message: "Could not create order",
       },
+      503
+    );
+  }
+});
+
+
+app.post("/api/orders/:orderId/receipt-link", async (c) => {
+  const session = c.get("session");
+  const orderId = c.req.param("orderId");
+
+  const botUsername = c.env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, "");
+
+  if (!botUsername || !/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(botUsername)) {
+    return c.json(
+      { success: false, message: "Telegram bot configuration is invalid" },
+      503
+    );
+  }
+
+  const db = createDb(c.env.DB);
+
+  try {
+    const order = await db
+      .select()
+      .from(schema.orders)
+      .where(
+        and(
+          eq(schema.orders.id, orderId),
+          eq(schema.orders.telegramUserId, session.telegramUserId)
+        )
+      )
+      .limit(1)
+      .get();
+
+    if (!order) {
+      return c.json(
+        { success: false, message: "Order not found" },
+        404
+      );
+    }
+
+    const now = new Date();
+
+    if (
+      order.status !== "pending_payment" ||
+      !order.expiresAt ||
+      order.expiresAt.getTime() <= now.getTime()
+    ) {
+      return c.json(
+        { success: false, message: "Order is not available for payment" },
+        409
+      );
+    }
+
+    const paymentIdempotencyKey = `order:${order.id}`;
+
+    let payment = await db
+      .select()
+      .from(schema.payments)
+      .where(
+        eq(schema.payments.idempotencyKey, paymentIdempotencyKey)
+      )
+      .limit(1)
+      .get();
+
+    if (payment && payment.status !== "pending") {
+      return c.json(
+        { success: false, message: "Payment is already being processed" },
+        409
+      );
+    }
+
+    const paymentId = payment?.id ?? crypto.randomUUID();
+
+    const tokenBytes = crypto.getRandomValues(new Uint8Array(24));
+    const token = Array.from(tokenBytes)
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+
+    const tokenData = new TextEncoder().encode(token);
+    const tokenDigest = await crypto.subtle.digest("SHA-256", tokenData);
+
+    const tokenHash = Array.from(new Uint8Array(tokenDigest))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+
+    const tokenId = crypto.randomUUID();
+
+    const expiresAt = new Date(
+      Math.min(
+        order.expiresAt.getTime(),
+        now.getTime() + 15 * 60 * 1000
+      )
+    );
+
+    const statements = [];
+
+    if (!payment) {
+      statements.push(
+        c.env.DB.prepare(`
+          INSERT INTO payments (
+            id,
+            order_id,
+            telegram_user_id,
+            payment_method,
+            status,
+            amount,
+            currency_code,
+            idempotency_key,
+            created_at,
+            updated_at
+          )
+          VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)
+        `).bind(
+          paymentId,
+          order.id,
+          session.telegramUserId,
+          order.currencyCode === "TMN" ? "card_to_card" : "crypto",
+          order.totalAmount,
+          order.currencyCode,
+          paymentIdempotencyKey,
+          now.getTime(),
+          now.getTime()
+        )
+      );
+    }
+
+    statements.push(
+      c.env.DB.prepare(`
+        UPDATE order_receipt_tokens
+        SET revoked_at = ?
+        WHERE order_id = ?
+          AND used_at IS NULL
+          AND revoked_at IS NULL
+      `).bind(now.getTime(), order.id)
+    );
+
+    statements.push(
+      c.env.DB.prepare(`
+        INSERT INTO order_receipt_tokens (
+          id,
+          token_hash,
+          order_id,
+          payment_id,
+          telegram_user_id,
+          expires_at,
+          created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).bind(
+        tokenId,
+        tokenHash,
+        order.id,
+        paymentId,
+        session.telegramUserId,
+        expiresAt.getTime(),
+        now.getTime()
+      )
+    );
+
+    await c.env.DB.batch(statements);
+
+    return c.json({
+      success: true,
+      payment: {
+        id: paymentId,
+        amount: order.totalAmount,
+        currencyCode: order.currencyCode,
+        status: "pending",
+      },
+      receipt: {
+        expiresAt: expiresAt.toISOString(),
+        botUrl: `https://t.me/${botUsername}?start=receipt_${token}`,
+      },
+    });
+  } catch (error) {
+    console.error("Create receipt link error:", error);
+
+    return c.json(
+      { success: false, message: "Could not create receipt link" },
       503
     );
   }

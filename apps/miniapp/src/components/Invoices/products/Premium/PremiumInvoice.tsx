@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import "./PremiumInvoice.css";
 
+import { openTelegramUrl } from "../../../../telegram/links";
+
 type InvoiceCurrency = "TMN" | "USDT" | "GRAM" | "XTR";
 
 interface PremiumInvoiceProps {
@@ -24,9 +26,14 @@ interface PremiumInvoiceProps {
   }) => Promise<{
     success: boolean;
     order?: {
+      id: string;
       orderNumber: string;
       currencyCode: "TMN" | "GRAM";
       totalAmount: number;
+    };
+    receipt?: {
+      botUrl: string;
+      expiresAt: string;
     };
     message?: string;
   }>;
@@ -92,9 +99,14 @@ export default function PremiumInvoice({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [createdOrder, setCreatedOrder] = useState<{
+    id: string;
     orderNumber: string;
     currencyCode: "TMN" | "GRAM";
     totalAmount: number;
+    receipt: {
+      botUrl: string;
+      expiresAt: string;
+    };
   } | null>(null);
 
   const usernameValid = validateUsername(username);
@@ -136,11 +148,16 @@ export default function PremiumInvoice({
         currency,
       });
 
-      if (!result.success || !result.order) {
-        throw new Error(result.message || "ثبت سفارش ناموفق بود.");
+      if (!result.success || !result.order || !result.receipt?.botUrl) {
+        throw new Error(
+          result.message || "ثبت سفارش یا دریافت لینک ارسال رسید ناموفق بود.",
+        );
       }
 
-      setCreatedOrder(result.order);
+      setCreatedOrder({
+        ...result.order,
+        receipt: result.receipt,
+      });
     } catch (error) {
       console.error("[Original Net] Order creation error:", error);
 
@@ -438,7 +455,23 @@ export default function PremiumInvoice({
 
                   <p>مبلغ نهایی از سرور دریافت و ثبت شده است.</p>
 
-                  <p>اطلاعات پرداخت و ارسال رسید در مرحله بعد فعال خواهد شد.</p>
+                  <button
+                    type="button"
+                    className="premium-invoice__confirm"
+                    onClick={() => openTelegramUrl(createdOrder.receipt.botUrl)}
+                  >
+                    <span>ارسال رسید در ربات تلگرام</span>
+                    <span aria-hidden="true">←</span>
+                  </button>
+
+                  <p>
+                    لینک ارسال رسید تا{" "}
+                    {new Intl.DateTimeFormat("fa-IR", {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    }).format(new Date(createdOrder.receipt.expiresAt))}{" "}
+                    معتبر است.
+                  </p>
                 </div>
               )}
 

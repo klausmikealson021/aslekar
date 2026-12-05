@@ -1,6 +1,9 @@
 import PremiumInvoice from "../../../../../../components/Invoices/products/Premium/PremiumInvoice";
 
-import { createOrder } from "../../../../../../telegram/orders";
+import {
+  createOrder,
+  createReceiptLink,
+} from "../../../../../../telegram/orders";
 
 import { useEffect, useRef, useState } from "react";
 import "./PremiumPopup.css";
@@ -1280,7 +1283,7 @@ export default function PremiumPopup({
                 orderIdempotencyKey.current = crypto.randomUUID();
               }
 
-              return createOrder(sessionId, {
+              const orderResult = await createOrder(sessionId, {
                 idempotencyKey: orderIdempotencyKey.current,
                 currencyCode: data.currency,
                 customerNote: data.note,
@@ -1293,6 +1296,30 @@ export default function PremiumPopup({
                   },
                 ],
               });
+
+              if (!orderResult.order?.id) {
+                throw new Error("شناسه سفارش دریافت نشد.");
+              }
+
+              const receiptResult = await createReceiptLink(
+                sessionId,
+                orderResult.order.id,
+              );
+
+              if (!receiptResult.receipt?.botUrl) {
+                throw new Error("ساخت لینک ارسال رسید ناموفق بود.");
+              }
+
+              return {
+                success: true,
+                order: {
+                  id: orderResult.order.id,
+                  orderNumber: orderResult.order.orderNumber,
+                  currencyCode: orderResult.order.currencyCode,
+                  totalAmount: orderResult.order.totalAmount,
+                },
+                receipt: receiptResult.receipt,
+              };
             }}
           />
         </div>
