@@ -10,6 +10,11 @@
       "globs": ["**/*.png"],
       "fallthrough": true,
     },
+    {
+      "type": "Data",
+      "globs": ["**/*.ttf"],
+      "fallthrough": true,
+    },
   ],
   "d1_databases": [
     {

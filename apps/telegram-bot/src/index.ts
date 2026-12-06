@@ -453,20 +453,16 @@ async function sendReceiptReviewNotification(
     await ctx.api.sendPhoto(env.RECEIPT_REVIEW_CHAT_ID, invoiceFile);
   }
 
-  await sendRichMessage(
-    ctx,
-    env.RECEIPT_REVIEW_CHAT_ID,
-    buildReceiptReviewMessage(details),
-  );
-
   const keyboard = new InlineKeyboard()
     .text("❌ رد کردن", `review:reject:${orderId}`)
     .text("✅ تأیید کردن", `review:approve:${orderId}`);
 
-  await ctx.api.sendMessage(
+  await ctx.api.sendRichMessage(
     env.RECEIPT_REVIEW_CHAT_ID,
-    "برای بررسی این سفارش، یکی از گزینه‌های زیر را انتخاب کنید:",
-    { reply_markup: keyboard },
+    buildReceiptReviewMessage(details),
+    {
+      reply_markup: keyboard,
+    },
   );
 }
 
@@ -656,19 +652,6 @@ async function processReceiptUpload(
 
     if (!result.success) {
       throw new Error(result.message ?? "Receipt submission failed.");
-    }
-
-    try {
-      await sendReceiptReviewNotification(
-        ctx,
-        env,
-        pending.data.order.id,
-        reviewDetails,
-        archivedMessage,
-        mediaType,
-      );
-    } catch (reviewError) {
-      console.error("Receipt review notification failed:", reviewError);
     }
 
     await ctx.reply(
