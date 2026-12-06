@@ -1131,15 +1131,6 @@ function createBot(token: string, env: Env) {
   // ==========================================
 
   bot.on("message:text", async (ctx, next) => {
-    console.log("CUSTOM REJECTION DEBUG", {
-      chatId: String(ctx.chat.id),
-      expectedChatId: env.RECEIPT_REVIEW_CHAT_ID,
-      userId: String(ctx.from.id),
-      expectedOwnerId: env.BOT_OWNER_TELEGRAM_ID,
-      replyFromBot: ctx.message.reply_to_message?.from?.is_bot,
-      replyTextExists: Boolean(ctx.message.reply_to_message?.text),
-    });
-
     if (
       String(ctx.chat.id) !== env.RECEIPT_REVIEW_CHAT_ID ||
       String(ctx.from.id) !== env.BOT_OWNER_TELEGRAM_ID ||
