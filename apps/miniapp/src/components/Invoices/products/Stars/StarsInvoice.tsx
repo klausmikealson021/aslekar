@@ -18,7 +18,20 @@ interface StarsInvoiceProps {
     username: string;
     note: string;
     currency: PaymentCurrency;
-  }) => void;
+  }) => Promise<{
+    success: boolean;
+    order?: {
+      id: string;
+      orderNumber: string;
+      currencyCode: "TMN" | "GRAM";
+      totalAmount: number;
+    };
+    receipt?: {
+      botUrl: string;
+      expiresAt: string;
+    };
+    message?: string;
+  }>;
 }
 
 const currencies: {
@@ -71,6 +84,20 @@ export default function StarsInvoice({
     useState<InvoiceCurrency | null>(null);
   const [showUsernameError, setShowUsernameError] = useState(false);
 
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+
+  const [createdOrder, setCreatedOrder] = useState<{
+    id: string;
+    orderNumber: string;
+    currencyCode: "TMN" | "GRAM";
+    totalAmount: number;
+    receipt: {
+      botUrl: string;
+      expiresAt: string;
+    };
+  } | null>(null);
+
   const usernameValid = validateUsername(username);
   const selectedPrice = prices[currency];
 
@@ -93,72 +120,44 @@ export default function StarsInvoice({
     return () => window.clearTimeout(timeout);
   }, [previewCurrency]);
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     setShowUsernameError(true);
 
-    if (!canContinue) return;
+    if (!canContinue || isSubmitting || createdOrder) return;
 
     const cleanUsername = username.trim().replace(/^@/, "");
 
-    const formatAmount = (value: number, digits = 0) =>
-      new Intl.NumberFormat("fa-IR", {
-        maximumFractionDigits: digits,
-        minimumFractionDigits: 0,
-      }).format(value);
+    try {
+      setIsSubmitting(true);
+      setSubmitError("");
 
-    const trackingCode = `ON-${Date.now().toString(36).toUpperCase()}`;
+      const result = await onConfirm({
+        username: cleanUsername,
+        note: note.trim(),
+        currency,
+      });
 
-    const lines = [
-      "🧾 سفارش خرید Telegram Stars",
-      "",
-      `👤 گیرنده: @${cleanUsername}`,
-      `⭐ تعداد استارز: ${formatAmount(quantity)}`,
-      `🔖 کد پیگیری: ${trackingCode}`,
-    ];
+      if (!result.success || !result.order || !result.receipt?.botUrl) {
+        throw new Error(
+          result.message || "ثبت سفارش یا ساخت لینک رسید ناموفق بود.",
+        );
+      }
 
-    if (currency === "TMN") {
-      lines.push(
-        "",
-        `💰 مبلغ قابل پرداخت: ${formatAmount(prices.TMN)} تومان`,
-        "",
-        "💳 اطلاعات پرداخت",
-        "شماره کارت:",
-        "6219861938954152",
-        "به نام: یزدانی",
+      setCreatedOrder({
+        ...result.order,
+        receipt: result.receipt,
+      });
+    } catch (error) {
+      console.error("[Original Net] Stars order error:", error);
+
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "ثبت سفارش ناموفق بود. دوباره تلاش کنید.",
       );
+    } finally {
+      setIsSubmitting(false);
     }
-
-    if (currency === "GRAM") {
-      lines.push(
-        "",
-        `💎 مبلغ قابل پرداخت: ${formatAmount(prices.GRAM, 4)} GRAM`,
-        `💰 معادل تومانی: ${formatAmount(prices.TMN)} تومان`,
-        "",
-        "💳 آدرس کیف پول:",
-        "UQCk6feDocVWU3VY0UT0GjpJKHMdvBtC8YfgCGVyDHIXz0Pa",
-      );
-    }
-
-    if (note.trim()) {
-      lines.push("", `📝 توضیحات: ${note.trim()}`);
-    }
-
-    lines.push(
-      "",
-      "📩 پس از واریز، تصویر رسید پرداخت را همین‌جا ارسال کنید تا سفارش بررسی و تأیید شود.",
-      "",
-      "🌐 شبکه اصلی: @ORGNETCO",
-    );
-
-    onConfirm({
-      username: cleanUsername,
-      note: note.trim(),
-      currency,
-    });
-
-    openTelegramUrl(
-      `https://t.me/CHETBE?text=${encodeURIComponent(lines.join("\n"))}`,
-    );
   };
 
   const date = new Intl.DateTimeFormat("fa-IR", {
@@ -404,23 +403,61 @@ export default function StarsInvoice({
             </div>
 
             <footer className="stars-invoice__footer">
-              <button
-                type="button"
-                className="stars-invoice__confirm"
-                disabled={!canContinue}
-                onClick={handleConfirm}
-              >
-                <span>تأیید اطلاعات و ادامه</span>
-                <span aria-hidden="true">←</span>
-              </button>
+              {submitError && (
+                <p className="stars-invoice__error" role="alert">
+                  {submitError}
+                </p>
+              )}
 
-              <button
-                type="button"
-                className="stars-invoice__cancel"
-                onClick={onClose}
-              >
-                بازگشت
-              </button>
+              {createdOrder ? (
+                <div className="stars-invoice__success">
+                  <p>سفارش شما با موفقیت ثبت شد.</p>
+                  <strong>شماره سفارش: {createdOrder.orderNumber}</strong>
+
+                  <button
+                    type="button"
+                    className="stars-invoice__confirm"
+                    onClick={() => openTelegramUrl(createdOrder.receipt.botUrl)}
+                  >
+                    <span>ارسال رسید پرداخت در تلگرام</span>
+                    <span aria-hidden="true">←</span>
+                  </button>
+
+                  <small>
+                    لینک رسید تا{" "}
+                    {new Intl.DateTimeFormat("fa-IR", {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    }).format(new Date(createdOrder.receipt.expiresAt))}{" "}
+                    معتبر است.
+                  </small>
+                </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="stars-invoice__confirm"
+                    disabled={!canContinue || isSubmitting}
+                    onClick={handleConfirm}
+                  >
+                    <span>
+                      {isSubmitting
+                        ? "در حال ثبت سفارش..."
+                        : "تأیید اطلاعات و ثبت سفارش"}
+                    </span>
+                    <span aria-hidden="true">←</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="stars-invoice__cancel"
+                    onClick={onClose}
+                    disabled={isSubmitting}
+                  >
+                    بازگشت
+                  </button>
+                </>
+              )}
             </footer>
           </div>
         </div>

@@ -1,6 +1,11 @@
 import StarsInvoice from "../../../../../../components/Invoices/products/Stars/StarsInvoice";
 
-import { useEffect, useState } from "react";
+import {
+  createOrder,
+  createReceiptLink,
+} from "../../../../../../telegram/orders";
+
+import { useEffect, useRef, useState } from "react";
 import "./StarsPopup.css";
 
 interface StarsPopupProps {
@@ -90,7 +95,8 @@ function getUsernameError(value: string) {
   return "";
 }
 
-export default function StarsPopup({ onClose }: StarsPopupProps) {
+export default function StarsPopup({ sessionId, onClose }: StarsPopupProps) {
+  const orderIdempotencyKey = useRef<string | null>(null);
   const [videoFailed, setVideoFailed] = useState(false);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [starsAmount, setStarsAmount] = useState("100");
@@ -572,14 +578,57 @@ export default function StarsPopup({ onClose }: StarsPopupProps) {
           }}
           username={username}
           onClose={() => setInvoiceOpen(false)}
-          onConfirm={(data) => {
-            console.log("Stars checkout data:", {
-              productType: "telegram_stars",
-              quantity: numericAmount,
-              username: data.username,
-              note: data.note,
-              currency: data.currency,
+          onConfirm={async (data) => {
+            if (!sessionId) {
+              throw new Error(
+                "نشست کاربر معتبر نیست. دوباره وارد Mini App شوید.",
+              );
+            }
+
+            if (data.currency !== "TMN" && data.currency !== "GRAM") {
+              throw new Error("روش پرداخت انتخاب‌شده پشتیبانی نمی‌شود.");
+            }
+
+            if (!orderIdempotencyKey.current) {
+              orderIdempotencyKey.current = crypto.randomUUID();
+            }
+
+            const orderResult = await createOrder(sessionId, {
+              idempotencyKey: orderIdempotencyKey.current,
+              currencyCode: data.currency,
+              customerNote: data.note,
+              items: [
+                {
+                  productType: "telegram_stars",
+                  quantity: numericAmount,
+                  recipientUsername: data.username,
+                },
+              ],
             });
+
+            if (!orderResult.order?.id) {
+              throw new Error("شناسه سفارش دریافت نشد.");
+            }
+
+            const receiptResult = await createReceiptLink(
+              sessionId,
+              orderResult.order.id,
+            );
+
+            if (!receiptResult.receipt?.botUrl) {
+              throw new Error("ساخت لینک ارسال رسید ناموفق بود.");
+            }
+
+            return {
+              success: true,
+              order: {
+                id: orderResult.order.id,
+                orderNumber: orderResult.order.orderNumber,
+                currencyCode: orderResult.order.currencyCode,
+                totalAmount: orderResult.order.totalAmount,
+              },
+              receipt: receiptResult.receipt,
+            };
           }}
         />
       )}
