@@ -1140,6 +1140,14 @@ function createBot(token: string, env: Env) {
           return;
         }
 
+        const keyboard = new InlineKeyboard();
+
+        addOrderButton(
+          keyboard,
+          "preparing",
+          `review:status:preparing:${orderId}`,
+        );
+
         await ctx.editMessageText(
           [
             "✅ پرداخت سفارش با موفقیت تأیید شد.",
@@ -1147,13 +1155,125 @@ function createBot(token: string, env: Env) {
             `شماره سفارش: ${result.data.orderNumber}`,
             "وضعیت پرداخت: تأیید شده",
             "وضعیت سفارش: پرداخت‌شده",
+            "",
+            "مرحله بعدی سفارش را انتخاب کنید:",
           ].join("\n"),
+          {
+            reply_markup: keyboard,
+          },
         );
       } catch (error) {
         console.error("Order payment approval failed:", error);
 
         await ctx.reply(
           "❌ هنگام تأیید پرداخت خطایی رخ داد. وضعیت سفارش را بررسی کنید.",
+        );
+      }
+    },
+  );
+
+  // ==========================================
+  // ORDER STATUS TRANSITIONS
+  // ==========================================
+
+  bot.callbackQuery(
+    /^review:status:(preparing|processing|completed):([a-f0-9-]{36})$/i,
+    async (ctx) => {
+      if (!ctx.from || String(ctx.from.id) !== env.BOT_OWNER_TELEGRAM_ID) {
+        await ctx.answerCallbackQuery({
+          text: "⛔ فقط مالک اجازه انجام این عملیات را دارد.",
+          show_alert: true,
+        });
+        return;
+      }
+
+      const nextStatus = ctx.match[1];
+      const orderId = ctx.match[2];
+
+      await ctx.answerCallbackQuery({
+        text: "در حال ثبت وضعیت سفارش...",
+      });
+
+      try {
+        const response = await env.API.fetch(
+          `https://api.internal/internal/telegram-bot/orders/${orderId}/status`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${env.TELEGRAM_BOT_API_SECRET}`,
+            },
+            body: JSON.stringify({
+              ownerTelegramUserId: String(ctx.from.id),
+              status: nextStatus,
+            }),
+          },
+        );
+
+        const result = (await response.json()) as {
+          success: boolean;
+          message?: string;
+          data?: {
+            orderNumber: string;
+            orderStatus: string;
+          };
+        };
+
+        if (!response.ok || !result.success || !result.data) {
+          await ctx.reply(
+            `❌ تغییر وضعیت سفارش انجام نشد.\n\n${
+              result.message ?? "خطای نامشخص"
+            }`,
+          );
+          return;
+        }
+
+        const statusLabels: Record<string, string> = {
+          preparing: "در حال آماده‌سازی",
+          processing: "در حال انجام",
+          completed: "تکمیل‌شده",
+        };
+
+        const nextButtons: Record<string, OrderButtonKey | null> = {
+          preparing: "processing",
+          processing: "completed",
+          completed: null,
+        };
+
+        const nextButton = nextButtons[nextStatus];
+        const keyboard = new InlineKeyboard();
+
+        if (nextButton) {
+          const nextCallbackStatus =
+            nextButton === "processing" ? "processing" : "completed";
+
+          addOrderButton(
+            keyboard,
+            nextButton,
+            `review:status:${nextCallbackStatus}:${orderId}`,
+          );
+        }
+
+        await ctx.editMessageText(
+          [
+            "✅ وضعیت سفارش با موفقیت تغییر کرد.",
+            "",
+            `شماره سفارش: ${result.data.orderNumber}`,
+            `وضعیت فعلی: ${statusLabels[nextStatus]}`,
+            "",
+            nextButton
+              ? "مرحله بعدی سفارش را انتخاب کنید:"
+              : "🎉 تمام مراحل سفارش تکمیل شد.",
+          ].join("\n"),
+          {
+            reply_markup: keyboard,
+          },
+        );
+      } catch (error) {
+        console.error("Order status transition failed:", error);
+
+        await ctx.reply(
+          "❌ هنگام تغییر وضعیت سفارش خطایی رخ داد. وضعیت سفارش را بررسی کنید.",
         );
       }
     },

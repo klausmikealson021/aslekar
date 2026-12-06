@@ -1606,6 +1606,198 @@ app.post("/internal/telegram-bot/orders/:orderId/approve", async (c) => {
   }
 });
 
+// ==========================================
+// TELEGRAM ORDER STATUS TRANSITION
+// ==========================================
+
+app.post("/internal/telegram-bot/orders/:orderId/status", async (c) => {
+  try {
+    const body = await c.req.json<{
+      ownerTelegramUserId?: string | number;
+      status?: string;
+    }>();
+
+    const ownerTelegramUserId = String(body.ownerTelegramUserId ?? "").trim();
+
+    const nextStatus = body.status?.trim() ?? "";
+    const orderId = c.req.param("orderId");
+
+    // بررسی مالک
+    if (
+      !/^\d+$/.test(ownerTelegramUserId) ||
+      ownerTelegramUserId !== c.env.OWNER_TELEGRAM_ID
+    ) {
+      return c.json({ success: false, message: "Unauthorized" }, 403);
+    }
+
+    // فقط انتقال‌های مجاز
+    const transitions: Record<string, string> = {
+      preparing: "paid",
+      processing: "preparing",
+      completed: "processing",
+    };
+
+    const previousStatus = transitions[nextStatus];
+
+    if (!previousStatus) {
+      return c.json({ success: false, message: "Invalid target status" }, 400);
+    }
+
+    const now = Date.now();
+    const historyId = crypto.randomUUID();
+
+    const order = await c.env.DB.prepare(
+      `
+      SELECT
+        id,
+        order_number AS orderNumber,
+        telegram_user_id AS customerTelegramUserId,
+        status
+      FROM orders
+      WHERE id = ?
+      LIMIT 1
+      `,
+    )
+      .bind(orderId)
+      .first<{
+        id: string;
+        orderNumber: string;
+        customerTelegramUserId: string;
+        status: string;
+      }>();
+
+    if (!order) {
+      return c.json({ success: false, message: "Order not found" }, 404);
+    }
+
+    if (order.status !== previousStatus) {
+      return c.json(
+        {
+          success: false,
+          message: "Invalid order status transition",
+          currentStatus: order.status,
+          requiredPreviousStatus: previousStatus,
+        },
+        409,
+      );
+    }
+
+    const metadata = JSON.stringify({
+      ownerTelegramUserId,
+      previousStatus,
+      nextStatus,
+    });
+
+    // تغییر وضعیت و ثبت تاریخچه به‌صورت اتمیک
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `
+        UPDATE orders
+        SET
+          status = ?,
+          completed_at = CASE
+            WHEN ? = 'completed' THEN ?
+            ELSE completed_at
+          END,
+          updated_at = ?
+        WHERE id = ?
+          AND status = ?
+        `,
+      ).bind(nextStatus, nextStatus, now, now, orderId, previousStatus),
+
+      c.env.DB.prepare(
+        `
+        INSERT INTO order_status_history (
+          id,
+          order_id,
+          previous_status,
+          new_status,
+          changed_by,
+          description,
+          metadata,
+          created_at
+        )
+        SELECT
+          ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE changes() = 1
+          AND EXISTS (
+            SELECT 1
+            FROM orders
+            WHERE id = ?
+              AND status = ?
+              AND updated_at = ?
+          )
+        `,
+      ).bind(
+        historyId,
+        orderId,
+        previousStatus,
+        nextStatus,
+        ownerTelegramUserId,
+        `Order status changed from ${previousStatus} to ${nextStatus}`,
+        metadata,
+        now,
+        orderId,
+        nextStatus,
+        now,
+      ),
+    ]);
+
+    // بررسی موفقیت ثبت تغییر و تاریخچه
+    const result = await c.env.DB.prepare(
+      `
+      SELECT
+        o.id AS orderId,
+        o.order_number AS orderNumber,
+        o.telegram_user_id AS customerTelegramUserId,
+        o.status AS orderStatus,
+        h.id AS historyId
+      FROM orders o
+      INNER JOIN order_status_history h
+        ON h.order_id = o.id
+      WHERE o.id = ?
+        AND o.status = ?
+        AND h.id = ?
+      LIMIT 1
+      `,
+    )
+      .bind(orderId, nextStatus, historyId)
+      .first<{
+        orderId: string;
+        orderNumber: string;
+        customerTelegramUserId: string;
+        orderStatus: string;
+        historyId: string;
+      }>();
+
+    if (!result) {
+      return c.json(
+        {
+          success: false,
+          message: "Order status transition failed",
+        },
+        409,
+      );
+    }
+
+    return c.json({
+      success: true,
+      data: {
+        orderId: result.orderId,
+        orderNumber: result.orderNumber,
+        customerTelegramUserId: result.customerTelegramUserId,
+        previousStatus,
+        orderStatus: result.orderStatus,
+        changedBy: ownerTelegramUserId,
+      },
+    });
+  } catch (error) {
+    console.error("Telegram order status transition failed:", error);
+
+    return c.json({ success: false, message: "Internal server error" }, 500);
+  }
+});
+
 // Health Check
 app.get("/health", (c) => {
   return c.json({
