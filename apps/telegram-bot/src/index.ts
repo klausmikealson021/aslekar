@@ -1020,6 +1020,7 @@ function createBot(token: string, env: Env) {
             "📝 توضیح تکمیلی برای رد سفارش",
             "",
             `شناسه سفارش: ${orderId}`,
+            `شناسه پیام گروه: ${ctx.callbackQuery.message?.message_id ?? ""}`,
             "",
             "لطفاً با Reply به همین پیام، دلیل رد سفارش را بنویسید.",
             "حداکثر ۴۰۰ کاراکتر.",
@@ -1124,6 +1125,126 @@ function createBot(token: string, env: Env) {
       }
     },
   );
+
+  // ==========================================
+  // CUSTOM REJECTION REASON
+  // ==========================================
+
+  bot.on("message:text", async (ctx, next) => {
+    if (
+      String(ctx.chat.id) !== env.RECEIPT_REVIEW_CHAT_ID ||
+      String(ctx.from.id) !== env.BOT_OWNER_TELEGRAM_ID ||
+      ctx.message.reply_to_message?.from?.is_bot !== true
+    ) {
+      await next();
+      return;
+    }
+
+    const promptText = ctx.message.reply_to_message.text ?? "";
+
+    const promptMatch = promptText.match(
+      /^📝 توضیح تکمیلی برای رد سفارش\n\nشناسه سفارش: ([a-f0-9-]{36})\nشناسه پیام گروه: (\d+)$/i,
+    );
+
+    if (!promptMatch) {
+      await next();
+      return;
+    }
+
+    const orderId = promptMatch[1];
+    const reviewMessageId = Number(promptMatch[2]);
+    const customText = ctx.message.text.trim();
+
+    if (!customText || customText.length > 400) {
+      await ctx.reply("❌ توضیح باید بین ۱ تا ۴۰۰ کاراکتر باشد.");
+      return;
+    }
+
+    await ctx.reply("⏳ در حال ثبت رد سفارش...");
+
+    const reason = `⚠️ سایر تخلفات یا مشکل در سفارش\nتوضیحات مالک: ${customText}`;
+
+    try {
+      const response = await env.API.fetch(
+        `https://api.internal/internal/telegram-bot/orders/${orderId}/reject`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${env.TELEGRAM_BOT_API_SECRET}`,
+          },
+          body: JSON.stringify({
+            ownerTelegramUserId: String(ctx.from.id),
+            reason,
+          }),
+        },
+      );
+
+      const result = (await response.json()) as {
+        success: boolean;
+        message?: string;
+        data?: {
+          orderNumber: string;
+          customerTelegramUserId: string;
+          reason: string;
+        };
+      };
+
+      if (!response.ok || !result.success || !result.data) {
+        await ctx.reply(
+          `❌ رد سفارش انجام نشد.\n\n${result.message ?? "خطای نامشخص"}`,
+        );
+        return;
+      }
+
+      const { orderNumber, customerTelegramUserId } = result.data;
+
+      try {
+        await ctx.api.editMessageReplyMarkup(ctx.chat.id, reviewMessageId, {
+          reply_markup: new InlineKeyboard(),
+        });
+      } catch (error) {
+        console.error("Removing review buttons failed:", error);
+      }
+
+      let customerNotified = true;
+
+      try {
+        await ctx.api.sendMessage(
+          customerTelegramUserId,
+          [
+            "❌ رسید پرداخت شما تأیید نشد.",
+            "",
+            `شماره سفارش: ${orderNumber}`,
+            `دلیل رد: ${reason}`,
+            "",
+            "برای پیگیری بیشتر با پشتیبانی ارتباط بگیرید.",
+          ].join("\n"),
+        );
+      } catch (error) {
+        customerNotified = false;
+        console.error("Customer rejection notification failed:", error);
+      }
+
+      await ctx.reply(
+        [
+          "❌ سفارش با موفقیت رد شد.",
+          "",
+          `شماره سفارش: ${orderNumber}`,
+          `دلیل رد: ${reason}`,
+          "",
+          customerNotified
+            ? "✅ پیام اطلاع‌رسانی برای مشتری ارسال شد."
+            : "⚠️ ارسال پیام خصوصی به مشتری ناموفق بود.",
+        ].join("\n"),
+      );
+    } catch (error) {
+      console.error("Custom rejection failed:", error);
+      await ctx.reply(
+        "❌ هنگام رد سفارش خطایی رخ داد. وضعیت سفارش را بررسی کنید.",
+      );
+    }
+  });
 
   // ==========================================
   // PHOTO RECEIPT
