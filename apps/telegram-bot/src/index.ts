@@ -1142,17 +1142,18 @@ function createBot(token: string, env: Env) {
 
     const promptText = ctx.message.reply_to_message.text ?? "";
 
-    const promptMatch = promptText.match(
-      /^📝 توضیح تکمیلی برای رد سفارش\n\nشناسه سفارش: ([a-f0-9-]{36})\nشناسه پیام گروه: (\d+)$/i,
-    );
+    const orderIdMatch = promptText.match(/شناسه سفارش: ([a-f0-9-]{36})/i);
 
-    if (!promptMatch) {
+    const reviewMessageIdMatch = promptText.match(/شناسه پیام گروه: (\d+)/i);
+
+    if (!orderIdMatch || !reviewMessageIdMatch) {
       await next();
       return;
     }
 
-    const orderId = promptMatch[1];
-    const reviewMessageId = Number(promptMatch[2]);
+    const orderId = orderIdMatch[1];
+    const reviewMessageId = Number(reviewMessageIdMatch[1]);
+
     const customText = ctx.message.text.trim();
 
     if (!customText || customText.length > 400) {
