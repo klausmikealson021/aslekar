@@ -944,6 +944,188 @@ function createBot(token: string, env: Env) {
   });
 
   // ==========================================
+  // RECEIPT REJECTION
+  // ==========================================
+
+  const rejectionReasons = [
+    { key: "fake", label: "🚫 رسید جعلی یا دست‌کاری‌شده" },
+    { key: "test", label: "🧪 سفارش تستی یا غیرواقعی" },
+    { key: "duplicate", label: "🔁 سفارش تکراری" },
+    { key: "amount", label: "💰 مبلغ پرداختی اشتباه یا ناقص" },
+    { key: "details", label: "📋 اطلاعات سفارش یا گیرنده نادرست" },
+    { key: "other", label: "⚠️ سایر تخلفات یا مشکل در سفارش" },
+  ];
+
+  // نمایش دلایل رد سفارش
+  bot.callbackQuery(/^review:reject:(.+)$/, async (ctx) => {
+    if (!ctx.from || String(ctx.from.id) !== env.BOT_OWNER_TELEGRAM_ID) {
+      await ctx.answerCallbackQuery({
+        text: "⛔ فقط مالک اجازه انجام این عملیات را دارد.",
+        show_alert: true,
+      });
+      return;
+    }
+
+    const orderId = ctx.match[1];
+
+    const keyboard = new InlineKeyboard();
+
+    for (const reason of rejectionReasons) {
+      keyboard
+        .text(reason.label, `review:reason:${reason.key}:${orderId}`)
+        .row();
+    }
+
+    await ctx.answerCallbackQuery();
+
+    await ctx.editMessageReplyMarkup({
+      reply_markup: keyboard,
+    });
+  });
+
+  // اجرای رد سفارش پس از انتخاب دلیل
+  bot.callbackQuery(
+    /^review:reason:([a-z]+):([a-f0-9-]{36})$/i,
+    async (ctx) => {
+      if (!ctx.from || String(ctx.from.id) !== env.BOT_OWNER_TELEGRAM_ID) {
+        await ctx.answerCallbackQuery({
+          text: "⛔ فقط مالک اجازه انجام این عملیات را دارد.",
+          show_alert: true,
+        });
+        return;
+      }
+
+      const reasonKey = ctx.match[1];
+      const orderId = ctx.match[2];
+
+      const selectedReason = rejectionReasons.find(
+        (reason) => reason.key === reasonKey,
+      );
+
+      if (!selectedReason) {
+        await ctx.answerCallbackQuery({
+          text: "دلیل انتخاب‌شده معتبر نیست.",
+          show_alert: true,
+        });
+        return;
+      }
+
+      if (reasonKey === "other") {
+        await ctx.answerCallbackQuery({
+          text: "لطفاً توضیح تکمیلی را ارسال کنید.",
+        });
+
+        await ctx.reply(
+          [
+            "📝 توضیح تکمیلی برای رد سفارش",
+            "",
+            `شناسه سفارش: ${orderId}`,
+            "",
+            "لطفاً با Reply به همین پیام، دلیل رد سفارش را بنویسید.",
+            "حداکثر ۴۰۰ کاراکتر.",
+          ].join("\n"),
+          {
+            reply_markup: {
+              force_reply: true,
+              selective: true,
+            },
+          },
+        );
+
+        return;
+      }
+
+      await ctx.answerCallbackQuery({
+        text: "در حال ثبت رد سفارش...",
+      });
+
+      try {
+        const response = await env.API.fetch(
+          `https://api.internal/internal/telegram-bot/orders/${orderId}/reject`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${env.TELEGRAM_BOT_API_SECRET}`,
+            },
+            body: JSON.stringify({
+              ownerTelegramUserId: String(ctx.from.id),
+              reason: selectedReason.label,
+            }),
+          },
+        );
+
+        const result = (await response.json()) as {
+          success: boolean;
+          message?: string;
+          data?: {
+            orderNumber: string;
+            customerTelegramUserId: string;
+            reason: string;
+          };
+        };
+
+        if (!response.ok || !result.success || !result.data) {
+          await ctx.reply(
+            `❌ رد سفارش انجام نشد.\n\n${result.message ?? "خطای نامشخص"}`,
+          );
+          return;
+        }
+
+        const { orderNumber, customerTelegramUserId, reason } = result.data;
+
+        // حذف دکمه‌های قبلی از پیام گروه
+        await ctx.editMessageReplyMarkup({
+          reply_markup: new InlineKeyboard(),
+        });
+
+        // اطلاع‌رسانی به مشتری
+        let customerNotified = true;
+
+        try {
+          await ctx.api.sendMessage(
+            customerTelegramUserId,
+            [
+              "❌ رسید پرداخت شما تأیید نشد.",
+              "",
+              `شماره سفارش: ${orderNumber}`,
+              `دلیل رد: ${reason}`,
+              "",
+              "برای پیگیری بیشتر با پشتیبانی ارتباط بگیرید.",
+            ].join("\n"),
+          );
+        } catch (notificationError) {
+          customerNotified = false;
+          console.error(
+            "Customer rejection notification failed:",
+            notificationError,
+          );
+        }
+
+        // اعلام نتیجه در گروه مدیریت
+        await ctx.reply(
+          [
+            "❌ سفارش با موفقیت رد شد.",
+            "",
+            `شماره سفارش: ${orderNumber}`,
+            `دلیل رد: ${reason}`,
+            "",
+            customerNotified
+              ? "✅ پیام اطلاع‌رسانی برای مشتری ارسال شد."
+              : "⚠️ ارسال پیام خصوصی به مشتری ناموفق بود.",
+          ].join("\n"),
+        );
+      } catch (error) {
+        console.error("Receipt rejection failed:", error);
+
+        await ctx.reply(
+          "❌ هنگام رد سفارش خطایی رخ داد. وضعیت سفارش را بررسی کنید.",
+        );
+      }
+    },
+  );
+
+  // ==========================================
   // PHOTO RECEIPT
   // ==========================================
 

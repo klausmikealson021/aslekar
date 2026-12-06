@@ -1122,6 +1122,245 @@ app.post("/internal/telegram-bot/receipts/submit", async (c) => {
   }
 });
 
+// ==========================================
+// TELEGRAM RECEIPT REJECTION
+// ==========================================
+
+app.post("/internal/telegram-bot/orders/:orderId/reject", async (c) => {
+  try {
+    const body = await c.req.json<{
+      ownerTelegramUserId?: string | number;
+      reason?: string;
+    }>();
+
+    const ownerTelegramUserId = String(body.ownerTelegramUserId ?? "").trim();
+
+    const reason = body.reason?.trim() ?? "";
+    const orderId = c.req.param("orderId");
+
+    if (
+      !/^\d+$/.test(ownerTelegramUserId) ||
+      ownerTelegramUserId !== c.env.OWNER_TELEGRAM_ID ||
+      !reason ||
+      reason.length > 500
+    ) {
+      return c.json(
+        { success: false, message: "Invalid rejection request" },
+        400,
+      );
+    }
+
+    const now = Date.now();
+
+    const order = await c.env.DB.prepare(
+      `
+      SELECT
+        o.id AS orderId,
+        o.order_number AS orderNumber,
+        o.telegram_user_id AS customerTelegramUserId,
+        o.status AS orderStatus,
+        p.id AS paymentId,
+        p.status AS paymentStatus
+      FROM orders o
+      INNER JOIN payments p ON p.order_id = o.id
+      WHERE o.id = ?
+      LIMIT 1
+    `,
+    )
+      .bind(orderId)
+      .first<{
+        orderId: string;
+        orderNumber: string;
+        customerTelegramUserId: string;
+        orderStatus: string;
+        paymentId: string;
+        paymentStatus: string;
+      }>();
+
+    if (!order) {
+      return c.json({ success: false, message: "Order not found" }, 404);
+    }
+
+    if (
+      order.orderStatus !== "pending_payment" ||
+      order.paymentStatus !== "submitted"
+    ) {
+      return c.json(
+        { success: false, message: "Order is not awaiting receipt review" },
+        409,
+      );
+    }
+
+    const metadata = JSON.stringify({
+      reason,
+      ownerTelegramUserId,
+    });
+
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `
+        UPDATE payments
+        SET
+          status = 'rejected',
+          reviewed_by = ?,
+          reviewed_at = ?,
+          admin_note = ?,
+          updated_at = ?
+        WHERE id = ?
+          AND status = 'submitted'
+          AND EXISTS (
+            SELECT 1 FROM orders
+            WHERE orders.id = payments.order_id
+              AND orders.status = 'pending_payment'
+          )
+      `,
+      ).bind(ownerTelegramUserId, now, reason, now, order.paymentId),
+
+      c.env.DB.prepare(
+        `
+        UPDATE orders
+        SET
+          status = 'cancelled',
+          cancelled_at = ?,
+          admin_note = ?,
+          updated_at = ?
+        WHERE id = ?
+          AND status = 'pending_payment'
+          AND EXISTS (
+            SELECT 1 FROM payments
+            WHERE payments.order_id = orders.id
+              AND payments.status = 'rejected'
+              AND payments.reviewed_by = ?
+              AND payments.reviewed_at = ?
+          )
+      `,
+      ).bind(now, reason, now, order.orderId, ownerTelegramUserId, now),
+
+      c.env.DB.prepare(
+        `
+        INSERT INTO order_status_history (
+          id,
+          order_id,
+          previous_status,
+          new_status,
+          changed_by,
+          description,
+          metadata,
+          created_at
+        )
+        SELECT ?, ?, 'pending_payment', 'cancelled', ?, ?, ?, ?
+        WHERE EXISTS (
+          SELECT 1 FROM orders
+          WHERE id = ? AND status = 'cancelled'
+            AND cancelled_at = ?
+        )
+      `,
+      ).bind(
+        crypto.randomUUID(),
+        order.orderId,
+        ownerTelegramUserId,
+        reason,
+        metadata,
+        now,
+        order.orderId,
+        now,
+      ),
+
+      c.env.DB.prepare(
+        `
+        INSERT INTO payment_events (
+          id,
+          payment_id,
+          event_type,
+          previous_status,
+          new_status,
+          actor_telegram_user_id,
+          description,
+          metadata,
+          created_at
+        )
+        SELECT ?, ?, 'receipt_rejected', 'submitted', 'rejected',
+          ?, ?, ?, ?
+        WHERE EXISTS (
+          SELECT 1 FROM payments
+          WHERE id = ? AND status = 'rejected'
+            AND reviewed_at = ?
+        )
+      `,
+      ).bind(
+        crypto.randomUUID(),
+        order.paymentId,
+        ownerTelegramUserId,
+        reason,
+        metadata,
+        now,
+        order.paymentId,
+        now,
+      ),
+
+      c.env.DB.prepare(
+        `
+        UPDATE order_receipt_tokens
+        SET revoked_at = ?
+        WHERE order_id = ?
+          AND used_at IS NULL
+          AND revoked_at IS NULL
+      `,
+      ).bind(now, order.orderId),
+
+      c.env.DB.prepare(
+        `
+        DELETE FROM telegram_bot_pending_receipts
+        WHERE order_id = ?
+      `,
+      ).bind(order.orderId),
+    ]);
+
+    const finalState = await c.env.DB.prepare(
+      `
+      SELECT
+        o.status AS orderStatus,
+        p.status AS paymentStatus
+      FROM orders o
+      INNER JOIN payments p ON p.order_id = o.id
+      WHERE o.id = ?
+      LIMIT 1
+    `,
+    )
+      .bind(order.orderId)
+      .first<{
+        orderStatus: string;
+        paymentStatus: string;
+      }>();
+
+    if (
+      finalState?.orderStatus !== "cancelled" ||
+      finalState.paymentStatus !== "rejected"
+    ) {
+      return c.json(
+        { success: false, message: "Order rejection could not be completed" },
+        409,
+      );
+    }
+
+    return c.json({
+      success: true,
+      data: {
+        orderId: order.orderId,
+        orderNumber: order.orderNumber,
+        customerTelegramUserId: order.customerTelegramUserId,
+        reason,
+        orderStatus: "cancelled",
+        paymentStatus: "rejected",
+      },
+    });
+  } catch (error) {
+    console.error("Telegram order rejection failed:", error);
+
+    return c.json({ success: false, message: "Internal server error" }, 500);
+  }
+});
+
 // Health Check
 app.get("/health", (c) => {
   return c.json({
