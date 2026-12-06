@@ -1,5 +1,4 @@
-﻿
-import { collectPricingRates } from "./pricing/index.js";
+﻿import { collectPricingRates } from "./pricing/index.js";
 import { persistPricingRates } from "./pricing/persist.js";
 
 import {
@@ -20,15 +19,7 @@ import type {
   D1PreparedStatement,
   ScheduledController,
 } from "@cloudflare/workers-types";
-import {
-  and,
-  desc,
-  eq,
-  gt,
-  isNull,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 
 type Bindings = {
   TELEGRAM_BOT_API_SECRET: string;
@@ -40,6 +31,9 @@ type Bindings = {
   TELEGRAM_BOT_TOKEN: string;
   TELEGRAM_BOT_USERNAME: string;
   GIFT_SYNC_SECRET: string;
+  PAYMENT_TMN_CARD_NUMBER: string;
+  PAYMENT_TMN_CARDHOLDER: string;
+  PAYMENT_GRAM_WALLET_ADDRESS: string;
 };
 
 type AuthenticatedSession = {
@@ -72,9 +66,9 @@ type SessionValidityFields = {
 function generateSessionToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
 
-  return Array.from(bytes, (byte) =>
-    byte.toString(16).padStart(2, "0")
-  ).join("");
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
+  );
 }
 
 // Generate SHA-256 hash of a session token
@@ -83,29 +77,22 @@ async function hashSessionToken(token: string): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", data);
 
   return Array.from(new Uint8Array(hash), (byte) =>
-    byte.toString(16).padStart(2, "0")
+    byte.toString(16).padStart(2, "0"),
   ).join("");
 }
 
 // Check whether a session is invalid
-function isSessionInvalid(
-  session: SessionValidityFields,
-  now: Date
-): boolean {
+function isSessionInvalid(session: SessionValidityFields, now: Date): boolean {
   if (session.revokedAt !== null) {
     return true;
   }
 
-  if (
-    !session.expiresAt ||
-    session.expiresAt.getTime() <= now.getTime()
-  ) {
+  if (!session.expiresAt || session.expiresAt.getTime() <= now.getTime()) {
     return true;
   }
 
   const idleExpiration =
-    now.getTime() -
-    SESSION_IDLE_TIMEOUT_DAYS * 24 * 60 * 60 * 1000;
+    now.getTime() - SESSION_IDLE_TIMEOUT_DAYS * 24 * 60 * 60 * 1000;
 
   if (
     !session.lastActivityAt ||
@@ -137,7 +124,7 @@ const sessionAuth = createMiddleware<{
           success: false,
           message: "Authentication required",
         },
-        401
+        401,
       );
     }
 
@@ -150,17 +137,13 @@ const sessionAuth = createMiddleware<{
     const session = await db
       .select({
         id: schema.telegramMiniappSessions.id,
-        telegramUserId:
-          schema.telegramMiniappSessions.telegramUserId,
+        telegramUserId: schema.telegramMiniappSessions.telegramUserId,
         expiresAt: schema.telegramMiniappSessions.expiresAt,
-        lastActivityAt:
-          schema.telegramMiniappSessions.lastActivityAt,
+        lastActivityAt: schema.telegramMiniappSessions.lastActivityAt,
         revokedAt: schema.telegramMiniappSessions.revokedAt,
       })
       .from(schema.telegramMiniappSessions)
-      .where(
-        eq(schema.telegramMiniappSessions.tokenHash, tokenHash)
-      )
+      .where(eq(schema.telegramMiniappSessions.tokenHash, tokenHash))
       .limit(1)
       .get();
 
@@ -170,7 +153,7 @@ const sessionAuth = createMiddleware<{
           success: false,
           message: "Invalid session",
         },
-        401
+        401,
       );
     }
 
@@ -183,7 +166,7 @@ const sessionAuth = createMiddleware<{
           success: false,
           message: "Session expired or revoked",
         },
-        401
+        401,
       );
     }
 
@@ -193,15 +176,12 @@ const sessionAuth = createMiddleware<{
 
     if (
       session.lastActivityAt &&
-      now.getTime() - session.lastActivityAt.getTime() >=
-        activityUpdateInterval
+      now.getTime() - session.lastActivityAt.getTime() >= activityUpdateInterval
     ) {
       await db
         .update(schema.telegramMiniappSessions)
         .set({ lastActivityAt: now })
-        .where(
-          eq(schema.telegramMiniappSessions.id, session.id)
-        );
+        .where(eq(schema.telegramMiniappSessions.id, session.id));
 
       session.lastActivityAt = now;
     }
@@ -218,7 +198,7 @@ const sessionAuth = createMiddleware<{
         success: false,
         message: "Could not authenticate session",
       },
-      500
+      500,
     );
   }
 });
@@ -230,17 +210,13 @@ const telegramBotAuth = createMiddleware<{
   const secret = c.env.TELEGRAM_BOT_API_SECRET;
   const authorization = c.req.header("Authorization");
 
-  if (
-    !secret ||
-    !authorization ||
-    authorization !== `Bearer ${secret}`
-  ) {
+  if (!secret || !authorization || authorization !== `Bearer ${secret}`) {
     return c.json(
       {
         success: false,
         message: "Unauthorized",
       },
-      401
+      401,
     );
   }
 
@@ -251,9 +227,7 @@ const telegramBotAuth = createMiddleware<{
 function generatePublicId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(5));
 
-  const suffix = Array.from(bytes, (byte) =>
-    byte.toString(16).padStart(2, "0")
-  )
+  const suffix = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0"))
     .join("")
     .toUpperCase();
 
@@ -268,161 +242,140 @@ app.use(
     allowMethods: ["GET", "POST", "OPTIONS"],
     allowHeaders: ["Content-Type", "Authorization"],
     maxAge: 86400,
-  })
+  }),
 );
 
 // Authenticate Telegram Bot Worker on internal API routes
 app.use("/internal/telegram-bot/*", telegramBotAuth);
 
-
 // ==========================================
 // TELEGRAM BOT SUBSCRIBER TRACKING
 // ==========================================
 
-app.post(
-  "/internal/telegram-bot/subscribers/upsert",
-  async (c) => {
-    let body: {
-      telegramUserId?: unknown;
-      chatId?: unknown;
-      username?: unknown;
-      firstName?: unknown;
-      lastName?: unknown;
-      languageCode?: unknown;
-      isMessage?: unknown;
-    };
+app.post("/internal/telegram-bot/subscribers/upsert", async (c) => {
+  let body: {
+    telegramUserId?: unknown;
+    chatId?: unknown;
+    username?: unknown;
+    firstName?: unknown;
+    lastName?: unknown;
+    languageCode?: unknown;
+    isMessage?: unknown;
+  };
 
-    try {
-      body = await c.req.json();
-    } catch {
-      return c.json(
-        { success: false, message: "Invalid request body" },
-        400
-      );
-    }
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ success: false, message: "Invalid request body" }, 400);
+  }
 
-    const telegramUserId = String(
-      body.telegramUserId ?? ""
-    ).trim();
+  const telegramUserId = String(body.telegramUserId ?? "").trim();
 
-    const chatId = String(body.chatId ?? "").trim();
+  const chatId = String(body.chatId ?? "").trim();
 
-    const optionalString = (
-      value: unknown,
-      maxLength: number
-    ): string | null => {
-      if (typeof value !== "string") return null;
+  const optionalString = (value: unknown, maxLength: number): string | null => {
+    if (typeof value !== "string") return null;
 
-      const result = value.trim();
+    const result = value.trim();
 
-      return result
-        ? result.slice(0, maxLength)
-        : null;
-    };
+    return result ? result.slice(0, maxLength) : null;
+  };
 
-    const username = optionalString(body.username, 64);
-    const firstName = optionalString(body.firstName, 128);
-    const lastName = optionalString(body.lastName, 128);
-    const languageCode = optionalString(body.languageCode, 16);
+  const username = optionalString(body.username, 64);
+  const firstName = optionalString(body.firstName, 128);
+  const lastName = optionalString(body.lastName, 128);
+  const languageCode = optionalString(body.languageCode, 16);
 
-    const isMessage = body.isMessage === true;
+  const isMessage = body.isMessage === true;
 
-    if (
-      !/^\d+$/.test(telegramUserId) ||
-      !/^-?\d+$/.test(chatId) ||
-      typeof body.isMessage !== "boolean"
-    ) {
-      return c.json(
-        { success: false, message: "Invalid subscriber data" },
-        400
-      );
-    }
+  if (
+    !/^\d+$/.test(telegramUserId) ||
+    !/^-?\d+$/.test(chatId) ||
+    typeof body.isMessage !== "boolean"
+  ) {
+    return c.json({ success: false, message: "Invalid subscriber data" }, 400);
+  }
 
-    const now = new Date();
+  const now = new Date();
 
-    try {
-      const db = createDb(c.env.DB);
-      const users = schema.telegramMiniappUsers;
+  try {
+    const db = createDb(c.env.DB);
+    const users = schema.telegramMiniappUsers;
 
-      await db
-        .insert(users)
-        .values({
-          telegramUserId,
-          publicId: generatePublicId(),
+    await db
+      .insert(users)
+      .values({
+        telegramUserId,
+        publicId: generatePublicId(),
 
-          firstName,
-          lastName,
-          username,
-          languageCode,
+        firstName,
+        lastName,
+        username,
+        languageCode,
 
-          botChatId: chatId,
-          botStartedAt: now,
-          botLastSeenAt: now,
-          botLastMessageAt: isMessage ? now : null,
-          botBlockedAt: null,
-          botStatus: "active",
+        botChatId: chatId,
+        botStartedAt: now,
+        botLastSeenAt: now,
+        botLastMessageAt: isMessage ? now : null,
+        botBlockedAt: null,
+        botStatus: "active",
 
-          firstSeenAt: now,
-          lastSeenAt: now,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .onConflictDoUpdate({
-          target: users.telegramUserId,
-          set: {
-            firstName: sql`
+        firstSeenAt: now,
+        lastSeenAt: now,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: users.telegramUserId,
+        set: {
+          firstName: sql`
               COALESCE(excluded.first_name, ${users.firstName})
             `,
-            lastName: sql`
+          lastName: sql`
               COALESCE(excluded.last_name, ${users.lastName})
             `,
-            username: sql`
+          username: sql`
               COALESCE(excluded.username, ${users.username})
             `,
-            languageCode: sql`
+          languageCode: sql`
               COALESCE(excluded.language_code, ${users.languageCode})
             `,
 
-            botChatId: chatId,
+          botChatId: chatId,
 
-            botStartedAt: sql`
+          botStartedAt: sql`
               COALESCE(${users.botStartedAt}, excluded.bot_started_at)
             `,
 
-            botLastSeenAt: now,
+          botLastSeenAt: now,
 
-            botLastMessageAt: isMessage
-              ? sql`excluded.bot_last_message_at`
-              : users.botLastMessageAt,
+          botLastMessageAt: isMessage
+            ? sql`excluded.bot_last_message_at`
+            : users.botLastMessageAt,
 
-            botBlockedAt: null,
-            botStatus: "active",
+          botBlockedAt: null,
+          botStatus: "active",
 
-            updatedAt: now,
-          },
-        });
-
-      return c.json({
-        success: true,
-        message: "Subscriber tracked",
+          updatedAt: now,
+        },
       });
 
-    } catch (error) {
-      console.error(
-        "Telegram subscriber tracking failed:",
-        error
-      );
+    return c.json({
+      success: true,
+      message: "Subscriber tracked",
+    });
+  } catch (error) {
+    console.error("Telegram subscriber tracking failed:", error);
 
-      return c.json(
-        {
-          success: false,
-          message: "Could not track subscriber",
-        },
-        500
-      );
-    }
+    return c.json(
+      {
+        success: false,
+        message: "Could not track subscriber",
+      },
+      500,
+    );
   }
-);
+});
 
 // ==========================================
 // TELEGRAM RECEIPT UPLOAD API
@@ -444,15 +397,12 @@ app.post("/internal/telegram-bot/receipts/validate", async (c) => {
       !/^[a-fA-F0-9]{48}$/.test(token) ||
       !/^\d+$/.test(telegramUserId)
     ) {
-      return c.json(
-        { success: false, message: "Invalid request" },
-        400
-      );
+      return c.json({ success: false, message: "Invalid request" }, 400);
     }
 
     const digest = await crypto.subtle.digest(
       "SHA-256",
-      new TextEncoder().encode(token)
+      new TextEncoder().encode(token),
     );
 
     const tokenHash = Array.from(new Uint8Array(digest))
@@ -461,7 +411,8 @@ app.post("/internal/telegram-bot/receipts/validate", async (c) => {
 
     const now = Date.now();
 
-    const result = await c.env.DB.prepare(`
+    const result = await c.env.DB.prepare(
+      `
       SELECT
         t.id AS receiptTokenId,
         t.order_id AS orderId,
@@ -496,7 +447,8 @@ app.post("/internal/telegram-bot/receipts/validate", async (c) => {
         AND p.order_id = o.id
 
       LIMIT 1
-    `)
+    `,
+    )
       .bind(tokenHash, telegramUserId)
       .first<{
         receiptTokenId: string;
@@ -518,10 +470,7 @@ app.post("/internal/telegram-bot/receipts/validate", async (c) => {
       }>();
 
     if (!result) {
-      return c.json(
-        { success: false, message: "Invalid receipt token" },
-        404
-      );
+      return c.json({ success: false, message: "Invalid receipt token" }, 404);
     }
 
     if (
@@ -531,20 +480,17 @@ app.post("/internal/telegram-bot/receipts/validate", async (c) => {
     ) {
       return c.json(
         { success: false, message: "Receipt token expired or unavailable" },
-        410
+        410,
       );
     }
 
     if (
       result.orderStatus !== "pending_payment" ||
-      (
-        result.orderExpiresAt !== null &&
-        result.orderExpiresAt <= now
-      )
+      (result.orderExpiresAt !== null && result.orderExpiresAt <= now)
     ) {
       return c.json(
         { success: false, message: "Order is not available for payment" },
-        409
+        409,
       );
     }
 
@@ -554,23 +500,39 @@ app.post("/internal/telegram-bot/receipts/validate", async (c) => {
     ) {
       return c.json(
         { success: false, message: "Payment is not available" },
-        409
+        409,
       );
     }
 
     if (result.proofFileKey !== null) {
       return c.json(
         { success: false, message: "A receipt has already been submitted" },
-        409
+        409,
       );
     }
 
     const pendingExpiresAt = Math.min(
       result.tokenExpiresAt,
-      result.orderExpiresAt ?? result.tokenExpiresAt
+      result.orderExpiresAt ?? result.tokenExpiresAt,
     );
 
-    await c.env.DB.prepare(`
+    const paymentDetails =
+      result.paymentCurrencyCode === "TMN"
+        ? {
+            method: "card_to_card",
+            cardNumber: c.env.PAYMENT_TMN_CARD_NUMBER,
+            cardholder: c.env.PAYMENT_TMN_CARDHOLDER,
+          }
+        : result.paymentCurrencyCode === "GRAM"
+          ? {
+              method: "crypto",
+              walletAddress: c.env.PAYMENT_GRAM_WALLET_ADDRESS,
+              memo: `Order ${result.orderNumber}`,
+            }
+          : null;
+
+    await c.env.DB.prepare(
+      `
       INSERT INTO telegram_bot_pending_receipts (
         id,
         receipt_token_id,
@@ -590,7 +552,8 @@ app.post("/internal/telegram-bot/receipts/validate", async (c) => {
         order_id = excluded.order_id,
         expires_at = excluded.expires_at,
         created_at = excluded.created_at
-    `)
+    `,
+    )
       .bind(
         crypto.randomUUID(),
         result.receiptTokenId,
@@ -598,7 +561,7 @@ app.post("/internal/telegram-bot/receipts/validate", async (c) => {
         result.orderId,
         telegramUserId,
         pendingExpiresAt,
-        now
+        now,
       )
       .run();
 
@@ -610,31 +573,27 @@ app.post("/internal/telegram-bot/receipts/validate", async (c) => {
           orderNumber: result.orderNumber,
           status: result.orderStatus,
           currencyCode: result.orderCurrencyCode,
-          totalAmount: result.totalAmount
+          totalAmount: result.totalAmount,
         },
         payment: {
           id: result.paymentId,
           status: result.paymentStatus,
           amount: result.paymentAmount,
-          currencyCode: result.paymentCurrencyCode
+          currencyCode: result.paymentCurrencyCode,
         },
+        paymentDetails,
         receiptToken: {
           id: result.receiptTokenId,
-          expiresAt: pendingExpiresAt
-        }
-      }
+          expiresAt: pendingExpiresAt,
+        },
+      },
     });
-
   } catch (error) {
     console.error("Telegram receipt validation failed:", error);
 
-    return c.json(
-      { success: false, message: "Internal server error" },
-      500
-    );
+    return c.json({ success: false, message: "Internal server error" }, 500);
   }
 });
-
 
 // 2. دریافت وضعیت انتظار رسید بدون نیاز به توکن
 app.post("/internal/telegram-bot/receipts/pending", async (c) => {
@@ -648,13 +607,14 @@ app.post("/internal/telegram-bot/receipts/pending", async (c) => {
     if (!/^\d+$/.test(telegramUserId)) {
       return c.json(
         { success: false, message: "Invalid Telegram user ID" },
-        400
+        400,
       );
     }
 
     const now = Date.now();
 
-    const pending = await c.env.DB.prepare(`
+    const pending = await c.env.DB.prepare(
+      `
       SELECT
         pending.payment_id AS paymentId,
         pending.order_id AS orderId,
@@ -696,7 +656,8 @@ app.post("/internal/telegram-bot/receipts/pending", async (c) => {
         AND p.order_id = pending.order_id
 
       LIMIT 1
-    `)
+    `,
+    )
       .bind(telegramUserId, now)
       .first<{
         paymentId: string;
@@ -721,8 +682,8 @@ app.post("/internal/telegram-bot/receipts/pending", async (c) => {
       return c.json({
         success: true,
         data: {
-          pending: false
-        }
+          pending: false,
+        },
       });
     }
 
@@ -732,30 +693,27 @@ app.post("/internal/telegram-bot/receipts/pending", async (c) => {
       pending.tokenExpiresAt <= now ||
       pending.pendingExpiresAt <= now ||
       pending.orderStatus !== "pending_payment" ||
-      (
-        pending.orderExpiresAt !== null &&
-        pending.orderExpiresAt <= now
-      ) ||
-      (
-        pending.paymentStatus !== "pending" &&
-        pending.paymentStatus !== "rejected"
-      ) ||
+      (pending.orderExpiresAt !== null && pending.orderExpiresAt <= now) ||
+      (pending.paymentStatus !== "pending" &&
+        pending.paymentStatus !== "rejected") ||
       pending.proofFileKey !== null;
 
     if (unavailable) {
-      await c.env.DB.prepare(`
+      await c.env.DB.prepare(
+        `
         DELETE FROM telegram_bot_pending_receipts
         WHERE receipt_token_id = ?
           AND telegram_user_id = ?
-      `)
+      `,
+      )
         .bind(pending.receiptTokenId, telegramUserId)
         .run();
 
       return c.json({
         success: true,
         data: {
-          pending: false
-        }
+          pending: false,
+        },
       });
     }
 
@@ -769,27 +727,22 @@ app.post("/internal/telegram-bot/receipts/pending", async (c) => {
           orderNumber: pending.orderNumber,
           status: pending.orderStatus,
           currencyCode: pending.orderCurrencyCode,
-          totalAmount: pending.totalAmount
+          totalAmount: pending.totalAmount,
         },
         payment: {
           id: pending.paymentId,
           status: pending.paymentStatus,
           amount: pending.paymentAmount,
-          currencyCode: pending.paymentCurrencyCode
-        }
-      }
+          currencyCode: pending.paymentCurrencyCode,
+        },
+      },
     });
-
   } catch (error) {
     console.error("Telegram pending receipt lookup failed:", error);
 
-    return c.json(
-      { success: false, message: "Internal server error" },
-      500
-    );
+    return c.json({ success: false, message: "Internal server error" }, 500);
   }
 });
-
 
 // 3. ثبت نهایی رسید آرشیوشده در تلگرام
 // در این مسیر دیگر توکن خام دریافت نمی‌شود.
@@ -822,13 +775,14 @@ app.post("/internal/telegram-bot/receipts/submit", async (c) => {
     ) {
       return c.json(
         { success: false, message: "Invalid receipt submission" },
-        400
+        400,
       );
     }
 
     const now = Date.now();
 
-    const pending = await c.env.DB.prepare(`
+    const pending = await c.env.DB.prepare(
+      `
       SELECT
         pending.receipt_token_id AS tokenId,
         pending.payment_id AS paymentId,
@@ -864,7 +818,8 @@ app.post("/internal/telegram-bot/receipts/submit", async (c) => {
         AND p.order_id = pending.order_id
 
       LIMIT 1
-    `)
+    `,
+    )
       .bind(telegramUserId, now)
       .first<{
         tokenId: string;
@@ -882,7 +837,7 @@ app.post("/internal/telegram-bot/receipts/submit", async (c) => {
     if (!pending) {
       return c.json(
         { success: false, message: "No active receipt upload session" },
-        404
+        404,
       );
     }
 
@@ -891,14 +846,11 @@ app.post("/internal/telegram-bot/receipts/submit", async (c) => {
       pending.revokedAt !== null ||
       pending.tokenExpiresAt <= now ||
       pending.orderStatus !== "pending_payment" ||
-      (
-        pending.orderExpiresAt !== null &&
-        pending.orderExpiresAt <= now
-      )
+      (pending.orderExpiresAt !== null && pending.orderExpiresAt <= now)
     ) {
       return c.json(
         { success: false, message: "Receipt session expired or unavailable" },
-        410
+        410,
       );
     }
 
@@ -908,14 +860,14 @@ app.post("/internal/telegram-bot/receipts/submit", async (c) => {
     ) {
       return c.json(
         { success: false, message: "Payment cannot accept a receipt" },
-        409
+        409,
       );
     }
 
     if (pending.proofFileKey !== null) {
       return c.json(
         { success: false, message: "A receipt has already been submitted" },
-        409
+        409,
       );
     }
 
@@ -923,7 +875,8 @@ app.post("/internal/telegram-bot/receipts/submit", async (c) => {
     // D1 batch عملیات زیر را در یک تراکنش اجرا می‌کند.
     await c.env.DB.batch([
       // ثبت اطلاعات رسید و تغییر وضعیت پرداخت
-      c.env.DB.prepare(`
+      c.env.DB.prepare(
+        `
         UPDATE payments
 
         SET
@@ -971,7 +924,8 @@ app.post("/internal/telegram-bot/receipts/submit", async (c) => {
                 OR o.expires_at > ?
               )
           )
-      `).bind(
+      `,
+      ).bind(
         fileId,
         fileUniqueId,
         archiveChatId,
@@ -986,11 +940,12 @@ app.post("/internal/telegram-bot/receipts/submit", async (c) => {
         now,
         telegramUserId,
         now,
-        now
+        now,
       ),
 
       // مصرف یک‌باره توکن فقط پس از ثبت موفق رسید
-      c.env.DB.prepare(`
+      c.env.DB.prepare(
+        `
         UPDATE order_receipt_tokens
 
         SET used_at = ?
@@ -1020,7 +975,8 @@ app.post("/internal/telegram-bot/receipts/submit", async (c) => {
                 OR o.expires_at > ?
               )
           )
-      `).bind(
+      `,
+      ).bind(
         now,
         pending.tokenId,
         telegramUserId,
@@ -1029,11 +985,12 @@ app.post("/internal/telegram-bot/receipts/submit", async (c) => {
         fileId,
         fileUniqueId,
         telegramUserId,
-        now
+        now,
       ),
 
       // ثبت رویداد پرداخت
-      c.env.DB.prepare(`
+      c.env.DB.prepare(
+        `
         INSERT INTO payment_events (
           id,
           payment_id,
@@ -1069,24 +1026,26 @@ app.post("/internal/telegram-bot/receipts/submit", async (c) => {
             AND p.proof_file_key = ?
             AND p.proof_file_unique_id = ?
         )
-      `).bind(
+      `,
+      ).bind(
         crypto.randomUUID(),
         pending.paymentId,
         pending.paymentStatus,
         JSON.stringify({
           archiveChatId,
           archiveMessageId,
-          fileUniqueId
+          fileUniqueId,
         }),
         now,
         pending.tokenId,
         now,
         fileId,
-        fileUniqueId
+        fileUniqueId,
       ),
 
       // حذف وضعیت انتظار پس از مصرف موفق توکن
-      c.env.DB.prepare(`
+      c.env.DB.prepare(
+        `
         DELETE FROM telegram_bot_pending_receipts
 
         WHERE receipt_token_id = ?
@@ -1099,16 +1058,13 @@ app.post("/internal/telegram-bot/receipts/submit", async (c) => {
             WHERE t.id = ?
               AND t.used_at = ?
           )
-      `).bind(
-        pending.tokenId,
-        telegramUserId,
-        pending.tokenId,
-        now
-      )
+      `,
+      ).bind(pending.tokenId, telegramUserId, pending.tokenId, now),
     ]);
 
     // تأیید نهایی نتیجه ثبت در دیتابیس
-    const confirmed = await c.env.DB.prepare(`
+    const confirmed = await c.env.DB.prepare(
+      `
       SELECT
         p.status AS status,
         p.proof_file_key AS proofFileKey,
@@ -1123,7 +1079,8 @@ app.post("/internal/telegram-bot/receipts/submit", async (c) => {
 
       WHERE p.id = ?
         AND t.id = ?
-    `)
+    `,
+    )
       .bind(pending.paymentId, pending.tokenId)
       .first<{
         status: string;
@@ -1143,9 +1100,9 @@ app.post("/internal/telegram-bot/receipts/submit", async (c) => {
       return c.json(
         {
           success: false,
-          message: "Receipt submission could not be completed"
+          message: "Receipt submission could not be completed",
         },
-        409
+        409,
       );
     }
 
@@ -1155,17 +1112,13 @@ app.post("/internal/telegram-bot/receipts/submit", async (c) => {
       data: {
         paymentId: pending.paymentId,
         orderId: pending.orderId,
-        status: "submitted"
-      }
+        status: "submitted",
+      },
     });
-
   } catch (error) {
     console.error("Telegram receipt submission failed:", error);
 
-    return c.json(
-      { success: false, message: "Internal server error" },
-      500
-    );
+    return c.json({ success: false, message: "Internal server error" }, 500);
   }
 });
 
@@ -1199,16 +1152,16 @@ app.get("/health/database", async (c) => {
         database: "disconnected",
         status: "error",
       },
-      500
+      500,
     );
   }
 });
 
-
 // دریافت اطلاعات گیفت‌های معمولی از دیتابیس
 app.get("/api/gifts/regular", async (c) => {
   try {
-    const result = await c.env.DB.prepare(`
+    const result = await c.env.DB.prepare(
+      `
       SELECT
         gm.id,
         gm.telegram_gift_id AS telegramGiftId,
@@ -1247,15 +1200,19 @@ app.get("/api/gifts/regular", async (c) => {
       WHERE gm.is_active = 1
 
       ORDER BY gm.display_order ASC
-    `).all();
+    `,
+    ).all();
 
     const gifts = result.results ?? [];
 
     if (gifts.length !== 11) {
-      return c.json({
-        success: false,
-        message: "Regular gifts data is incomplete",
-      }, 503);
+      return c.json(
+        {
+          success: false,
+          message: "Regular gifts data is incomplete",
+        },
+        503,
+      );
     }
 
     // جلوگیری از ارسال قیمت ناقص یا سود ثبت‌نشده
@@ -1277,10 +1234,13 @@ app.get("/api/gifts/regular", async (c) => {
     if (hasInvalidPricing) {
       console.error("Regular gifts pricing data is incomplete");
 
-      return c.json({
-        success: false,
-        message: "Regular gifts pricing data is incomplete",
-      }, 503);
+      return c.json(
+        {
+          success: false,
+          message: "Regular gifts pricing data is incomplete",
+        },
+        503,
+      );
     }
 
     return c.json({
@@ -1288,30 +1248,108 @@ app.get("/api/gifts/regular", async (c) => {
       total: gifts.length,
       gifts,
     });
-
   } catch (error) {
     console.error("Regular gifts API error:", error);
 
-    return c.json({
-      success: false,
-      message: "Could not load regular gifts",
-    }, 503);
+    return c.json(
+      {
+        success: false,
+        message: "Could not load regular gifts",
+      },
+      503,
+    );
   }
 });
 
-
 const REGULAR_GIFT_IDENTITIES = [
-  { id: "gift_heart", telegramGiftId: "5170145012310081615", slug: "heart", title: "هدیه قلبی", emoji: "💝", order: 1 },
-  { id: "gift_teddy", telegramGiftId: "5170233102089322756", slug: "teddy", title: "تدی", emoji: "🧸", order: 2 },
-  { id: "gift_box", telegramGiftId: "5170250947678437525", slug: "gift-box", title: "جعبه هدیه", emoji: "🎁", order: 3 },
-  { id: "gift_rose", telegramGiftId: "5168103777563050263", slug: "rose", title: "گل رز", emoji: "🌹", order: 4 },
-  { id: "gift_birthday_cake", telegramGiftId: "5170144170496491616", slug: "birthday-cake", title: "کیک تولد", emoji: "🎂", order: 5 },
-  { id: "gift_bouquet", telegramGiftId: "5170314324215857265", slug: "bouquet", title: "دسته گل", emoji: "💐", order: 6 },
-  { id: "gift_rocket", telegramGiftId: "5170564780938756245", slug: "rocket", title: "موشک", emoji: "🚀", order: 7 },
-  { id: "gift_champagne", telegramGiftId: "5168043875654172773", slug: "champagne", title: "بطری شامپاین", emoji: "🍾", order: 8 },
-  { id: "gift_trophy", telegramGiftId: "5170690322832818290", slug: "trophy", title: "جام قهرمانی", emoji: "🏆", order: 9 },
-  { id: "gift_ring", telegramGiftId: "5170521118301225164", slug: "ring", title: "انگشتر", emoji: "💍", order: 10 },
-  { id: "gift_diamond", telegramGiftId: "6028601630662853006", slug: "diamond", title: "الماس", emoji: "💎", order: 11 },
+  {
+    id: "gift_heart",
+    telegramGiftId: "5170145012310081615",
+    slug: "heart",
+    title: "هدیه قلبی",
+    emoji: "💝",
+    order: 1,
+  },
+  {
+    id: "gift_teddy",
+    telegramGiftId: "5170233102089322756",
+    slug: "teddy",
+    title: "تدی",
+    emoji: "🧸",
+    order: 2,
+  },
+  {
+    id: "gift_box",
+    telegramGiftId: "5170250947678437525",
+    slug: "gift-box",
+    title: "جعبه هدیه",
+    emoji: "🎁",
+    order: 3,
+  },
+  {
+    id: "gift_rose",
+    telegramGiftId: "5168103777563050263",
+    slug: "rose",
+    title: "گل رز",
+    emoji: "🌹",
+    order: 4,
+  },
+  {
+    id: "gift_birthday_cake",
+    telegramGiftId: "5170144170496491616",
+    slug: "birthday-cake",
+    title: "کیک تولد",
+    emoji: "🎂",
+    order: 5,
+  },
+  {
+    id: "gift_bouquet",
+    telegramGiftId: "5170314324215857265",
+    slug: "bouquet",
+    title: "دسته گل",
+    emoji: "💐",
+    order: 6,
+  },
+  {
+    id: "gift_rocket",
+    telegramGiftId: "5170564780938756245",
+    slug: "rocket",
+    title: "موشک",
+    emoji: "🚀",
+    order: 7,
+  },
+  {
+    id: "gift_champagne",
+    telegramGiftId: "5168043875654172773",
+    slug: "champagne",
+    title: "بطری شامپاین",
+    emoji: "🍾",
+    order: 8,
+  },
+  {
+    id: "gift_trophy",
+    telegramGiftId: "5170690322832818290",
+    slug: "trophy",
+    title: "جام قهرمانی",
+    emoji: "🏆",
+    order: 9,
+  },
+  {
+    id: "gift_ring",
+    telegramGiftId: "5170521118301225164",
+    slug: "ring",
+    title: "انگشتر",
+    emoji: "💍",
+    order: 10,
+  },
+  {
+    id: "gift_diamond",
+    telegramGiftId: "6028601630662853006",
+    slug: "diamond",
+    title: "الماس",
+    emoji: "💎",
+    order: 11,
+  },
 ] as const;
 
 type GiftSnapshot = {
@@ -1362,7 +1400,7 @@ function giftBoolean(value: unknown): number | null {
 
 function giftObject(value: unknown): Record<string, any> {
   return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, any>
+    ? (value as Record<string, any>)
     : {};
 }
 
@@ -1370,34 +1408,42 @@ function giftChangeType(fields: string[]): string {
   const groups = new Set<string>();
 
   for (const field of fields) {
-    if (["purchaseStars", "convertStars", "upgradeStars", "resaleFloorPrice"].includes(field)) {
+    if (
+      [
+        "purchaseStars",
+        "convertStars",
+        "upgradeStars",
+        "resaleFloorPrice",
+      ].includes(field)
+    ) {
       groups.add("price");
     } else if (
-      ["isLimited", "isSoldOut", "isPremiumOnly", "availability",
-       "perUserAvailability", "soldOutInfo", "lockedUntil"].includes(field)
+      [
+        "isLimited",
+        "isSoldOut",
+        "isPremiumOnly",
+        "availability",
+        "perUserAvailability",
+        "soldOutInfo",
+        "lockedUntil",
+      ].includes(field)
     ) {
       groups.add("availability");
-    } else if (
-      ["sticker", "background", "hasPeerColor"].includes(field)
-    ) {
+    } else if (["sticker", "background", "hasPeerColor"].includes(field)) {
       groups.add("appearance");
     } else {
       groups.add("metadata");
     }
   }
 
-  return groups.size > 1 ? "combined" : [...groups][0] ?? "metadata";
+  return groups.size > 1 ? "combined" : ([...groups][0] ?? "metadata");
 }
 
 app.post("/internal/telegram/gifts/sync", async (c) => {
   const secret = c.env.GIFT_SYNC_SECRET;
   const authorization = c.req.header("Authorization");
 
-  if (
-    !secret ||
-    !authorization ||
-    authorization !== `Bearer ${secret}`
-  ) {
+  if (!secret || !authorization || authorization !== `Bearer ${secret}`) {
     return c.json({ success: false, message: "Unauthorized" }, 401);
   }
 
@@ -1429,15 +1475,21 @@ app.post("/internal/telegram/gifts/sync", async (c) => {
         typeof gift.telegramGiftId !== "string" ||
         incoming.has(gift.projectGiftId)
       ) {
-        return c.json({ success: false, message: "Invalid gift identity" }, 400);
+        return c.json(
+          { success: false, message: "Invalid gift identity" },
+          400,
+        );
       }
 
       const identity = REGULAR_GIFT_IDENTITIES.find(
-        item => item.id === gift.projectGiftId
+        (item) => item.id === gift.projectGiftId,
       );
 
       if (!identity || identity.telegramGiftId !== gift.telegramGiftId) {
-        return c.json({ success: false, message: "Gift identity mismatch" }, 400);
+        return c.json(
+          { success: false, message: "Gift identity mismatch" },
+          400,
+        );
       }
 
       if (
@@ -1450,21 +1502,31 @@ app.post("/internal/telegram/gifts/sync", async (c) => {
       incoming.set(gift.projectGiftId, gift);
     }
 
-    if (REGULAR_GIFT_IDENTITIES.some(item => !incoming.has(item.id))) {
-      return c.json({ success: false, message: "Incomplete gift snapshot" }, 400);
+    if (REGULAR_GIFT_IDENTITIES.some((item) => !incoming.has(item.id))) {
+      return c.json(
+        { success: false, message: "Incomplete gift snapshot" },
+        400,
+      );
     }
 
     const db = c.env.DB;
     const now = Date.now();
     const syncId = crypto.randomUUID();
 
-    const existingModels = await db.prepare(`
+    const existingModels = await db
+      .prepare(
+        `
       SELECT id, telegram_gift_id
       FROM gift_models
-    `).all<{ id: string; telegram_gift_id: string }>();
+    `,
+      )
+      .all<{ id: string; telegram_gift_id: string }>();
 
     const modelMap = new Map(
-      (existingModels.results ?? []).map(row => [row.id, row.telegram_gift_id])
+      (existingModels.results ?? []).map((row) => [
+        row.id,
+        row.telegram_gift_id,
+      ]),
     );
 
     for (const item of REGULAR_GIFT_IDENTITIES) {
@@ -1475,7 +1537,9 @@ app.post("/internal/telegram/gifts/sync", async (c) => {
       }
     }
 
-    const existingStates = await db.prepare(`
+    const existingStates = await db
+      .prepare(
+        `
       SELECT
         s.gift_model_id,
         s.current_version_id,
@@ -1484,15 +1548,17 @@ app.post("/internal/telegram/gifts/sync", async (c) => {
       FROM gift_current_state s
       LEFT JOIN gift_versions v
         ON v.id = s.current_version_id
-    `).all<{
-      gift_model_id: string;
-      current_version_id: string | null;
-      raw_data: string | null;
-      version_number: number | null;
-    }>();
+    `,
+      )
+      .all<{
+        gift_model_id: string;
+        current_version_id: string | null;
+        raw_data: string | null;
+        version_number: number | null;
+      }>();
 
     const stateMap = new Map(
-      (existingStates.results ?? []).map(row => [row.gift_model_id, row])
+      (existingStates.results ?? []).map((row) => [row.gift_model_id, row]),
     );
 
     const statements: D1PreparedStatement[] = [];
@@ -1508,7 +1574,10 @@ app.post("/internal/telegram/gifts/sync", async (c) => {
       const purchaseStars = giftInteger(gift.purchaseStars, "purchaseStars")!;
       const convertStars = giftInteger(gift.convertStars, "convertStars")!;
       const upgradeStars = giftInteger(gift.upgradeStars, "upgradeStars");
-      const resaleFloorPrice = giftInteger(gift.resaleFloorPrice, "resaleFloorPrice");
+      const resaleFloorPrice = giftInteger(
+        gift.resaleFloorPrice,
+        "resaleFloorPrice",
+      );
 
       const sticker = giftObject(gift.sticker);
       const stickerDocument = giftObject(sticker.document);
@@ -1516,9 +1585,10 @@ app.post("/internal/telegram/gifts/sync", async (c) => {
         ? sticker.attributes
         : [];
 
-      const stickerEmoji = stickerAttributes.find(
-        (item: any) => item && typeof item.alt === "string"
-      )?.alt ?? null;
+      const stickerEmoji =
+        stickerAttributes.find(
+          (item: any) => item && typeof item.alt === "string",
+        )?.alt ?? null;
 
       const stickerWidth = giftInteger(sticker.width, "sticker.width");
       const stickerHeight = giftInteger(sticker.height, "sticker.height");
@@ -1535,8 +1605,10 @@ app.post("/internal/telegram/gifts/sync", async (c) => {
         typeof sticker.type === "string" ? sticker.type : null;
 
       const stickerIsValid =
-        stickerWidth !== null && stickerHeight !== null &&
-        stickerWidth > 0 && stickerHeight > 0;
+        stickerWidth !== null &&
+        stickerHeight !== null &&
+        stickerWidth > 0 &&
+        stickerHeight > 0;
 
       const rawSnapshot = JSON.stringify(gift);
 
@@ -1554,17 +1626,27 @@ app.post("/internal/telegram/gifts/sync", async (c) => {
         }
 
         const comparableFields = [
-          "purchaseStars", "convertStars", "isLimited", "isSoldOut",
-          "isPremiumOnly", "availability", "perUserAvailability",
-          "soldOutInfo", "upgradeStars", "upgradeVariants",
-          "lockedUntil", "resaleFloorPrice", "hasPeerColor",
-          "sticker", "background"
+          "purchaseStars",
+          "convertStars",
+          "isLimited",
+          "isSoldOut",
+          "isPremiumOnly",
+          "availability",
+          "perUserAvailability",
+          "soldOutInfo",
+          "upgradeStars",
+          "upgradeVariants",
+          "lockedUntil",
+          "resaleFloorPrice",
+          "hasPeerColor",
+          "sticker",
+          "background",
         ];
 
         changedFields = comparableFields.filter(
-          field => JSON.stringify(oldGift[field]) !== JSON.stringify(
-            (gift as any)[field]
-          )
+          (field) =>
+            JSON.stringify(oldGift[field]) !==
+            JSON.stringify((gift as any)[field]),
         );
       } else {
         changedFields = Object.keys(gift);
@@ -1574,26 +1656,39 @@ app.post("/internal/telegram/gifts/sync", async (c) => {
       else if (changedFields.length > 0) updated++;
       else unchanged++;
 
-      statements.push(db.prepare(`
+      statements.push(
+        db
+          .prepare(
+            `
         INSERT INTO gift_models (
           id, telegram_gift_id, slug, title, emoji,
           display_order, is_active, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
         ON CONFLICT(id) DO NOTHING
-      `).bind(
-        identity.id, identity.telegramGiftId, identity.slug,
-        identity.title, identity.emoji, identity.order, now, now
-      ));
+      `,
+          )
+          .bind(
+            identity.id,
+            identity.telegramGiftId,
+            identity.slug,
+            identity.title,
+            identity.emoji,
+            identity.order,
+            now,
+            now,
+          ),
+      );
 
       if (!previous || changedFields.length > 0) {
         versionId = crypto.randomUUID();
         versionNumber++;
 
-        const changeType = previous
-          ? giftChangeType(changedFields)
-          : "initial";
+        const changeType = previous ? giftChangeType(changedFields) : "initial";
 
-        statements.push(db.prepare(`
+        statements.push(
+          db
+            .prepare(
+              `
           INSERT INTO gift_versions (
             id, gift_model_id, version_number, previous_version_id,
             change_type, changed_fields, title, purchase_stars,
@@ -1602,42 +1697,51 @@ app.post("/internal/telegram/gifts/sync", async (c) => {
             sticker_width, sticker_height, snapshot, source_payload,
             detected_at, created_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).bind(
-          versionId,
-          identity.id,
-          versionNumber,
-          previous?.current_version_id ?? null,
-          changeType,
-          JSON.stringify(changedFields),
-          identity.title,
-          purchaseStars,
-          convertStars,
-          giftBoolean(gift.isLimited),
-          giftBoolean(gift.isSoldOut),
-          giftBoolean(gift.isPremiumOnly),
-          stickerSourceType,
-          stickerMimeType,
-          stickerEmoji,
-          stickerWidth,
-          stickerHeight,
-          rawSnapshot,
-          rawSnapshot,
-          now,
-          now
-        ));
+        `,
+            )
+            .bind(
+              versionId,
+              identity.id,
+              versionNumber,
+              previous?.current_version_id ?? null,
+              changeType,
+              JSON.stringify(changedFields),
+              identity.title,
+              purchaseStars,
+              convertStars,
+              giftBoolean(gift.isLimited),
+              giftBoolean(gift.isSoldOut),
+              giftBoolean(gift.isPremiumOnly),
+              stickerSourceType,
+              stickerMimeType,
+              stickerEmoji,
+              stickerWidth,
+              stickerHeight,
+              rawSnapshot,
+              rawSnapshot,
+              now,
+              now,
+            ),
+        );
       }
 
-      const lockedUntil = gift.lockedUntil == null
-        ? null
-        : typeof gift.lockedUntil === "number"
-          ? gift.lockedUntil < 1e12 ? gift.lockedUntil * 1000 : gift.lockedUntil
-          : Date.parse(String(gift.lockedUntil));
+      const lockedUntil =
+        gift.lockedUntil == null
+          ? null
+          : typeof gift.lockedUntil === "number"
+            ? gift.lockedUntil < 1e12
+              ? gift.lockedUntil * 1000
+              : gift.lockedUntil
+            : Date.parse(String(gift.lockedUntil));
 
       if (lockedUntil !== null && !Number.isFinite(lockedUntil)) {
         throw new Error(`Invalid lockedUntil: ${identity.id}`);
       }
 
-      statements.push(db.prepare(`
+      statements.push(
+        db
+          .prepare(
+            `
         INSERT INTO gift_current_state (
           gift_model_id, current_version_id, purchase_stars,
           convert_stars, is_limited, is_sold_out, is_premium_only,
@@ -1673,55 +1777,64 @@ app.post("/internal/telegram/gifts/sync", async (c) => {
           raw_data = excluded.raw_data,
           last_seen_at = excluded.last_seen_at,
           updated_at = excluded.updated_at
-      `).bind(
-        identity.id,
-        versionId,
-        purchaseStars,
-        convertStars,
-        giftBoolean(gift.isLimited),
-        giftBoolean(gift.isSoldOut),
-        giftBoolean(gift.isPremiumOnly),
-        giftJson(gift.availability),
-        giftJson(gift.perUserAvailability),
-        giftJson(gift.soldOutInfo),
-        upgradeStars,
-        giftJson(gift.upgradeVariants),
-        lockedUntil,
-        resaleFloorPrice,
-        giftBoolean(gift.hasPeerColor),
-        stickerSourceType,
-        stickerMimeType,
-        stickerEmoji,
-        stickerWidth,
-        stickerHeight,
-        stickerFileName,
-        stickerIsValid ? 1 : 0,
-        rawSnapshot,
-        now,
-        now,
-        now
-      ));
+      `,
+          )
+          .bind(
+            identity.id,
+            versionId,
+            purchaseStars,
+            convertStars,
+            giftBoolean(gift.isLimited),
+            giftBoolean(gift.isSoldOut),
+            giftBoolean(gift.isPremiumOnly),
+            giftJson(gift.availability),
+            giftJson(gift.perUserAvailability),
+            giftJson(gift.soldOutInfo),
+            upgradeStars,
+            giftJson(gift.upgradeVariants),
+            lockedUntil,
+            resaleFloorPrice,
+            giftBoolean(gift.hasPeerColor),
+            stickerSourceType,
+            stickerMimeType,
+            stickerEmoji,
+            stickerWidth,
+            stickerHeight,
+            stickerFileName,
+            stickerIsValid ? 1 : 0,
+            rawSnapshot,
+            now,
+            now,
+            now,
+          ),
+      );
     }
 
-    statements.push(db.prepare(`
+    statements.push(
+      db
+        .prepare(
+          `
       INSERT INTO gift_sync_logs (
         id, status, total_fetched, total_created,
         total_updated, total_unchanged, total_failed,
         metadata, started_at, finished_at
       ) VALUES (?, 'success', 11, ?, ?, ?, 0, ?, ?, ?)
-    `).bind(
-      syncId,
-      created,
-      updated,
-      unchanged,
-      JSON.stringify({
-        source: body.source,
-        accountId: body.accountId,
-        fetchedAt: body.fetchedAt ?? null
-      }),
-      now,
-      now
-    ));
+    `,
+        )
+        .bind(
+          syncId,
+          created,
+          updated,
+          unchanged,
+          JSON.stringify({
+            source: body.source,
+            accountId: body.accountId,
+            fetchedAt: body.fetchedAt ?? null,
+          }),
+          now,
+          now,
+        ),
+    );
 
     await db.batch(statements);
 
@@ -1731,23 +1844,24 @@ app.post("/internal/telegram/gifts/sync", async (c) => {
       totalFetched: 11,
       created,
       updated,
-      unchanged
+      unchanged,
     });
   } catch (error) {
     console.error("Regular gift sync error:", error);
 
-    return c.json({
-      success: false,
-      message: "Gift sync failed",
-      error: error instanceof Error ? error.message : "Unknown error"
-    }, 500);
+    return c.json(
+      {
+        success: false,
+        message: "Gift sync failed",
+        error: error instanceof Error ? error.message : "Unknown error",
+      },
+      500,
+    );
   }
 });
 
-
 // دریافت قیمت پلن‌های تلگرام پریمیوم
 app.get("/api/pricing/premium", async (c) => {
-
   try {
     const db = createDb(c.env.DB);
 
@@ -1763,8 +1877,8 @@ app.get("/api/pricing/premium", async (c) => {
       .where(
         and(
           eq(schema.premiumPricing.isActive, true),
-          eq(schema.premiumPricing.currencyCode, "USDT")
-        )
+          eq(schema.premiumPricing.currencyCode, "USDT"),
+        ),
       )
       .orderBy(schema.premiumPricing.durationMonths)
       .all();
@@ -1778,8 +1892,7 @@ app.get("/api/pricing/premium", async (c) => {
         currencyCode: item.currencyCode,
         purchasePrice: item.purchasePrice / 10000,
         profitAmount: item.profitAmount / 10000,
-        sellPrice:
-          (item.purchasePrice + item.profitAmount) / 10000,
+        sellPrice: (item.purchasePrice + item.profitAmount) / 10000,
       })),
     });
   } catch (error) {
@@ -1790,7 +1903,7 @@ app.get("/api/pricing/premium", async (c) => {
         success: false,
         message: "Could not load premium prices",
       },
-      500
+      500,
     );
   }
 });
@@ -1818,31 +1931,27 @@ app.get("/api/pricing/exchange-rates", async (c) => {
           or(
             and(
               eq(schema.exchangeRates.baseCurrencyCode, "USDT"),
-              eq(schema.exchangeRates.quoteCurrencyCode, "TMN")
+              eq(schema.exchangeRates.quoteCurrencyCode, "TMN"),
             ),
             and(
               eq(schema.exchangeRates.baseCurrencyCode, "GRAM"),
-              eq(schema.exchangeRates.quoteCurrencyCode, "USDT")
-            )
+              eq(schema.exchangeRates.quoteCurrencyCode, "USDT"),
+            ),
           ),
           or(
             isNull(schema.exchangeRates.expiresAt),
-            gt(schema.exchangeRates.expiresAt, now)
-          )
-        )
+            gt(schema.exchangeRates.expiresAt, now),
+          ),
+        ),
       )
       .all();
 
-    const getRate = (
-      base: string,
-      quote: string,
-      side: "buy" | "sell"
-    ) => {
+    const getRate = (base: string, quote: string, side: "buy" | "sell") => {
       const item = selectedRates.find(
         (rate) =>
           rate.baseCurrencyCode === base &&
           rate.quoteCurrencyCode === quote &&
-          rate.rateSide === side
+          rate.rateSide === side,
       );
 
       if (!item || item.rateScale <= 0) {
@@ -1868,8 +1977,7 @@ app.get("/api/pricing/exchange-rates", async (c) => {
     };
 
     const complete =
-      rates.usdtTmn.sell !== null &&
-      rates.gramUsdt.sell !== null;
+      rates.usdtTmn.sell !== null && rates.gramUsdt.sell !== null;
 
     return c.json({
       success: true,
@@ -1889,11 +1997,10 @@ app.get("/api/pricing/exchange-rates", async (c) => {
         success: false,
         message: "Could not load exchange rates",
       },
-      500
+      500,
     );
   }
 });
-
 
 // قیمت مرجع هر ستاره برای تبدیل قیمت محصولات
 app.get("/api/pricing/stars", async (c) => {
@@ -1917,31 +2024,29 @@ app.get("/api/pricing/stars", async (c) => {
           or(
             and(
               eq(schema.exchangeRates.baseCurrencyCode, "USDT"),
-              eq(schema.exchangeRates.quoteCurrencyCode, "TMN")
+              eq(schema.exchangeRates.quoteCurrencyCode, "TMN"),
             ),
             and(
               eq(schema.exchangeRates.baseCurrencyCode, "GRAM"),
-              eq(schema.exchangeRates.quoteCurrencyCode, "USDT")
-            )
+              eq(schema.exchangeRates.quoteCurrencyCode, "USDT"),
+            ),
           ),
           or(
             isNull(schema.exchangeRates.expiresAt),
-            gt(schema.exchangeRates.expiresAt, new Date())
-          )
-        )
+            gt(schema.exchangeRates.expiresAt, new Date()),
+          ),
+        ),
       )
       .all();
 
     const usdtTmn = rates.find(
       (rate) =>
-        rate.baseCurrencyCode === "USDT" &&
-        rate.quoteCurrencyCode === "TMN"
+        rate.baseCurrencyCode === "USDT" && rate.quoteCurrencyCode === "TMN",
     );
 
     const gramUsdt = rates.find(
       (rate) =>
-        rate.baseCurrencyCode === "GRAM" &&
-        rate.quoteCurrencyCode === "USDT"
+        rate.baseCurrencyCode === "GRAM" && rate.quoteCurrencyCode === "USDT",
     );
 
     return c.json({
@@ -1960,7 +2065,7 @@ app.get("/api/pricing/stars", async (c) => {
         success: false,
         message: "Could not calculate Stars reference price",
       },
-      503
+      503,
     );
   }
 });
@@ -1970,17 +2075,13 @@ app.get("/api/pricing/stars/order", async (c) => {
   const quantityParam = c.req.query("quantity");
   const quantity = Number(quantityParam);
 
-  if (
-    !quantityParam ||
-    !Number.isSafeInteger(quantity) ||
-    quantity <= 0
-  ) {
+  if (!quantityParam || !Number.isSafeInteger(quantity) || quantity <= 0) {
     return c.json(
       {
         success: false,
         message: "Quantity must be a positive integer",
       },
-      400
+      400,
     );
   }
 
@@ -2000,7 +2101,7 @@ app.get("/api/pricing/stars/order", async (c) => {
         success: false,
         message: "Could not calculate Stars order price",
       },
-      503
+      503,
     );
   }
 });
@@ -2010,17 +2111,13 @@ app.get("/api/pricing/stars/convert", async (c) => {
   const amountParam = c.req.query("amount");
   const amount = Number(amountParam);
 
-  if (
-    !amountParam ||
-    !Number.isFinite(amount) ||
-    amount <= 0
-  ) {
+  if (!amountParam || !Number.isFinite(amount) || amount <= 0) {
     return c.json(
       {
         success: false,
         message: "Amount must be a positive number",
       },
-      400
+      400,
     );
   }
 
@@ -2040,7 +2137,7 @@ app.get("/api/pricing/stars/convert", async (c) => {
         success: false,
         message: "Could not convert product price to Stars",
       },
-      503
+      503,
     );
   }
 });
@@ -2050,44 +2147,34 @@ app.get("/api/pricing/stars/convert-usdt", async (c) => {
   const amountParam = c.req.query("amount");
   const amount = Number(amountParam);
 
-  if (
-    !amountParam ||
-    !Number.isFinite(amount) ||
-    amount <= 0
-  ) {
+  if (!amountParam || !Number.isFinite(amount) || amount <= 0) {
     return c.json(
       {
         success: false,
         message: "Amount must be a positive number",
       },
-      400
+      400,
     );
   }
 
   try {
     const db = createDb(c.env.DB);
 
-    const conversion = await getProductPriceInStarsUsdt(
-      db,
-      amount
-    );
+    const conversion = await getProductPriceInStarsUsdt(db, amount);
 
     return c.json({
       success: true,
       conversion,
     });
   } catch (error) {
-    console.error(
-      "USDT to Stars conversion API error:",
-      error
-    );
+    console.error("USDT to Stars conversion API error:", error);
 
     return c.json(
       {
         success: false,
         message: "Could not convert USDT price to Stars",
       },
-      503
+      503,
     );
   }
 });
@@ -2099,19 +2186,13 @@ app.post("/api/telegram/auth", async (c) => {
   try {
     body = await c.req.json<{ initData?: unknown }>();
   } catch {
-    return c.json(
-      { success: false, message: "Invalid request body" },
-      400
-    );
+    return c.json({ success: false, message: "Invalid request body" }, 400);
   }
 
-  if (
-    typeof body.initData !== "string" ||
-    body.initData.length === 0
-  ) {
+  if (typeof body.initData !== "string" || body.initData.length === 0) {
     return c.json(
       { success: false, message: "Telegram init data is required" },
-      400
+      400,
     );
   }
 
@@ -2121,15 +2202,13 @@ app.post("/api/telegram/auth", async (c) => {
         success: false,
         message: "Authentication service is not configured",
       },
-      500
+      500,
     );
   }
 
-  const result = await safeValidate(
-    body.initData,
-    c.env.TELEGRAM_BOT_TOKEN,
-    { expiresIn: 3600 }
-  );
+  const result = await safeValidate(body.initData, c.env.TELEGRAM_BOT_TOKEN, {
+    expiresIn: 3600,
+  });
 
   if (!result.ok) {
     return c.json(
@@ -2137,7 +2216,7 @@ app.post("/api/telegram/auth", async (c) => {
         success: false,
         message: "Telegram authentication failed",
       },
-      401
+      401,
     );
   }
 
@@ -2149,7 +2228,7 @@ app.post("/api/telegram/auth", async (c) => {
         success: false,
         message: "Telegram user information is missing",
       },
-      401
+      401,
     );
   }
 
@@ -2157,8 +2236,7 @@ app.post("/api/telegram/auth", async (c) => {
     const db = createDb(c.env.DB);
     const now = new Date();
     const telegramUserId = String(telegramUser.id);
-    const profileHeaderImage =
-      `${Math.floor(Math.random() * 18) + 1}.webp`;
+    const profileHeaderImage = `${Math.floor(Math.random() * 18) + 1}.webp`;
 
     // ثبت یا به‌روزرسانی اطلاعات اصلی کاربر
     await db
@@ -2174,8 +2252,7 @@ app.post("/api/telegram/auth", async (c) => {
         profileHeaderImage,
         isBot: telegramUser.is_bot ?? false,
         isPremium: telegramUser.is_premium ?? false,
-        addedToAttachmentMenu:
-          telegramUser.added_to_attachment_menu ?? false,
+        addedToAttachmentMenu: telegramUser.added_to_attachment_menu ?? false,
         allowsWriteToPm: telegramUser.allows_write_to_pm ?? false,
         firstSeenAt: now,
         lastSeenAt: now,
@@ -2194,8 +2271,7 @@ app.post("/api/telegram/auth", async (c) => {
           profileHeaderImage: sql`COALESCE(${schema.telegramMiniappUsers.profileHeaderImage}, ${profileHeaderImage})`,
           isBot: telegramUser.is_bot ?? false,
           isPremium: telegramUser.is_premium ?? false,
-          addedToAttachmentMenu:
-            telegramUser.added_to_attachment_menu ?? false,
+          addedToAttachmentMenu: telegramUser.added_to_attachment_menu ?? false,
           allowsWriteToPm: telegramUser.allows_write_to_pm ?? false,
           lastSeenAt: now,
           profileUpdatedAt: now,
@@ -2220,22 +2296,19 @@ app.post("/api/telegram/auth", async (c) => {
     const tokenHash = await hashSessionToken(sessionId);
 
     // تعیین حداکثر عمر نشست: ۳۰ روز
-    const expiresAt = new Date(
-      now.getTime() +
-        SESSION_MAX_AGE_DAYS * 24 * 60 * 60 * 1000
-    );
+    const expiresAt = new Date(now.getTime() + 60 * 60 * 1000);
 
     // ساخت شناسه داخلی نشست
     const sessionRowId = crypto.randomUUID();
 
     // محاسبه مرز زمانی نشست‌های فعال
     const idleExpiration =
-      now.getTime() -
-      SESSION_IDLE_TIMEOUT_DAYS * 24 * 60 * 60 * 1000;
+      now.getTime() - SESSION_IDLE_TIMEOUT_DAYS * 24 * 60 * 60 * 1000;
 
     // مرحله اول: باطل کردن نشست‌های قدیمی‌تر
     // فقط چهار نشست فعال و جدیدتر حفظ می‌شوند.
-    const revokeOldSessions = c.env.DB.prepare(`
+    const revokeOldSessions = c.env.DB.prepare(
+      `
       UPDATE telegram_miniapp_sessions
       SET revoked_at = ?
       WHERE id IN (
@@ -2248,15 +2321,12 @@ app.post("/api/telegram/auth", async (c) => {
         ORDER BY created_at DESC, id DESC
         LIMIT -1 OFFSET 4
       )
-    `).bind(
-      now.getTime(),
-      telegramUserId,
-      now.getTime(),
-      idleExpiration
-    );
+    `,
+    ).bind(now.getTime(), telegramUserId, now.getTime(), idleExpiration);
 
     // مرحله دوم: ثبت نشست جدید
-    const insertNewSession = c.env.DB.prepare(`
+    const insertNewSession = c.env.DB.prepare(
+      `
       INSERT INTO telegram_miniapp_sessions (
         id,
         telegram_user_id,
@@ -2270,7 +2340,8 @@ app.post("/api/telegram/auth", async (c) => {
         chat_instance,
         created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).bind(
+    `,
+    ).bind(
       sessionRowId,
       telegramUserId,
       tokenHash,
@@ -2281,14 +2352,11 @@ app.post("/api/telegram/auth", async (c) => {
       result.data.query_id ?? null,
       result.data.start_param ?? null,
       result.data.chat_instance ?? null,
-      now.getTime()
+      now.getTime(),
     );
 
     // اجرای اتمیک هر دو عملیات در D1
-    await c.env.DB.batch([
-      revokeOldSessions,
-      insertNewSession,
-    ]);
+    await c.env.DB.batch([revokeOldSessions, insertNewSession]);
 
     return c.json({
       success: true,
@@ -2304,8 +2372,7 @@ app.post("/api/telegram/auth", async (c) => {
         isBot: telegramUser.is_bot,
         photoUrl: telegramUser.photo_url,
         allowsWriteToPm: telegramUser.allows_write_to_pm,
-        addedToAttachmentMenu:
-          telegramUser.added_to_attachment_menu,
+        addedToAttachmentMenu: telegramUser.added_to_attachment_menu,
       },
       authDate,
     });
@@ -2317,11 +2384,10 @@ app.post("/api/telegram/auth", async (c) => {
         success: false,
         message: "Could not save authentication data",
       },
-      500
+      500,
     );
   }
 });
-
 
 type CreateOrderBody = {
   idempotencyKey: string;
@@ -2346,10 +2412,7 @@ app.post("/api/orders", async (c) => {
   try {
     body = await c.req.json<CreateOrderBody>();
   } catch {
-    return c.json(
-      { success: false, message: "Invalid request body" },
-      400
-    );
+    return c.json({ success: false, message: "Invalid request body" }, 400);
   }
 
   if (
@@ -2357,16 +2420,13 @@ app.post("/api/orders", async (c) => {
     body.idempotencyKey.length < 8 ||
     body.idempotencyKey.length > 128
   ) {
-    return c.json(
-      { success: false, message: "Invalid idempotency key" },
-      400
-    );
+    return c.json({ success: false, message: "Invalid idempotency key" }, 400);
   }
 
   if (!["TMN", "GRAM"].includes(body.currencyCode)) {
     return c.json(
       { success: false, message: "Unsupported payment currency" },
-      400
+      400,
     );
   }
 
@@ -2375,23 +2435,14 @@ app.post("/api/orders", async (c) => {
     body.items.length < 1 ||
     body.items.length > 20
   ) {
-    return c.json(
-      { success: false, message: "Invalid order items" },
-      400
-    );
+    return c.json({ success: false, message: "Invalid order items" }, 400);
   }
 
   if (
     body.customerNote !== undefined &&
-    (
-      typeof body.customerNote !== "string" ||
-      body.customerNote.length > 1000
-    )
+    (typeof body.customerNote !== "string" || body.customerNote.length > 1000)
   ) {
-    return c.json(
-      { success: false, message: "Invalid customer note" },
-      400
-    );
+    return c.json({ success: false, message: "Invalid customer note" }, 400);
   }
 
   const db = createDb(c.env.DB);
@@ -2401,21 +2452,13 @@ app.post("/api/orders", async (c) => {
     const existingOrder = await db
       .select()
       .from(schema.orders)
-      .where(
-        eq(
-          schema.orders.idempotencyKey,
-          body.idempotencyKey
-        )
-      )
+      .where(eq(schema.orders.idempotencyKey, body.idempotencyKey))
       .limit(1)
       .get();
 
     if (existingOrder) {
       if (existingOrder.telegramUserId !== session.telegramUserId) {
-        return c.json(
-          { success: false, message: "Idempotency conflict" },
-          409
-        );
+        return c.json({ success: false, message: "Idempotency conflict" }, 409);
       }
 
       const existingItems = await db
@@ -2436,10 +2479,7 @@ app.post("/api/orders", async (c) => {
     const currencyCode = body.currencyCode;
 
     // دریافت نرخ‌های معتبر منتخب
-    const getRate = async (
-      base: string,
-      quote: string
-    ): Promise<number> => {
+    const getRate = async (base: string, quote: string): Promise<number> => {
       const rate = await db
         .select({
           rateValue: schema.exchangeRates.rateValue,
@@ -2454,18 +2494,14 @@ app.post("/api/orders", async (c) => {
             eq(schema.exchangeRates.isSelected, true),
             or(
               isNull(schema.exchangeRates.expiresAt),
-              gt(schema.exchangeRates.expiresAt, now)
-            )
-          )
+              gt(schema.exchangeRates.expiresAt, now),
+            ),
+          ),
         )
         .limit(1)
         .get();
 
-      if (
-        !rate ||
-        rate.rateValue <= 0 ||
-        rate.rateScale <= 0
-      ) {
+      if (!rate || rate.rateValue <= 0 || rate.rateScale <= 0) {
         throw new Error(`Exchange rate unavailable: ${base}/${quote}`);
       }
 
@@ -2505,7 +2541,7 @@ app.post("/api/orders", async (c) => {
     for (const item of body.items) {
       if (
         !["premium", "telegram_stars", "ordinary_gift"].includes(
-          item.productType
+          item.productType,
         ) ||
         !Number.isSafeInteger(item.quantity) ||
         item.quantity <= 0 ||
@@ -2513,25 +2549,21 @@ app.post("/api/orders", async (c) => {
       ) {
         return c.json(
           { success: false, message: "Invalid product or quantity" },
-          400
+          400,
         );
       }
 
-      const username = item.recipientUsername
-        ?.trim()
-        .replace(/^@/, "");
+      const username = item.recipientUsername?.trim().replace(/^@/, "");
 
       if (
         username !== undefined &&
-        (
-          username.length < 5 ||
+        (username.length < 5 ||
           username.length > 32 ||
-          !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(username)
-        )
+          !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(username))
       ) {
         return c.json(
           { success: false, message: "Invalid recipient username" },
-          400
+          400,
         );
       }
 
@@ -2554,14 +2586,14 @@ app.post("/api/orders", async (c) => {
         if (!productRefId) {
           return c.json(
             { success: false, message: "Premium plan is required" },
-            400
+            400,
           );
         }
 
         if (quantity !== 1) {
           return c.json(
             { success: false, message: "Premium quantity must be 1" },
-            400
+            400,
           );
         }
 
@@ -2570,7 +2602,7 @@ app.post("/api/orders", async (c) => {
         const premiumCondition = Number.isSafeInteger(duration)
           ? or(
               eq(schema.premiumPricing.id, productRefId),
-              eq(schema.premiumPricing.durationMonths, duration)
+              eq(schema.premiumPricing.durationMonths, duration),
             )
           : eq(schema.premiumPricing.id, productRefId);
 
@@ -2581,8 +2613,8 @@ app.post("/api/orders", async (c) => {
             and(
               eq(schema.premiumPricing.isActive, true),
               eq(schema.premiumPricing.currencyCode, "USDT"),
-              premiumCondition
-            )
+              premiumCondition,
+            ),
           )
           .limit(1)
           .get();
@@ -2590,14 +2622,11 @@ app.post("/api/orders", async (c) => {
         if (!premium) {
           return c.json(
             { success: false, message: "Premium plan not found" },
-            404
+            404,
           );
         }
 
-        if (
-          premium.purchasePrice <= 0 ||
-          premium.profitAmount < 0
-        ) {
+        if (premium.purchasePrice <= 0 || premium.profitAmount < 0) {
           throw new Error("Invalid Premium pricing");
         }
 
@@ -2608,12 +2637,9 @@ app.post("/api/orders", async (c) => {
         const sellUsdt = purchaseUsdt + profitUsdt;
 
         const tmnAmount = Math.round(sellUsdt * rates.usdtTmn);
-        const gramAmount = Math.round(
-          (sellUsdt / rates.gramUsdt) * 10000
-        );
+        const gramAmount = Math.round((sellUsdt / rates.gramUsdt) * 10000);
 
-        totalPrice =
-          currencyCode === "TMN" ? tmnAmount : gramAmount;
+        totalPrice = currencyCode === "TMN" ? tmnAmount : gramAmount;
 
         productRefId = premium.id;
         variantKey = `${premium.durationMonths}_months`;
@@ -2638,32 +2664,21 @@ app.post("/api/orders", async (c) => {
       // TELEGRAM STARS
       // --------------------------------
       if (item.productType === "telegram_stars") {
-        const starsPrice = await getStarsOrderPrice(
-          db,
-          quantity
-        );
+        const starsPrice = await getStarsOrderPrice(db, quantity);
 
         const tmnAmount = starsPrice.total.tmn;
-        const gramAmount = Math.ceil(
-          starsPrice.total.gram * 10000
-        );
+        const gramAmount = Math.ceil(starsPrice.total.gram * 10000);
 
-        totalPrice =
-          currencyCode === "TMN" ? tmnAmount : gramAmount;
+        totalPrice = currencyCode === "TMN" ? tmnAmount : gramAmount;
 
         productRefId = "telegram_stars";
         variantKey = `${quantity}_stars`;
         productTitle = `Telegram Stars - ${quantity}`;
 
         baseCurrencyCode = "USDT";
-        basePurchaseAmount = Math.round(
-          starsPrice.supplyCost.usdt * 10000
-        );
+        basePurchaseAmount = Math.round(starsPrice.supplyCost.usdt * 10000);
         baseProfitAmount = Math.round(
-          (
-            starsPrice.total.usdt -
-            starsPrice.supplyCost.usdt
-          ) * 10000
+          (starsPrice.total.usdt - starsPrice.supplyCost.usdt) * 10000,
         );
 
         snapshot = {
@@ -2683,7 +2698,7 @@ app.post("/api/orders", async (c) => {
         if (!productRefId) {
           return c.json(
             { success: false, message: "Gift ID is required" },
-            400
+            400,
           );
         }
 
@@ -2699,17 +2714,11 @@ app.post("/api/orders", async (c) => {
           .from(schema.giftModels)
           .innerJoin(
             schema.giftCurrentState,
-            eq(
-              schema.giftCurrentState.giftModelId,
-              schema.giftModels.id
-            )
+            eq(schema.giftCurrentState.giftModelId, schema.giftModels.id),
           )
           .innerJoin(
             schema.ordinaryGiftPricing,
-            eq(
-              schema.ordinaryGiftPricing.giftModelId,
-              schema.giftModels.id
-            )
+            eq(schema.ordinaryGiftPricing.giftModelId, schema.giftModels.id),
           )
           .where(
             and(
@@ -2718,18 +2727,15 @@ app.post("/api/orders", async (c) => {
               eq(schema.ordinaryGiftPricing.isActive, true),
               or(
                 eq(schema.giftCurrentState.isSoldOut, false),
-                isNull(schema.giftCurrentState.isSoldOut)
-              )
-            )
+                isNull(schema.giftCurrentState.isSoldOut),
+              ),
+            ),
           )
           .limit(1)
           .get();
 
         if (!gift) {
-          return c.json(
-            { success: false, message: "Gift unavailable" },
-            404
-          );
+          return c.json({ success: false, message: "Gift unavailable" }, 404);
         }
 
         if (
@@ -2744,19 +2750,13 @@ app.post("/api/orders", async (c) => {
 
         const reference = await getStarsReference(db);
 
-        const sellStars =
-          gift.purchaseStars + gift.profitStars;
+        const sellStars = gift.purchaseStars + gift.profitStars;
 
-        const unitTmn = Math.ceil(
-          sellStars * reference.perStar.tmn
-        );
+        const unitTmn = Math.ceil(sellStars * reference.perStar.tmn);
 
-        const unitGram = Math.ceil(
-          sellStars * reference.perStar.gram * 10000
-        );
+        const unitGram = Math.ceil(sellStars * reference.perStar.gram * 10000);
 
-        const unitPrice =
-          currencyCode === "TMN" ? unitTmn : unitGram;
+        const unitPrice = currencyCode === "TMN" ? unitTmn : unitGram;
 
         totalPrice = unitPrice * quantity;
 
@@ -2815,7 +2815,7 @@ app.post("/api/orders", async (c) => {
 
     const subtotal = preparedItems.reduce(
       (sum, item) => sum + item.totalPrice,
-      0
+      0,
     );
 
     if (!Number.isSafeInteger(subtotal) || subtotal <= 0) {
@@ -2823,16 +2823,14 @@ app.post("/api/orders", async (c) => {
     }
 
     const orderId = crypto.randomUUID();
-    const orderNumber =
-      `ON-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+    const orderNumber = `ON-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
 
-    const expiresAt = new Date(
-      now.getTime() + 30 * 60 * 1000
-    );
+    const expiresAt = new Date(now.getTime() + 30 * 60 * 1000);
 
     // ساخت عملیات دیتابیس؛ اجرای همه با هم و اتمیک
     const statements = [
-      c.env.DB.prepare(`
+      c.env.DB.prepare(
+        `
         INSERT INTO orders (
           id,
           order_number,
@@ -2851,7 +2849,8 @@ app.post("/api/orders", async (c) => {
           updated_at
         )
         VALUES (?, ?, ?, ?, 'pending_payment', ?, ?, 0, ?, 0, 0, ?, ?, ?, ?)
-      `).bind(
+      `,
+      ).bind(
         orderId,
         orderNumber,
         body.idempotencyKey,
@@ -2862,11 +2861,12 @@ app.post("/api/orders", async (c) => {
         body.customerNote?.trim() || null,
         expiresAt.getTime(),
         now.getTime(),
-        now.getTime()
+        now.getTime(),
       ),
 
       ...preparedItems.map((item) =>
-        c.env.DB.prepare(`
+        c.env.DB.prepare(
+          `
           INSERT INTO order_items (
             id,
             order_id,
@@ -2885,7 +2885,8 @@ app.post("/api/orders", async (c) => {
             created_at
           )
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).bind(
+        `,
+        ).bind(
           item.id,
           orderId,
           item.productType,
@@ -2900,11 +2901,12 @@ app.post("/api/orders", async (c) => {
           item.basePurchaseAmount,
           item.baseProfitAmount,
           item.productSnapshot,
-          now.getTime()
-        )
+          now.getTime(),
+        ),
       ),
 
-      c.env.DB.prepare(`
+      c.env.DB.prepare(
+        `
         INSERT INTO order_status_history (
           id,
           order_id,
@@ -2915,12 +2917,8 @@ app.post("/api/orders", async (c) => {
           created_at
         )
         VALUES (?, ?, NULL, 'pending_payment', NULL, ?, ?)
-      `).bind(
-        crypto.randomUUID(),
-        orderId,
-        "Order created",
-        now.getTime()
-      ),
+      `,
+      ).bind(crypto.randomUUID(), orderId, "Order created", now.getTime()),
     ];
 
     await c.env.DB.batch(statements);
@@ -2955,22 +2953,14 @@ app.post("/api/orders", async (c) => {
     const duplicate = await db
       .select()
       .from(schema.orders)
-      .where(
-        eq(
-          schema.orders.idempotencyKey,
-          body.idempotencyKey
-        )
-      )
+      .where(eq(schema.orders.idempotencyKey, body.idempotencyKey))
       .limit(1)
       .get()
       .catch(() => null);
 
     if (duplicate) {
       if (duplicate.telegramUserId !== session.telegramUserId) {
-        return c.json(
-          { success: false, message: "Idempotency conflict" },
-          409
-        );
+        return c.json({ success: false, message: "Idempotency conflict" }, 409);
       }
 
       return c.json({
@@ -2985,27 +2975,23 @@ app.post("/api/orders", async (c) => {
         success: false,
         message: "Could not create order",
       },
-      503
+      503,
     );
   }
 });
 
+app.post("/api/orders/:orderId/receipt-link", sessionAuth, async (c) => {
+  const session = c.get("session");
 
-app.post(
-  "/api/orders/:orderId/receipt-link",
-  sessionAuth,
-  async (c) => {
-    const session = c.get("session");
-
-    if (!session) {
-      return c.json(
-        {
-          success: false,
-          message: "Authentication required",
-        },
-        401
-      );
-    }
+  if (!session) {
+    return c.json(
+      {
+        success: false,
+        message: "Authentication required",
+      },
+      401,
+    );
+  }
   const orderId = c.req.param("orderId");
 
   const botUsername = c.env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, "");
@@ -3013,7 +2999,7 @@ app.post(
   if (!botUsername || !/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(botUsername)) {
     return c.json(
       { success: false, message: "Telegram bot configuration is invalid" },
-      503
+      503,
     );
   }
 
@@ -3026,17 +3012,14 @@ app.post(
       .where(
         and(
           eq(schema.orders.id, orderId),
-          eq(schema.orders.telegramUserId, session.telegramUserId)
-        )
+          eq(schema.orders.telegramUserId, session.telegramUserId),
+        ),
       )
       .limit(1)
       .get();
 
     if (!order) {
-      return c.json(
-        { success: false, message: "Order not found" },
-        404
-      );
+      return c.json({ success: false, message: "Order not found" }, 404);
     }
 
     const now = new Date();
@@ -3048,7 +3031,7 @@ app.post(
     ) {
       return c.json(
         { success: false, message: "Order is not available for payment" },
-        409
+        409,
       );
     }
 
@@ -3057,16 +3040,14 @@ app.post(
     let payment = await db
       .select()
       .from(schema.payments)
-      .where(
-        eq(schema.payments.idempotencyKey, paymentIdempotencyKey)
-      )
+      .where(eq(schema.payments.idempotencyKey, paymentIdempotencyKey))
       .limit(1)
       .get();
 
     if (payment && payment.status !== "pending") {
       return c.json(
         { success: false, message: "Payment is already being processed" },
-        409
+        409,
       );
     }
 
@@ -3087,17 +3068,15 @@ app.post(
     const tokenId = crypto.randomUUID();
 
     const expiresAt = new Date(
-      Math.min(
-        order.expiresAt.getTime(),
-        now.getTime() + 15 * 60 * 1000
-      )
+      Math.min(order.expiresAt.getTime(), now.getTime() + 50 * 60 * 1000),
     );
 
     const statements = [];
 
     if (!payment) {
       statements.push(
-        c.env.DB.prepare(`
+        c.env.DB.prepare(
+          `
           INSERT INTO payments (
             id,
             order_id,
@@ -3111,7 +3090,8 @@ app.post(
             updated_at
           )
           VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)
-        `).bind(
+        `,
+        ).bind(
           paymentId,
           order.id,
           session.telegramUserId,
@@ -3120,23 +3100,26 @@ app.post(
           order.currencyCode,
           paymentIdempotencyKey,
           now.getTime(),
-          now.getTime()
-        )
+          now.getTime(),
+        ),
       );
     }
 
     statements.push(
-      c.env.DB.prepare(`
+      c.env.DB.prepare(
+        `
         UPDATE order_receipt_tokens
         SET revoked_at = ?
         WHERE order_id = ?
           AND used_at IS NULL
           AND revoked_at IS NULL
-      `).bind(now.getTime(), order.id)
+      `,
+      ).bind(now.getTime(), order.id),
     );
 
     statements.push(
-      c.env.DB.prepare(`
+      c.env.DB.prepare(
+        `
         INSERT INTO order_receipt_tokens (
           id,
           token_hash,
@@ -3147,15 +3130,16 @@ app.post(
           created_at
         )
         VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).bind(
+      `,
+      ).bind(
         tokenId,
         tokenHash,
         order.id,
         paymentId,
         session.telegramUserId,
         expiresAt.getTime(),
-        now.getTime()
-      )
+        now.getTime(),
+      ),
     );
 
     await c.env.DB.batch(statements);
@@ -3178,11 +3162,10 @@ app.post(
 
     return c.json(
       { success: false, message: "Could not create receipt link" },
-      503
+      503,
     );
   }
 });
-
 
 // دریافت اطلاعات پروفایل کاربر
 
@@ -3203,26 +3186,19 @@ app.get("/api/profile", async (c) => {
         username: schema.telegramMiniappUsers.username,
         languageCode: schema.telegramMiniappUsers.languageCode,
         photoUrl: schema.telegramMiniappUsers.photoUrl,
-        profileHeaderImage:
-          schema.telegramMiniappUsers.profileHeaderImage,
+        profileHeaderImage: schema.telegramMiniappUsers.profileHeaderImage,
         isPremium: schema.telegramMiniappUsers.isPremium,
         createdAt: schema.telegramMiniappUsers.createdAt,
       })
       .from(schema.telegramMiniappUsers)
       .where(
-        eq(
-          schema.telegramMiniappUsers.telegramUserId,
-          session.telegramUserId
-        )
+        eq(schema.telegramMiniappUsers.telegramUserId, session.telegramUserId),
       )
       .limit(1)
       .get();
 
     if (!profile) {
-      return c.json(
-        { success: false, message: "User profile not found" },
-        404
-      );
+      return c.json({ success: false, message: "User profile not found" }, 404);
     }
 
     // بررسی مالک اصلی بودن حساب تلگرام
@@ -3232,12 +3208,7 @@ app.get("/api/profile", async (c) => {
         status: schema.telegramAccounts.status,
       })
       .from(schema.telegramAccounts)
-      .where(
-        eq(
-          schema.telegramAccounts.telegramUserId,
-          session.telegramUserId
-        )
-      )
+      .where(eq(schema.telegramAccounts.telegramUserId, session.telegramUserId))
       .limit(1)
       .get();
 
@@ -3260,7 +3231,7 @@ app.get("/api/profile", async (c) => {
         success: false,
         message: "Could not load profile",
       },
-      500
+      500,
     );
   }
 });
@@ -3277,9 +3248,7 @@ app.get("/api/wallet", async (c) => {
     const wallet = await db
       .select()
       .from(schema.wallets)
-      .where(
-        eq(schema.wallets.telegramUserId, session.telegramUserId)
-      )
+      .where(eq(schema.wallets.telegramUserId, session.telegramUserId))
       .limit(1)
       .get();
 
@@ -3313,11 +3282,8 @@ app.get("/api/wallet", async (c) => {
       .where(
         and(
           eq(schema.walletTransactions.walletId, wallet.id),
-          eq(
-            schema.walletTransactions.telegramUserId,
-            session.telegramUserId
-          )
-        )
+          eq(schema.walletTransactions.telegramUserId, session.telegramUserId),
+        ),
       )
       .orderBy(desc(schema.walletTransactions.createdAt))
       .limit(6)
@@ -3331,8 +3297,7 @@ app.get("/api/wallet", async (c) => {
       success: true,
       wallet: {
         currency: wallet.currency,
-        balance:
-          giftBalance + refundBalance + purchasedBalance,
+        balance: giftBalance + refundBalance + purchasedBalance,
         giftBalance,
         refundBalance,
         purchasedBalance,
@@ -3347,7 +3312,7 @@ app.get("/api/wallet", async (c) => {
         success: false,
         message: "Could not load wallet",
       },
-      500
+      500,
     );
   }
 });
@@ -3355,30 +3320,21 @@ app.get("/api/wallet", async (c) => {
 export default {
   fetch: app.fetch,
 
-  async scheduled(
-    controller: ScheduledController,
-    env: Bindings
-  ) {
+  async scheduled(controller: ScheduledController, env: Bindings) {
     try {
       console.log(
         "Pricing update started:",
         controller.cron,
-        new Date(controller.scheduledTime).toISOString()
+        new Date(controller.scheduledTime).toISOString(),
       );
 
       const db = createDb(env.DB);
 
       const pricingResult = await collectPricingRates();
 
-      const saveResult = await persistPricingRates(
-        db,
-        pricingResult
-      );
+      const saveResult = await persistPricingRates(db, pricingResult);
 
-      console.log(
-        "Pricing update completed:",
-        JSON.stringify(saveResult)
-      );
+      console.log("Pricing update completed:", JSON.stringify(saveResult));
 
       if (!saveResult.success) {
         throw new Error("No exchange rates were saved");
@@ -3391,4 +3347,3 @@ export default {
 };
 
 export type App = typeof app;
-
