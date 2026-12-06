@@ -1,4 +1,13 @@
-﻿import { Bot, InlineKeyboard, webhookCallback, type Context } from "grammy";
+﻿import {
+  Bot,
+  InlineKeyboard,
+  InputFile,
+  webhookCallback,
+  type Context,
+} from "grammy";
+
+import tomanPaymentImage from "../payment-assets/toman.png";
+import gramPaymentImage from "../payment-assets/gram.png";
 
 import { richBlocks } from "./core/messaging/blocks.js";
 
@@ -410,36 +419,55 @@ function createBot(token: string, env: Env) {
           payment.currencyCode === "TMN" ? "تومان" : "GRAM"
         }`;
 
-        const paymentMessage =
+        const paymentCaption =
           details.method === "card_to_card"
             ? [
-                "✅ سفارش شما تأیید شد.",
+                "<b>💳 اطلاعات پرداخت | ORIGINAL NET</b>",
                 "",
-                `شماره سفارش: ${result.data.order.orderNumber}`,
-                `مبلغ قابل پرداخت: ${amount}`,
+                `🧾 شماره سفارش: <b>${result.data.order.orderNumber}</b>`,
+                `💰 مبلغ قابل پرداخت: <b>${amount}</b>`,
                 "",
-                "💳 اطلاعات کارت مقصد",
-                `شماره کارت: ${details.cardNumber}`,
-                `به نام: ${details.cardholder}`,
+                "🏦 <b>مشخصات کارت مقصد</b>",
+                `<code>${details.cardNumber}</code>`,
+                `👤 صاحب حساب: <b>${details.cardholder}</b>`,
                 "",
-                "پس از واریز، تصویر رسید یا فایل PDF را ارسال کنید.",
-              ]
+                "━━━━━━━━━━━━━━",
+                "✅ پس از واریز، تصویر رسید یا فایل PDF را همین‌جا ارسال کنید.",
+              ].join("\n")
             : [
-                "✅ سفارش شما تأیید شد.",
+                "<b>💎 پرداخت ارز دیجیتال GRAM</b>",
                 "",
-                `شماره سفارش: ${result.data.order.orderNumber}`,
-                `مبلغ قابل پرداخت: ${amount}`,
+                `🧾 شماره سفارش: <b>${result.data.order.orderNumber}</b>`,
+                `💰 مبلغ قابل پرداخت: <b>${amount}</b>`,
                 "",
-                "💎 آدرس کیف پول GRAM",
-                details.walletAddress,
+                "📥 <b>آدرس کیف پول مقصد</b>",
+                `<code>${details.walletAddress}</code>`,
                 "",
-                "Memo (اختیاری):",
-                details.memo,
+                "📝 <b>Memo (اختیاری)</b>",
+                `<code>${details.memo}</code>`,
+                "⚠️ وارد کردن Memo به شناسایی سریع‌تر پرداخت کمک می‌کند.",
                 "",
-                "پس از واریز، تصویر رسید یا فایل PDF را ارسال کنید.",
-              ];
+                "━━━━━━━━━━━━━━",
+                "✅ پس از واریز، تصویر رسید یا فایل PDF را همین‌جا ارسال کنید.",
+              ].join("\n");
 
-        await ctx.reply(paymentMessage.join("\n"));
+        if (details.method === "card_to_card") {
+          await ctx.replyWithPhoto(
+            new InputFile(new Uint8Array(tomanPaymentImage), "toman.png"),
+            {
+              caption: paymentCaption,
+              parse_mode: "HTML",
+            },
+          );
+        } else {
+          await ctx.replyWithPhoto(
+            new InputFile(new Uint8Array(gramPaymentImage), "gram.png"),
+            {
+              caption: paymentCaption,
+              parse_mode: "HTML",
+            },
+          );
+        }
       } catch (error) {
         console.error("Receipt validation request failed:", error);
 
