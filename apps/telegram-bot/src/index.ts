@@ -1006,6 +1006,76 @@ function createBot(token: string, env: Env) {
     });
   });
 
+  // ثبت نهایی تأیید پرداخت سفارش
+  bot.callbackQuery(
+    /^review:confirm:approve:([a-f0-9-]{36})$/i,
+    async (ctx) => {
+      if (!ctx.from || String(ctx.from.id) !== env.BOT_OWNER_TELEGRAM_ID) {
+        await ctx.answerCallbackQuery({
+          text: "⛔ فقط مالک اجازه انجام این عملیات را دارد.",
+          show_alert: true,
+        });
+        return;
+      }
+
+      const orderId = ctx.match[1];
+
+      await ctx.answerCallbackQuery({
+        text: "در حال ثبت تأیید پرداخت...",
+      });
+
+      try {
+        const response = await env.API.fetch(
+          `https://api.internal/internal/telegram-bot/orders/${orderId}/approve`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${env.TELEGRAM_BOT_API_SECRET}`,
+            },
+            body: JSON.stringify({
+              ownerTelegramUserId: String(ctx.from.id),
+            }),
+          },
+        );
+
+        const result = (await response.json()) as {
+          success: boolean;
+          message?: string;
+          data?: {
+            orderNumber: string;
+            customerTelegramUserId: string;
+            orderStatus: string;
+            paymentStatus: string;
+          };
+        };
+
+        if (!response.ok || !result.success || !result.data) {
+          await ctx.reply(
+            `❌ تأیید پرداخت انجام نشد.\n\n${result.message ?? "خطای نامشخص"}`,
+          );
+          return;
+        }
+
+        await ctx.editMessageText(
+          [
+            "✅ پرداخت سفارش با موفقیت تأیید شد.",
+            "",
+            `شماره سفارش: ${result.data.orderNumber}`,
+            "وضعیت پرداخت: تأیید شده",
+            "وضعیت سفارش: پرداخت‌شده",
+          ].join("\n"),
+        );
+      } catch (error) {
+        console.error("Order payment approval failed:", error);
+
+        await ctx.reply(
+          "❌ هنگام تأیید پرداخت خطایی رخ داد. وضعیت سفارش را بررسی کنید.",
+        );
+      }
+    },
+  );
+
   // نمایش دلایل رد سفارش
   bot.callbackQuery(/^review:reject:(.+)$/, async (ctx) => {
     if (!ctx.from || String(ctx.from.id) !== env.BOT_OWNER_TELEGRAM_ID) {
