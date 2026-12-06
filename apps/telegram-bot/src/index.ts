@@ -419,55 +419,82 @@ function createBot(token: string, env: Env) {
           payment.currencyCode === "TMN" ? "تومان" : "GRAM"
         }`;
 
-        const paymentCaption =
-          details.method === "card_to_card"
-            ? [
-                "<b>💳 اطلاعات پرداخت | ORIGINAL NET</b>",
-                "",
-                `🧾 شماره سفارش: <b>${result.data.order.orderNumber}</b>`,
-                `💰 مبلغ قابل پرداخت: <b>${amount}</b>`,
-                "",
-                "🏦 <b>مشخصات کارت مقصد</b>",
-                `<code>${details.cardNumber}</code>`,
-                `👤 صاحب حساب: <b>${details.cardholder}</b>`,
-                "",
-                "━━━━━━━━━━━━━━",
-                "✅ پس از واریز، تصویر رسید یا فایل PDF را همین‌جا ارسال کنید.",
-              ].join("\n")
-            : [
-                "<b>💎 پرداخت ارز دیجیتال GRAM</b>",
-                "",
-                `🧾 شماره سفارش: <b>${result.data.order.orderNumber}</b>`,
-                `💰 مبلغ قابل پرداخت: <b>${amount}</b>`,
-                "",
-                "📥 <b>آدرس کیف پول مقصد</b>",
-                `<code>${details.walletAddress}</code>`,
-                "",
-                "📝 <b>Memo (اختیاری)</b>",
-                `<code>${details.memo}</code>`,
-                "⚠️ وارد کردن Memo به شناسایی سریع‌تر پرداخت کمک می‌کند.",
-                "",
-                "━━━━━━━━━━━━━━",
-                "✅ پس از واریز، تصویر رسید یا فایل PDF را همین‌جا ارسال کنید.",
-              ].join("\n");
+        const paymentMessage = buildRichMessage([
+          richBlocks.heading("💳 اطلاعات پرداخت | ORIGINAL NET", 1),
 
-        if (details.method === "card_to_card") {
-          await ctx.replyWithPhoto(
-            new InputFile(new Uint8Array(tomanPaymentImage), "toman.png"),
-            {
-              caption: paymentCaption,
-              parse_mode: "HTML",
+          {
+            type: "photo",
+            photo: {
+              type: "photo",
+              media: new InputFile(
+                new Uint8Array(
+                  details.method === "card_to_card"
+                    ? tomanPaymentImage
+                    : gramPaymentImage,
+                ),
+                details.method === "card_to_card" ? "toman.png" : "gram.png",
+              ),
             },
-          );
-        } else {
-          await ctx.replyWithPhoto(
-            new InputFile(new Uint8Array(gramPaymentImage), "gram.png"),
-            {
-              caption: paymentCaption,
-              parse_mode: "HTML",
+            caption: {
+              text: `شماره سفارش: ${result.data.order.orderNumber}`,
             },
-          );
-        }
+          },
+
+          richBlocks.heading(`💰 مبلغ قابل پرداخت: ${amount}`, 2),
+
+          richBlocks.expandableQuote(
+            [
+              `شماره سفارش: ${result.data.order.orderNumber}`,
+              `روش پرداخت: ${details.method === "card_to_card" ? "کارت‌به‌کارت" : "GRAM"}`,
+              `مبلغ: ${amount}`,
+            ].join("\n"),
+          ),
+
+          richBlocks.table([
+            [
+              { text: "مشخصات مقصد", isHeader: true },
+              { text: "مقدار", isHeader: true },
+            ],
+            ...(details.method === "card_to_card"
+              ? [
+                  [{ text: "شماره کارت" }, { text: details.cardNumber }],
+                  [{ text: "صاحب کارت" }, { text: details.cardholder }],
+                ]
+              : [
+                  [{ text: "آدرس کیف پول" }, { text: details.walletAddress }],
+                  [{ text: "Memo" }, { text: details.memo }],
+                ]),
+          ]),
+
+          richBlocks.divider(),
+
+          {
+            type: "buttons",
+            buttons: [
+              {
+                text: "پشتیبانی",
+                url: "https://t.me/mikealson_og",
+                style: "success",
+              },
+              {
+                text: "کانال اصلی",
+                url: "https://t.me/orgnetco",
+                style: "primary",
+              },
+            ],
+          },
+
+          richBlocks.footer("ORIGINAL NET • پرداخت امن و شفاف"),
+        ]);
+
+        const receiptKeyboard = new InlineKeyboard()
+          .text("✅ پرداخت کردم و ثبت رسید", "receipt:submit")
+          .row()
+          .text("❔ راهنمای ارسال رسید", "receipt:help");
+
+        await ctx.replyWithRichMessage(paymentMessage, {
+          reply_markup: receiptKeyboard,
+        });
       } catch (error) {
         console.error("Receipt validation request failed:", error);
 
@@ -487,6 +514,45 @@ function createBot(token: string, env: Env) {
     await ctx.reply("به اکوسیستم ORIGINAL NET خوش آمدید!", {
       reply_markup: keyboard,
     });
+  });
+
+  // ==========================================
+  // RECEIPT CALLBACK BUTTONS
+  // ==========================================
+
+  bot.callbackQuery("receipt:submit", async (ctx) => {
+    await ctx.answerCallbackQuery();
+
+    await ctx.reply(
+      [
+        "✅ برای ثبت رسید آماده‌ایم.",
+        "",
+        "لطفاً تصویر رسید پرداخت یا فایل PDF آن را همین‌جا ارسال کن.",
+        "",
+        "⚠️ فقط عکس یا PDF قابل قبول است.",
+        "حداکثر حجم فایل: ۲۰ مگابایت",
+        "",
+        "پس از ارسال، رسید به‌صورت خودکار برای بررسی ثبت می‌شود.",
+      ].join("\n"),
+    );
+  });
+
+  bot.callbackQuery("receipt:help", async (ctx) => {
+    await ctx.answerCallbackQuery();
+
+    await ctx.reply(
+      [
+        "📋 راهنمای ارسال رسید پرداخت",
+        "",
+        "۱. ابتدا مبلغ نمایش‌داده‌شده را پرداخت کن.",
+        "۲. از رسید پرداخت عکس بگیر یا فایل PDF آن را آماده کن.",
+        "۳. عکس یا PDF را مستقیماً در همین گفت‌وگو ارسال کن.",
+        "",
+        "حداکثر حجم فایل: ۲۰ مگابایت",
+        "",
+        "پس از ارسال موفق، پیام ثبت رسید را دریافت می‌کنی.",
+      ].join("\n"),
+    );
   });
 
   // ==========================================
