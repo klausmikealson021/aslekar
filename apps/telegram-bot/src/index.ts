@@ -453,9 +453,17 @@ async function sendReceiptReviewNotification(
     await ctx.api.sendPhoto(env.RECEIPT_REVIEW_CHAT_ID, invoiceFile);
   }
 
-  const keyboard = new InlineKeyboard()
-    .text("❌ رد کردن", `review:reject:${orderId}`)
-    .text("✅ تأیید کردن", `review:approve:${orderId}`);
+  const keyboard = new InlineKeyboard();
+
+  addOrderButton(
+    keyboard,
+    "confirmApprove",
+    `review:confirm:approve:${orderId}`,
+  );
+
+  keyboard.row();
+
+  addOrderButton(keyboard, "rejectOrder", `review:confirm:reject:${orderId}`);
 
   await ctx.api.sendRichMessage(
     env.RECEIPT_REVIEW_CHAT_ID,
@@ -699,6 +707,80 @@ async function processReceiptUpload(
       "ثبت رسید با مشکل مواجه شد. لطفاً کمی بعد دوباره تلاش کنید.",
     );
   }
+}
+
+type OrderButtonKey =
+  | "paymentApprove"
+  | "reject"
+  | "confirmApprove"
+  | "rejectOrder"
+  | "preparing"
+  | "processing"
+  | "completed";
+
+const ORDER_BUTTONS = {
+  paymentApprove: {
+    label: "تأیید کردن",
+    emoji: "✅",
+    customEmojiId: "",
+    style: "success",
+  },
+  reject: {
+    label: "رد کردن",
+    emoji: "❌",
+    customEmojiId: "",
+    style: "danger",
+  },
+  confirmApprove: {
+    label: "تأیید می‌کنم",
+    emoji: "✅",
+    customEmojiId: "",
+    style: "success",
+  },
+  rejectOrder: {
+    label: "رد کردن سفارش",
+    emoji: "❌",
+    customEmojiId: "",
+    style: "danger",
+  },
+  preparing: {
+    label: "در حال آماده‌سازی",
+    emoji: "🔵",
+    customEmojiId: "",
+    style: "primary",
+  },
+  processing: {
+    label: "در حال انجام",
+    emoji: "⚙️",
+    customEmojiId: "",
+    style: "primary",
+  },
+  completed: {
+    label: "تکمیل سفارش",
+    emoji: "✅",
+    customEmojiId: "",
+    style: "success",
+  },
+} as const;
+
+function addOrderButton(
+  keyboard: InlineKeyboard,
+  key: OrderButtonKey,
+  callbackData: string,
+): InlineKeyboard {
+  const button = ORDER_BUTTONS[key];
+
+  const text = button.customEmojiId
+    ? button.label
+    : `${button.emoji} ${button.label}`;
+
+  keyboard.text(text, callbackData).style(button.style);
+
+  if (button.customEmojiId) {
+    keyboard.icon(button.customEmojiId);
+  }
+
+  return keyboard;
 }
 
 function createBot(token: string, env: Env) {
@@ -968,10 +1050,10 @@ function createBot(token: string, env: Env) {
 
     const orderId = ctx.match[1];
 
-    const keyboard = new InlineKeyboard()
-      .text("✅ تأیید می‌کنم", `review:confirm:approve:${orderId}`)
-      .row()
-      .text("❌ رد کردن سفارش", `review:confirm:reject:${orderId}`);
+    const keyboard = new InlineKeyboard();
+
+    addOrderButton(keyboard, "reject", `review:reject:${orderId}`);
+    addOrderButton(keyboard, "paymentApprove", `review:approve:${orderId}`);
 
     await ctx.answerCallbackQuery();
 
@@ -996,6 +1078,7 @@ function createBot(token: string, env: Env) {
     for (const reason of rejectionReasons) {
       keyboard
         .text(reason.label, `review:reason:${reason.key}:${orderId}`)
+        .danger()
         .row();
     }
 
