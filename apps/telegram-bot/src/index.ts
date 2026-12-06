@@ -956,6 +956,56 @@ function createBot(token: string, env: Env) {
     { key: "other", label: "⚠️ سایر تخلفات یا مشکل در سفارش" },
   ];
 
+  // درخواست تأیید نهایی سفارش
+  bot.callbackQuery(/^review:approve:([a-f0-9-]{36})$/i, async (ctx) => {
+    if (!ctx.from || String(ctx.from.id) !== env.BOT_OWNER_TELEGRAM_ID) {
+      await ctx.answerCallbackQuery({
+        text: "⛔ فقط مالک اجازه انجام این عملیات را دارد.",
+        show_alert: true,
+      });
+      return;
+    }
+
+    const orderId = ctx.match[1];
+
+    const keyboard = new InlineKeyboard()
+      .text("✅ تأیید می‌کنم", `review:confirm:approve:${orderId}`)
+      .row()
+      .text("❌ رد کردن سفارش", `review:confirm:reject:${orderId}`);
+
+    await ctx.answerCallbackQuery();
+
+    await ctx.editMessageText("آیا از تأیید این سفارش اطمینان دارید؟", {
+      reply_markup: keyboard,
+    });
+  });
+
+  // بازگشت به مراحل رد سفارش
+  bot.callbackQuery(/^review:confirm:reject:([a-f0-9-]{36})$/i, async (ctx) => {
+    if (!ctx.from || String(ctx.from.id) !== env.BOT_OWNER_TELEGRAM_ID) {
+      await ctx.answerCallbackQuery({
+        text: "⛔ فقط مالک اجازه انجام این عملیات را دارد.",
+        show_alert: true,
+      });
+      return;
+    }
+
+    const orderId = ctx.match[1];
+    const keyboard = new InlineKeyboard();
+
+    for (const reason of rejectionReasons) {
+      keyboard
+        .text(reason.label, `review:reason:${reason.key}:${orderId}`)
+        .row();
+    }
+
+    await ctx.answerCallbackQuery();
+
+    await ctx.editMessageText("لطفاً دلیل رد سفارش را انتخاب کنید:", {
+      reply_markup: keyboard,
+    });
+  });
+
   // نمایش دلایل رد سفارش
   bot.callbackQuery(/^review:reject:(.+)$/, async (ctx) => {
     if (!ctx.from || String(ctx.from.id) !== env.BOT_OWNER_TELEGRAM_ID) {
