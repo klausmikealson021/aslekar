@@ -14,16 +14,60 @@ import { richBlocks } from "./core/messaging/blocks.js";
 import {
   buildRichMessage,
   replyRichMessage,
+  sendRichMessage,
 } from "./core/messaging/rich-message.js";
+
+import type { D1Database } from "@cloudflare/workers-types";
+
+import { initWasm, Resvg } from "@resvg/resvg-wasm";
+import resvgWasm from "@resvg/resvg-wasm/index_bg.wasm";
+
+import amiriFont from "../payment-assets/fonts/Amiri-Regular.ttf";
+import jomhuriaFont from "../payment-assets/fonts/Jomhuria-Regular.ttf";
+
+const invoiceFonts = [new Uint8Array(amiriFont), new Uint8Array(jomhuriaFont)];
+
+let resvgInitialization: Promise<void> | null = null;
+
+async function renderInvoiceToPng(svg: string): Promise<Uint8Array> {
+  if (!resvgInitialization) {
+    resvgInitialization = initWasm(resvgWasm);
+  }
+
+  await resvgInitialization;
+
+  const renderer = new Resvg(svg, {
+    font: {
+      fontBuffers: invoiceFonts,
+      loadSystemFonts: false,
+    },
+    fitTo: {
+      mode: "width",
+      value: 1200,
+    },
+  });
+
+  const rendered = renderer.render();
+
+  try {
+    return rendered.asPng();
+  } finally {
+    rendered.free();
+    renderer.free();
+  }
+}
 
 interface Env {
   BOT_TOKEN: string;
+  DB: D1Database;
   WEBHOOK_SECRET: string;
   API: {
     fetch: (request: Request | string, init?: RequestInit) => Promise<Response>;
   };
   TELEGRAM_BOT_API_SECRET: string;
   RECEIPT_ARCHIVE_CHAT_ID: string;
+  RECEIPT_REVIEW_CHAT_ID: string;
+  BOT_OWNER_TELEGRAM_ID: string;
 }
 
 interface ReceiptOrder {
@@ -101,6 +145,330 @@ type ArchiveSender = (
   chatId: string,
   caption: string,
 ) => Promise<ArchivedTelegramMessage>;
+
+interface ReceiptReviewDetails {
+  orderNumber: string;
+  customerName: string;
+  customerUsername: string | null;
+  customerNote: string | null;
+  currencyCode: string;
+  totalAmount: number;
+  createdAt: number;
+  items: Array<{
+    productType: string;
+    productTitle: string;
+    quantity: number;
+    productSnapshot: string;
+    recipientUsername: string | null;
+  }>;
+}
+
+function getRecipientUsername(productSnapshot: string): string | null {
+  try {
+    const snapshot = JSON.parse(productSnapshot) as {
+      recipientUsername?: unknown;
+    };
+
+    return typeof snapshot.recipientUsername === "string"
+      ? snapshot.recipientUsername
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function formatInvoiceDate(timestamp: number): string {
+  const date = new Date(timestamp < 1e12 ? timestamp * 1000 : timestamp);
+
+  return new Intl.DateTimeFormat("fa-IR", {
+    dateStyle: "long",
+    timeStyle: "short",
+    timeZone: "Asia/Tehran",
+  }).format(date);
+}
+
+function formatInvoiceAmount(amount: number, currencyCode: string): string {
+  const currency =
+    currencyCode === "TMN"
+      ? "تومان"
+      : currencyCode === "GRAM"
+        ? "GRAM"
+        : currencyCode;
+
+  return `${amount.toLocaleString("en-US")} ${currency}`;
+}
+
+async function getReceiptReviewDetails(
+  env: Env,
+  orderId: string,
+): Promise<ReceiptReviewDetails | null> {
+  const order = await env.DB.prepare(
+    `
+    SELECT
+      o.order_number AS orderNumber,
+      o.currency_code AS currencyCode,
+      o.total_amount AS totalAmount,
+      o.customer_note AS customerNote,
+      o.created_at AS createdAt,
+      u.first_name AS firstName,
+      u.last_name AS lastName,
+      u.username AS customerUsername
+    FROM orders o
+    LEFT JOIN telegram_miniapp_users u
+      ON u.telegram_user_id = o.telegram_user_id
+    WHERE o.id = ?
+    LIMIT 1
+  `,
+  )
+    .bind(orderId)
+    .first<{
+      orderNumber: string;
+      currencyCode: string;
+      totalAmount: number;
+      customerNote: string | null;
+      createdAt: number;
+      firstName: string | null;
+      lastName: string | null;
+      customerUsername: string | null;
+    }>();
+
+  if (!order) return null;
+
+  const result = await env.DB.prepare(
+    `
+    SELECT
+      product_type AS productType,
+      product_title AS productTitle,
+      quantity,
+      product_snapshot AS productSnapshot
+    FROM order_items
+    WHERE order_id = ?
+  `,
+  )
+    .bind(orderId)
+    .all<Omit<ReceiptReviewDetails["items"][number], "recipientUsername">>();
+
+  return {
+    orderNumber: order.orderNumber,
+    customerName:
+      [order.firstName, order.lastName].filter(Boolean).join(" ") ||
+      "کاربر تلگرام",
+    customerUsername: order.customerUsername,
+    customerNote: order.customerNote,
+    currencyCode: order.currencyCode,
+    totalAmount: order.totalAmount,
+    createdAt: order.createdAt,
+    items: result.results.map((item) => ({
+      ...item,
+      recipientUsername: getRecipientUsername(item.productSnapshot),
+    })),
+  };
+}
+
+async function createReceiptInvoice(
+  details: ReceiptReviewDetails,
+): Promise<Uint8Array> {
+  const width = 900;
+  const rowHeight = 105;
+  const itemsHeight = details.items.length * rowHeight;
+  const height = 650 + itemsHeight;
+
+  const productRows = details.items
+    .map((item, index) => {
+      const y = 390 + index * rowHeight;
+
+      return `
+        <text x="820" y="${y}" class="product">
+          ${escapeXml(item.productTitle)}
+        </text>
+        <text x="820" y="${y + 38}" class="detail">
+          تعداد: ${item.quantity}
+        </text>
+        <text x="80" y="${y + 38}" class="detail" text-anchor="start">
+          ${escapeXml(item.recipientUsername ? `@${item.recipientUsername}` : "ثبت نشده")}
+        </text>
+        <line x1="80" y1="${y + 65}" x2="820" y2="${y + 65}" stroke="#353535"/>
+      `;
+    })
+    .join("");
+
+  const note = details.customerNote?.trim()
+    ? escapeXml(details.customerNote)
+    : "بدون توضیحات";
+
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg"
+         width="${width}" height="${height}"
+         viewBox="0 0 ${width} ${height}">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#17191d"/>
+          <stop offset="100%" stop-color="#090a0c"/>
+        </linearGradient>
+      </defs>
+
+      <rect width="100%" height="100%" rx="28" fill="url(#bg)"/>
+      <rect x="20" y="20" width="860" height="${height - 40}"
+            rx="22" fill="none" stroke="#a9a9a9" stroke-opacity=".35"/>
+
+      <text x="450" y="100" text-anchor="middle"
+            fill="#ffffff" font-size="58"
+            font-family="Jomhuria">فاکتور سفارش</text>
+
+      <text x="450" y="155" text-anchor="middle"
+            fill="#aaaaaa" font-size="23"
+            font-family="Amiri">ORIGINAL NET</text>
+
+      <line x1="80" y1="190" x2="820" y2="190" stroke="#555"/>
+
+      <g fill="#eeeeee" font-size="27" font-family="Amiri">
+        <text x="820" y="245">شماره سفارش: ${escapeXml(details.orderNumber)}</text>
+        <text x="820" y="295">نام سفارش‌دهنده: ${escapeXml(details.customerName)}</text>
+        <text x="820" y="345">تاریخ: ${escapeXml(formatInvoiceDate(details.createdAt))}</text>
+      </g>
+
+      ${productRows}
+
+      <line x1="80" y1="${430 + itemsHeight}" x2="820"
+            y2="${430 + itemsHeight}" stroke="#777"/>
+
+      <text x="820" y="${490 + itemsHeight}"
+            fill="#aaaaaa" font-size="27" font-family="Amiri">
+        مبلغ پرداختی
+      </text>
+
+      <text x="80" y="${490 + itemsHeight}"
+            fill="#ffffff" font-size="32" font-family="Amiri"
+            text-anchor="start">
+        ${escapeXml(formatInvoiceAmount(details.totalAmount, details.currencyCode))}
+      </text>
+
+      <text x="820" y="${550 + itemsHeight}"
+            fill="#aaaaaa" font-size="24" font-family="Amiri">
+        توضیحات: ${note}
+      </text>
+
+      <text x="450" y="${height - 55}" text-anchor="middle"
+            fill="#777777" font-size="20" font-family="Amiri">
+        ORIGINAL NET • PAYMENT REVIEW
+      </text>
+    </svg>
+  `;
+
+  return renderInvoiceToPng(svg);
+}
+
+function buildReceiptReviewMessage(details: ReceiptReviewDetails) {
+  const rows = details.items.map((item) => [
+    { text: item.productTitle },
+    { text: String(item.quantity) },
+    {
+      text: item.recipientUsername ? `@${item.recipientUsername}` : "ثبت نشده",
+    },
+  ]);
+
+  return buildRichMessage([
+    richBlocks.heading("بررسی واریزی جدید"),
+    richBlocks.paragraph(`شماره سفارش: ${details.orderNumber}`),
+    richBlocks.paragraph(`سفارش‌دهنده: ${details.customerName}`),
+    richBlocks.paragraph(
+      `نام کاربری: ${
+        details.customerUsername ? `@${details.customerUsername}` : "ثبت نشده"
+      }`,
+    ),
+    richBlocks.paragraph(`تاریخ ثبت: ${formatInvoiceDate(details.createdAt)}`),
+    richBlocks.divider(),
+    richBlocks.heading("جزئیات محصولات"),
+    richBlocks.table([
+      [
+        { text: "محصول", isHeader: true },
+        { text: "تعداد", isHeader: true },
+        { text: "نام کاربری مقصد", isHeader: true },
+      ],
+      ...rows,
+    ]),
+    richBlocks.divider(),
+    richBlocks.paragraph(
+      `مبلغ قابل پرداخت: ${formatInvoiceAmount(
+        details.totalAmount,
+        details.currencyCode,
+      )}`,
+    ),
+    richBlocks.paragraph(
+      `توضیحات مشتری: ${details.customerNote?.trim() || "بدون توضیحات"}`,
+    ),
+  ]);
+}
+
+async function sendReceiptReviewNotification(
+  ctx: Context,
+  env: Env,
+  orderId: string,
+  details: ReceiptReviewDetails,
+  archivedMessage: ArchivedTelegramMessage,
+  mediaType: "photo" | "document",
+): Promise<void> {
+  if (!env.RECEIPT_REVIEW_CHAT_ID) {
+    throw new Error("Receipt review chat ID is missing.");
+  }
+
+  const invoice = await createReceiptInvoice(details);
+  const invoiceFile = new InputFile(invoice, "invoice.png");
+
+  if (mediaType === "photo") {
+    const receipt = archivedMessage.photo?.[archivedMessage.photo.length - 1];
+
+    if (!receipt?.file_id) {
+      throw new Error("Archived receipt photo is missing.");
+    }
+
+    await ctx.api.sendMediaGroup(env.RECEIPT_REVIEW_CHAT_ID, [
+      {
+        type: "photo",
+        media: receipt.file_id,
+      },
+      {
+        type: "photo",
+        media: invoiceFile,
+      },
+    ]);
+  } else {
+    const receipt = archivedMessage.document;
+
+    if (!receipt?.file_id) {
+      throw new Error("Archived receipt document is missing.");
+    }
+
+    await ctx.api.sendDocument(env.RECEIPT_REVIEW_CHAT_ID, receipt.file_id);
+
+    await ctx.api.sendPhoto(env.RECEIPT_REVIEW_CHAT_ID, invoiceFile);
+  }
+
+  await sendRichMessage(
+    ctx,
+    env.RECEIPT_REVIEW_CHAT_ID,
+    buildReceiptReviewMessage(details),
+  );
+
+  const keyboard = new InlineKeyboard()
+    .text("❌ رد کردن", `review:reject:${orderId}`)
+    .text("✅ تأیید کردن", `review:approve:${orderId}`);
+
+  await ctx.api.sendMessage(
+    env.RECEIPT_REVIEW_CHAT_ID,
+    "برای بررسی این سفارش، یکی از گزینه‌های زیر را انتخاب کنید:",
+    { reply_markup: keyboard },
+  );
+}
 
 const MAX_RECEIPT_FILE_SIZE = 20 * 1024 * 1024;
 
@@ -248,6 +616,15 @@ async function processReceiptUpload(
   let archivedMessage: ArchivedTelegramMessage | null = null;
 
   try {
+    const reviewDetails = await getReceiptReviewDetails(
+      env,
+      pending.data.order.id,
+    );
+
+    if (!reviewDetails) {
+      throw new Error("Receipt review order details not found.");
+    }
+
     const orderNumber = pending.data.order.orderNumber;
 
     const caption = [
@@ -279,6 +656,19 @@ async function processReceiptUpload(
 
     if (!result.success) {
       throw new Error(result.message ?? "Receipt submission failed.");
+    }
+
+    try {
+      await sendReceiptReviewNotification(
+        ctx,
+        env,
+        pending.data.order.id,
+        reviewDetails,
+        archivedMessage,
+        mediaType,
+      );
+    } catch (reviewError) {
+      console.error("Receipt review notification failed:", reviewError);
     }
 
     await ctx.reply(

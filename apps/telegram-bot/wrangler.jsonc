@@ -30,6 +30,8 @@
       "vars": {
         "API_BASE_URL": "https://original-net-api-production.mute-king-746a.workers.dev",
         "RECEIPT_ARCHIVE_CHAT_ID": "-1003825408410",
+        "RECEIPT_REVIEW_CHAT_ID": "-1004386351924",
+        "BOT_OWNER_TELEGRAM_ID": "6006974147",
       },
       "services": [
         {
