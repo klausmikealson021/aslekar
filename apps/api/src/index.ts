@@ -274,6 +274,156 @@ app.use(
 // Authenticate Telegram Bot Worker on internal API routes
 app.use("/internal/telegram-bot/*", telegramBotAuth);
 
+
+// ==========================================
+// TELEGRAM BOT SUBSCRIBER TRACKING
+// ==========================================
+
+app.post(
+  "/internal/telegram-bot/subscribers/upsert",
+  async (c) => {
+    let body: {
+      telegramUserId?: unknown;
+      chatId?: unknown;
+      username?: unknown;
+      firstName?: unknown;
+      lastName?: unknown;
+      languageCode?: unknown;
+      isMessage?: unknown;
+    };
+
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json(
+        { success: false, message: "Invalid request body" },
+        400
+      );
+    }
+
+    const telegramUserId = String(
+      body.telegramUserId ?? ""
+    ).trim();
+
+    const chatId = String(body.chatId ?? "").trim();
+
+    const optionalString = (
+      value: unknown,
+      maxLength: number
+    ): string | null => {
+      if (typeof value !== "string") return null;
+
+      const result = value.trim();
+
+      return result
+        ? result.slice(0, maxLength)
+        : null;
+    };
+
+    const username = optionalString(body.username, 64);
+    const firstName = optionalString(body.firstName, 128);
+    const lastName = optionalString(body.lastName, 128);
+    const languageCode = optionalString(body.languageCode, 16);
+
+    const isMessage = body.isMessage === true;
+
+    if (
+      !/^\d+$/.test(telegramUserId) ||
+      !/^-?\d+$/.test(chatId) ||
+      typeof body.isMessage !== "boolean"
+    ) {
+      return c.json(
+        { success: false, message: "Invalid subscriber data" },
+        400
+      );
+    }
+
+    const now = new Date();
+
+    try {
+      const db = createDb(c.env.DB);
+      const users = schema.telegramMiniappUsers;
+
+      await db
+        .insert(users)
+        .values({
+          telegramUserId,
+          publicId: generatePublicId(),
+
+          firstName,
+          lastName,
+          username,
+          languageCode,
+
+          botChatId: chatId,
+          botStartedAt: now,
+          botLastSeenAt: now,
+          botLastMessageAt: isMessage ? now : null,
+          botBlockedAt: null,
+          botStatus: "active",
+
+          firstSeenAt: now,
+          lastSeenAt: now,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: users.telegramUserId,
+          set: {
+            firstName: sql`
+              COALESCE(excluded.first_name, ${users.firstName})
+            `,
+            lastName: sql`
+              COALESCE(excluded.last_name, ${users.lastName})
+            `,
+            username: sql`
+              COALESCE(excluded.username, ${users.username})
+            `,
+            languageCode: sql`
+              COALESCE(excluded.language_code, ${users.languageCode})
+            `,
+
+            botChatId: chatId,
+
+            botStartedAt: sql`
+              COALESCE(${users.botStartedAt}, excluded.bot_started_at)
+            `,
+
+            botLastSeenAt: now,
+
+            botLastMessageAt: isMessage
+              ? sql`excluded.bot_last_message_at`
+              : users.botLastMessageAt,
+
+            botBlockedAt: null,
+            botStatus: "active",
+
+            updatedAt: now,
+          },
+        });
+
+      return c.json({
+        success: true,
+        message: "Subscriber tracked",
+      });
+
+    } catch (error) {
+      console.error(
+        "Telegram subscriber tracking failed:",
+        error
+      );
+
+      return c.json(
+        {
+          success: false,
+          message: "Could not track subscriber",
+        },
+        500
+      );
+    }
+  }
+);
+
 // ==========================================
 // TELEGRAM RECEIPT UPLOAD API
 // ==========================================

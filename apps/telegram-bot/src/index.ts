@@ -326,6 +326,60 @@ async function processReceiptUpload(
 function createBot(token: string, env: Env) {
   const bot = new Bot(token);
 
+
+  // ==========================================
+  // PRIVATE BOT USER TRACKING
+  // ==========================================
+
+  bot.use(async (ctx, next) => {
+    const user = ctx.from;
+    const chat = ctx.chat;
+
+    if (user && chat?.type === "private") {
+      try {
+        const response = await env.API.fetch(
+          "https://api.internal/internal/telegram-bot/subscribers/upsert",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${env.TELEGRAM_BOT_API_SECRET}`,
+            },
+            body: JSON.stringify({
+              telegramUserId: String(user.id),
+              chatId: String(chat.id),
+
+              username: user.username ?? null,
+              firstName: user.first_name ?? null,
+              lastName: user.last_name ?? null,
+              languageCode: user.language_code ?? null,
+
+              isMessage: Boolean(ctx.message),
+            }),
+          }
+        );
+
+        if (!response.ok) {
+          const errorText = await response.text();
+
+          console.error(
+            "Subscriber tracking API error:",
+            response.status,
+            errorText
+          );
+        }
+
+      } catch (error) {
+        console.error(
+          "Subscriber tracking request failed:",
+          error
+        );
+      }
+    }
+
+    await next();
+  });
+
   // ==========================================
   // START COMMAND
   // ==========================================
