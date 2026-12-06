@@ -3,10 +3,12 @@ import useRegularGifts from "../useRegularGifts";
 import "./AllRegularGiftsPage.css";
 
 interface AllRegularGiftsPageProps {
+  sessionId: string | null;
   onNavigate: (path: string) => void;
 }
 
 export default function AllRegularGiftsPage({
+  sessionId,
   onNavigate,
 }: AllRegularGiftsPageProps) {
   const gifts = useRegularGifts();
@@ -36,7 +38,7 @@ export default function AllRegularGiftsPage({
       <section className="all-regular-gifts__grid">
         {gifts.map((gift) => (
           <div className="all-regular-gifts__item" key={gift.id}>
-            <GiftCard gift={gift} />
+            <GiftCard gift={gift} sessionId={sessionId} />
           </div>
         ))}
       </section>

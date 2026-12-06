@@ -9,15 +9,22 @@ import {
   ChevronDown,
 } from "lucide-react";
 
+import {
+  createOrder,
+  createReceiptLink,
+} from "../../../../../../telegram/orders";
+
 import GiftAnimation from "../../../../../../components/GiftAnimation";
 import RegularGiftInvoice from "../../../../../../components/Invoices/products/RegularGift/RegularGiftInvoice";
 import { API_BASE_URL } from "../../../../../../telegram/auth";
+
 import type { RegularGift } from "../GiftCard/GiftCard";
 
 import "./GiftOrderModal.css";
 
 type GiftOrderModalProps = {
   gift: RegularGift;
+  sessionId: string | null;
   onClose: () => void;
 };
 
@@ -64,7 +71,11 @@ function getUsernameError(value: string): string {
   return "";
 }
 
-export default function GiftOrderModal({ gift, onClose }: GiftOrderModalProps) {
+export default function GiftOrderModal({
+  gift,
+  sessionId,
+  onClose,
+}: GiftOrderModalProps) {
   const [quantity, setQuantity] = useState(1);
   const [username, setUsername] = useState("");
   const [usernameTouched, setUsernameTouched] = useState(false);
@@ -274,8 +285,46 @@ export default function GiftOrderModal({ gift, onClose }: GiftOrderModalProps) {
         username={username}
         prices={invoicePrices}
         onClose={() => setIsInvoiceOpen(false)}
-        onConfirm={() => {
-          setIsInvoiceOpen(false);
+        onConfirm={async (data) => {
+          if (!sessionId) {
+            throw new Error(
+              "نشست کاربر معتبر نیست. دوباره وارد Mini App شوید.",
+            );
+          }
+
+          const orderResult = await createOrder(sessionId, {
+            idempotencyKey: crypto.randomUUID(),
+            currencyCode: data.currency,
+            customerNote: data.note,
+            items: [
+              {
+                productType: "ordinary_gift",
+                productRefId: gift.id,
+                quantity,
+                recipientUsername: data.username,
+              },
+            ],
+          });
+
+          if (!orderResult.order?.id) {
+            throw new Error("شناسه سفارش دریافت نشد.");
+          }
+
+          const receiptResult = await createReceiptLink(
+            sessionId,
+            orderResult.order.id,
+          );
+
+          return {
+            success: true,
+            order: {
+              id: orderResult.order.id,
+              orderNumber: orderResult.order.orderNumber,
+              currencyCode: orderResult.order.currencyCode,
+              totalAmount: orderResult.order.totalAmount,
+            },
+            receipt: receiptResult.receipt!,
+          };
         }}
       />
     );

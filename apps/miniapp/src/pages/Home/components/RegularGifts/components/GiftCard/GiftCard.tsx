@@ -40,9 +40,10 @@ export type RegularGift = {
 
 type GiftCardProps = {
   gift: RegularGift;
+  sessionId: string | null;
 };
 
-export default function GiftCard({ gift }: GiftCardProps) {
+export default function GiftCard({ gift, sessionId }: GiftCardProps) {
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
 
   const isAvailable = gift.availability === "available";
@@ -142,6 +143,7 @@ export default function GiftCard({ gift }: GiftCardProps) {
       {isOrderModalOpen && (
         <GiftOrderModal
           gift={gift}
+          sessionId={sessionId}
           onClose={() => setIsOrderModalOpen(false)}
         />
       )}

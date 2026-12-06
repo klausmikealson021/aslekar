@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useRef } from "react";
 import GiftCard from "../GiftCard/GiftCard";
 import type { RegularGift } from "../GiftCard/GiftCard";
@@ -8,12 +7,14 @@ interface GiftSliderProps {
   gifts?: RegularGift[];
   loading?: boolean;
   error?: boolean;
+  sessionId: string | null;
 }
 
 export default function GiftSlider({
   gifts = [],
   loading = false,
   error = false,
+  sessionId,
 }: GiftSliderProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const isHoveredRef = useRef(false);
@@ -46,9 +47,7 @@ export default function GiftSlider({
         return;
       }
 
-      const firstItem = track.querySelector<HTMLElement>(
-        ".gift-slider__item"
-      );
+      const firstItem = track.querySelector<HTMLElement>(".gift-slider__item");
 
       if (!firstItem) return;
 
@@ -82,9 +81,7 @@ export default function GiftSlider({
   if (loading) {
     return (
       <div className="gift-slider">
-        <div className="gift-slider__message">
-          در حال دریافت گیفت‌ها...
-        </div>
+        <div className="gift-slider__message">در حال دریافت گیفت‌ها...</div>
       </div>
     );
   }
@@ -140,11 +137,8 @@ export default function GiftSlider({
         }}
       >
         {displayedGifts.map((gift) => (
-          <div
-            className="gift-slider__item"
-            key={gift.id}
-          >
-            <GiftCard gift={gift} />
+          <div className="gift-slider__item" key={gift.id}>
+            <GiftCard gift={gift} sessionId={sessionId} />
           </div>
         ))}
       </div>

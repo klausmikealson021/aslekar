@@ -8,6 +8,7 @@ type RegularGiftsProps = {
   gifts?: RegularGift[];
   loading?: boolean;
   error?: boolean;
+  sessionId: string | null;
   onViewAll?: () => void;
 };
 
@@ -15,6 +16,7 @@ export default function RegularGifts({
   gifts,
   loading = false,
   error = false,
+  sessionId,
   onViewAll,
 }: RegularGiftsProps) {
   const databaseGifts = useRegularGifts(!gifts);
@@ -24,7 +26,12 @@ export default function RegularGifts({
     <section className="regular-gifts">
       <GiftSectionHeader onViewAll={onViewAll} />
 
-      <GiftSlider gifts={displayedGifts} loading={loading} error={error} />
+      <GiftSlider
+        gifts={displayedGifts}
+        loading={loading}
+        error={error}
+        sessionId={sessionId}
+      />
     </section>
   );
 }

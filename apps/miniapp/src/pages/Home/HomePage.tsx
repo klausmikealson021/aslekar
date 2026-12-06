@@ -45,7 +45,10 @@ export default function HomePage({
       <HeroSlider />
       <ServicePanels sessionId={sessionId} />
 
-      <RegularGifts onViewAll={() => onNavigate("/regular-gifts")} />
+      <RegularGifts
+        sessionId={sessionId}
+        onViewAll={() => onNavigate("/regular-gifts")}
+      />
 
       {SHOW_COLLECTIBLE_GIFTS && (
         <CollectibleGifts onViewAll={() => onNavigate("/collectible-gifts")} />

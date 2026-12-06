@@ -70,7 +70,9 @@ function App() {
   let currentPage;
 
   if (currentPath === "/regular-gifts") {
-    currentPage = <AllRegularGiftsPage onNavigate={navigate} />;
+    currentPage = (
+      <AllRegularGiftsPage sessionId={sessionId} onNavigate={navigate} />
+    );
   } else if (currentPath === "/collectible-gifts") {
     currentPage = <AllCollectibleGiftsPage onNavigate={navigate} />;
   } else if (currentPath === "/profile") {
