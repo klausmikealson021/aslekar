@@ -654,6 +654,21 @@ async function processReceiptUpload(
       throw new Error(result.message ?? "Receipt submission failed.");
     }
 
+    if (archivedMessage) {
+      try {
+        await sendReceiptReviewNotification(
+          ctx,
+          env,
+          pending.data.order.id,
+          reviewDetails,
+          archivedMessage,
+          mediaType,
+        );
+      } catch (reviewError) {
+        console.error("Receipt review notification failed:", reviewError);
+      }
+    }
+
     await ctx.reply(
       [
         "✅ رسید پرداخت با موفقیت دریافت شد.",
