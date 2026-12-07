@@ -505,6 +505,47 @@ async function replyReceiptStatus(
   );
 }
 
+function buildCustomerRejectionMessage(orderNumber: string, reason: string) {
+  return buildRichMessage([
+    richBlocks.heading("❌ رسید پرداخت تأیید نشد", 1),
+
+    richBlocks.paragraph(
+      "رسید پرداخت سفارش شما بررسی شد؛ اما متأسفانه امکان تأیید آن وجود نداشت.",
+    ),
+
+    richBlocks.divider(),
+
+    richBlocks.paragraph("📋 مشخصات سفارش"),
+
+    richBlocks.table([
+      [
+        { text: "عنوان", isHeader: true },
+        { text: "اطلاعات", isHeader: true },
+      ],
+      [
+        { text: "شماره سفارش" },
+        {
+          text: {
+            type: "code",
+            text: orderNumber,
+          },
+        },
+      ],
+      [{ text: "وضعیت رسید" }, { text: "❌ رد شده" }],
+    ]),
+
+    richBlocks.heading("📝 دلیل رد رسید", 2),
+
+    richBlocks.quote(reason, "دلیل اعلام‌شده توسط واحد بررسی"),
+
+    richBlocks.paragraph(
+      "در صورت رفع مشکل، می‌توانید برای پیگیری و راهنمایی بیشتر با پشتیبانی ارتباط بگیرید.",
+    ),
+
+    richBlocks.footer("ORIGINAL NET • پشتیبانی و پیگیری سفارش"),
+  ]);
+}
+
 async function validateReceiptToken(
   env: Env,
   token: string,
@@ -1266,6 +1307,62 @@ function createBot(token: string, env: Env) {
           return;
         }
 
+        let customerNotified = true;
+
+        try {
+          await ctx.api.sendRichMessage(
+            result.data.customerTelegramUserId,
+            buildRichMessage([
+              richBlocks.heading("✅ پرداخت با موفقیت تأیید شد", 1),
+
+              richBlocks.paragraph(
+                "واریزی شما با موفقیت بررسی و تأیید شد. سفارش وارد مرحله آماده‌سازی شده است.",
+              ),
+
+              richBlocks.divider(),
+
+              richBlocks.table([
+                [
+                  { text: "مشخصات", isHeader: true },
+                  { text: "وضعیت", isHeader: true },
+                ],
+                [
+                  { text: "شماره سفارش" },
+                  {
+                    text: {
+                      type: "code",
+                      text: result.data.orderNumber,
+                    },
+                  },
+                ],
+                [{ text: "پرداخت" }, { text: "✅ تأیید شده" }],
+                [{ text: "سفارش" }, { text: "📦 در انتظار آماده‌سازی" }],
+              ]),
+
+              {
+                type: "buttons",
+                buttons: [
+                  {
+                    text: "📋 کپی شماره سفارش",
+                    copy_text: {
+                      text: result.data.orderNumber,
+                    },
+                  },
+                ],
+              },
+
+              richBlocks.footer("ORIGINAL NET • همراه شما تا تکمیل سفارش"),
+            ]),
+          );
+        } catch (notificationError) {
+          customerNotified = false;
+
+          console.error(
+            "Customer payment approval notification failed:",
+            notificationError,
+          );
+        }
+
         const keyboard = new InlineKeyboard();
 
         addOrderButton(
@@ -1533,16 +1630,10 @@ function createBot(token: string, env: Env) {
         let customerNotified = true;
 
         try {
-          await ctx.api.sendMessage(
+          await sendRichMessage(
+            ctx,
             customerTelegramUserId,
-            [
-              "❌ رسید پرداخت شما تأیید نشد.",
-              "",
-              `شماره سفارش: ${orderNumber}`,
-              `دلیل رد: ${reason}`,
-              "",
-              "برای پیگیری بیشتر با پشتیبانی ارتباط بگیرید.",
-            ].join("\n"),
+            buildCustomerRejectionMessage(orderNumber, reason),
           );
         } catch (notificationError) {
           customerNotified = false;
@@ -1660,16 +1751,10 @@ function createBot(token: string, env: Env) {
       let customerNotified = true;
 
       try {
-        await ctx.api.sendMessage(
+        await sendRichMessage(
+          ctx,
           customerTelegramUserId,
-          [
-            "❌ رسید پرداخت شما تأیید نشد.",
-            "",
-            `شماره سفارش: ${orderNumber}`,
-            `دلیل رد: ${reason}`,
-            "",
-            "برای پیگیری بیشتر با پشتیبانی ارتباط بگیرید.",
-          ].join("\n"),
+          buildCustomerRejectionMessage(orderNumber, result.data.reason),
         );
       } catch (error) {
         customerNotified = false;
