@@ -1755,6 +1755,12 @@ app.post("/internal/telegram-bot/orders/:orderId/status", async (c) => {
       ].join("\n"),
     };
 
+    const telegramPayload = JSON.stringify({
+      text: statusMessages[nextStatus],
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+    });
+
     const dedupeKey = `order-status:${orderId}:${nextStatus}`;
 
     // تغییر وضعیت، ثبت تاریخچه و ایجاد اعلان به‌صورت اتمیک
