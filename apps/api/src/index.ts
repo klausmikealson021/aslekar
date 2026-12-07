@@ -1688,7 +1688,33 @@ app.post("/internal/telegram-bot/orders/:orderId/status", async (c) => {
       nextStatus,
     });
 
-    // تغییر وضعیت و ثبت تاریخچه به‌صورت اتمیک
+    await c.env.DB.batch;
+    const notificationId = crypto.randomUUID();
+    const outboxId = crypto.randomUUID();
+
+    const notificationTitle = "به‌روزرسانی سفارش";
+
+    const notificationBody =
+      nextStatus === "preparing"
+        ? "سفارش شما وارد مرحله آماده‌سازی شد."
+        : nextStatus === "processing"
+          ? "سفارش شما در حال انجام است."
+          : "سفارش شما با موفقیت تکمیل شد.";
+
+    const notificationPayload = JSON.stringify({
+      orderId,
+      orderNumber: order.orderNumber,
+      previousStatus,
+      orderStatus: nextStatus,
+    });
+
+    const telegramPayload = JSON.stringify({
+      text: `📦 سفارش ${order.orderNumber}\n\n${notificationBody}`,
+    });
+
+    const dedupeKey = `order-status:${orderId}:${nextStatus}`;
+
+    // تغییر وضعیت، ثبت تاریخچه و ایجاد اعلان به‌صورت اتمیک
     await c.env.DB.batch([
       c.env.DB.prepare(
         `
@@ -1740,6 +1766,75 @@ app.post("/internal/telegram-bot/orders/:orderId/status", async (c) => {
         orderId,
         nextStatus,
         now,
+      ),
+
+      // ثبت اعلان برای نمایش در Mini App
+      c.env.DB.prepare(
+        `
+        INSERT INTO user_notifications (
+          id,
+          recipient_telegram_user_id,
+          order_id,
+          notification_type,
+          title,
+          body,
+          payload,
+          created_at
+        )
+        SELECT
+          ?, o.telegram_user_id, o.id, ?, ?, ?, ?, ?
+        FROM orders o
+        INNER JOIN order_status_history h
+          ON h.order_id = o.id
+        WHERE o.id = ?
+          AND o.status = ?
+          AND h.id = ?
+          AND h.changed_by = ?
+        `,
+      ).bind(
+        notificationId,
+        "order_status_changed",
+        notificationTitle,
+        notificationBody,
+        notificationPayload,
+        now,
+        orderId,
+        nextStatus,
+        historyId,
+        ownerTelegramUserId,
+      ),
+
+      // ثبت اعلان در صف ارسال تلگرام
+      c.env.DB.prepare(
+        `
+        INSERT INTO notification_outbox (
+          id,
+          user_notification_id,
+          recipient_telegram_user_id,
+          channel,
+          dedupe_key,
+          payload,
+          status,
+          attempt_count,
+          max_attempts,
+          next_attempt_at,
+          created_at,
+          updated_at
+        )
+        SELECT
+          ?, n.id, n.recipient_telegram_user_id,
+          'telegram', ?, ?, 'pending', 0, 5, ?, ?, ?
+        FROM user_notifications n
+        WHERE n.id = ?
+        `,
+      ).bind(
+        outboxId,
+        dedupeKey,
+        telegramPayload,
+        now,
+        now,
+        now,
+        notificationId,
       ),
     ]);
 
@@ -3993,11 +4088,201 @@ app.get("/api/wallet", async (c) => {
   }
 });
 
+// ==========================================
+// TELEGRAM NOTIFICATION OUTBOX PROCESSOR
+// ==========================================
+
+async function processNotificationOutbox(
+  database: D1Database,
+  botToken: string,
+): Promise<void> {
+  if (!botToken) {
+    console.error("Telegram bot token is missing");
+    return;
+  }
+
+  const now = Date.now();
+  const staleLockBefore = now - 10 * 60 * 1000;
+
+  const dueNotifications = await database
+    .prepare(
+      `
+      SELECT
+        id,
+        recipient_telegram_user_id AS recipientTelegramUserId,
+        payload,
+        attempt_count AS attemptCount,
+        max_attempts AS maxAttempts
+      FROM notification_outbox
+      WHERE status = 'pending'
+        AND next_attempt_at <= ?
+        AND (locked_at IS NULL OR locked_at < ?)
+      ORDER BY created_at ASC
+      LIMIT 10
+      `,
+    )
+    .bind(now, staleLockBefore)
+    .all<{
+      id: string;
+      recipientTelegramUserId: string;
+      payload: string;
+      attemptCount: number;
+      maxAttempts: number;
+    }>();
+
+  for (const notification of dueNotifications.results ?? []) {
+    const lockedAt = Date.now();
+
+    // گرفتن قفل برای جلوگیری از ارسال هم‌زمان تکراری
+    const claim = await database
+      .prepare(
+        `
+        UPDATE notification_outbox
+        SET locked_at = ?, updated_at = ?
+        WHERE id = ?
+          AND status = 'pending'
+          AND next_attempt_at <= ?
+          AND (locked_at IS NULL OR locked_at < ?)
+        `,
+      )
+      .bind(
+        lockedAt,
+        lockedAt,
+        notification.id,
+        lockedAt,
+        lockedAt - 10 * 60 * 1000,
+      )
+      .run();
+
+    if (claim.meta.changes !== 1) {
+      continue;
+    }
+
+    const attemptNumber = notification.attemptCount + 1;
+
+    try {
+      const payload = JSON.parse(notification.payload) as {
+        text?: unknown;
+        parse_mode?: unknown;
+        disable_web_page_preview?: unknown;
+      };
+
+      if (typeof payload.text !== "string" || !payload.text.trim()) {
+        throw new Error("Invalid Telegram notification payload");
+      }
+
+      const telegramResponse = await fetch(
+        `https://api.telegram.org/bot${botToken}/sendMessage`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            chat_id: notification.recipientTelegramUserId,
+            text: payload.text,
+            ...(typeof payload.parse_mode === "string"
+              ? { parse_mode: payload.parse_mode }
+              : {}),
+            ...(typeof payload.disable_web_page_preview === "boolean"
+              ? {
+                  disable_web_page_preview: payload.disable_web_page_preview,
+                }
+              : {}),
+          }),
+        },
+      );
+
+      const telegramResult = (await telegramResponse.json()) as {
+        ok?: boolean;
+        description?: string;
+      };
+
+      if (!telegramResponse.ok || telegramResult.ok !== true) {
+        throw new Error(
+          telegramResult.description ?? "Telegram message delivery failed",
+        );
+      }
+
+      // ارسال موفق
+      await database
+        .prepare(
+          `
+          UPDATE notification_outbox
+          SET
+            status = 'sent',
+            sent_at = ?,
+            locked_at = NULL,
+            last_error = NULL,
+            updated_at = ?
+          WHERE id = ?
+            AND locked_at = ?
+          `,
+        )
+        .bind(Date.now(), Date.now(), notification.id, lockedAt)
+        .run();
+
+      console.log("Notification sent:", notification.id);
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+
+      const failedPermanently = attemptNumber >= notification.maxAttempts;
+
+      const retryDelay = Math.min(
+        60 * 60 * 1000,
+        30_000 * 2 ** (attemptNumber - 1),
+      );
+
+      const nextAttemptAt = Date.now() + retryDelay;
+
+      await database
+        .prepare(
+          `
+          UPDATE notification_outbox
+          SET
+            status = ?,
+            attempt_count = ?,
+            next_attempt_at = ?,
+            locked_at = NULL,
+            last_error = ?,
+            updated_at = ?
+          WHERE id = ?
+            AND locked_at = ?
+          `,
+        )
+        .bind(
+          failedPermanently ? "failed" : "pending",
+          attemptNumber,
+          nextAttemptAt,
+          errorMessage.slice(0, 1000),
+          Date.now(),
+          notification.id,
+          lockedAt,
+        )
+        .run();
+
+      console.error("Notification delivery failed:", {
+        id: notification.id,
+        attempt: attemptNumber,
+        permanentlyFailed: failedPermanently,
+        error: errorMessage,
+      });
+    }
+  }
+}
+
 export default {
   fetch: app.fetch,
 
   async scheduled(controller: ScheduledController, env: Bindings) {
     try {
+      await processNotificationOutbox(env.DB, env.TELEGRAM_BOT_TOKEN);
+
+      if (controller.cron !== "0 */3 * * *") {
+        return;
+      }
+
       console.log(
         "Pricing update started:",
         controller.cron,
@@ -4005,9 +4290,7 @@ export default {
       );
 
       const db = createDb(env.DB);
-
       const pricingResult = await collectPricingRates();
-
       const saveResult = await persistPricingRates(db, pricingResult);
 
       console.log("Pricing update completed:", JSON.stringify(saveResult));
@@ -4016,7 +4299,7 @@ export default {
         throw new Error("No exchange rates were saved");
       }
     } catch (error) {
-      console.error("Scheduled pricing update failed:", error);
+      console.error("Scheduled task failed:", error);
       throw error;
     }
   },
