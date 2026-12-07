@@ -1452,9 +1452,16 @@ function createBot(token: string, env: Env) {
         }
 
         const statusLabels: Record<string, string> = {
-          preparing: "در حال آماده‌سازی",
-          processing: "در حال انجام",
-          completed: "تکمیل‌شده",
+          preparing: "🛠️ در حال آماده‌سازی",
+          processing: "⚙️ در حال انجام",
+          completed: "✅ تکمیل‌شده",
+        };
+
+        const statusDetails: Record<string, string> = {
+          preparing: "پرداخت تأیید شده و سفارش وارد مرحله آماده‌سازی شده است.",
+          processing:
+            "مرحله آماده‌سازی به پایان رسیده و اجرای سفارش آغاز شده است.",
+          completed: "تمام مراحل سفارش با موفقیت انجام و سفارش تکمیل شده است.",
         };
 
         const nextButtons: Record<string, OrderButtonKey | null> = {
@@ -1477,21 +1484,32 @@ function createBot(token: string, env: Env) {
           );
         }
 
-        await ctx.editMessageText(
-          [
-            "✅ وضعیت سفارش با موفقیت تغییر کرد.",
-            "",
-            `شماره سفارش: ${result.data.orderNumber}`,
-            `وضعیت فعلی: ${statusLabels[nextStatus]}`,
-            "",
-            nextButton
-              ? "مرحله بعدی سفارش را انتخاب کنید:"
-              : "🎉 تمام مراحل سفارش تکمیل شد.",
-          ].join("\n"),
-          {
-            reply_markup: keyboard,
-          },
-        );
+        const managementMessage = [
+          nextStatus === "completed"
+            ? "🎉 <b>سفارش با موفقیت تکمیل شد</b>"
+            : "✅ <b>وضعیت سفارش با موفقیت به‌روزرسانی شد</b>",
+          "",
+          "━━━━━━━━━━━━━━━━━━",
+          "📋 <b>اطلاعات سفارش</b>",
+          `🔖 شماره سفارش: <code>${escapeXml(result.data.orderNumber)}</code>`,
+          `📦 وضعیت فعلی: <b>${statusLabels[nextStatus]}</b>`,
+          "━━━━━━━━━━━━━━━━━━",
+          "",
+          statusDetails[nextStatus],
+          "",
+          "📨 اعلان تغییر وضعیت برای مشتری در صف ارسال قرار گرفت.",
+          "",
+          nextButton
+            ? "👇 <b>مرحله بعدی سفارش را انتخاب کنید:</b>"
+            : "🏁 <b>فرآیند این سفارش به پایان رسید.</b>",
+          "",
+          "<i>ORIGINAL NET • پنل مدیریت سفارش‌ها</i>",
+        ].join("\n");
+
+        await ctx.editMessageText(managementMessage, {
+          parse_mode: "HTML",
+          reply_markup: keyboard,
+        });
       } catch (error) {
         console.error("Order status transition failed:", error);
 
