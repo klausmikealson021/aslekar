@@ -144,3 +144,59 @@ export async function fetchTelegramProfile(
 
   return result.profile;
 }
+
+export interface OrderStatusHistoryItem {
+  id: string;
+  previousStatus: string | null;
+  newStatus: string;
+  changedBy: string;
+  description: string | null;
+  createdAt: string;
+}
+
+export interface OrderDetailsResponse {
+  success: boolean;
+  data: {
+    order: {
+      id: string;
+      orderNumber: string;
+      status: string;
+      currencyCode: string;
+      subtotal: number;
+      discountAmount: number;
+      totalAmount: number;
+      paidAmount: number;
+      refundedAmount: number;
+      customerNote: string | null;
+      createdAt: string;
+      updatedAt: string;
+      paidAt: string | null;
+      completedAt: string | null;
+    };
+    items: RecentOrderItem[];
+    statusHistory: OrderStatusHistoryItem[];
+  };
+}
+
+export async function fetchOrderDetails(
+  sessionId: string,
+  orderId: string,
+): Promise<OrderDetailsResponse["data"]> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/orders/${encodeURIComponent(orderId)}`,
+    {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${sessionId}`,
+      },
+    },
+  );
+
+  const result = (await response.json()) as OrderDetailsResponse;
+
+  if (!response.ok || !result.success || !result.data) {
+    throw new Error(`Could not load order details (${response.status})`);
+  }
+
+  return result.data;
+}
