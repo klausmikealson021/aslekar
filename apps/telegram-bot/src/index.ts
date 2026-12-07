@@ -477,6 +477,29 @@ async function sendReceiptReviewNotification(
 
 const MAX_RECEIPT_FILE_SIZE = 20 * 1024 * 1024;
 
+const RECEIPT_MESSAGE_EMOJIS = {
+  invalidToken: { emoji: "⚠️", customEmojiId: "" },
+  privateChat: { emoji: "🔒", customEmojiId: "" },
+  checking: { emoji: "⏳", customEmojiId: "" },
+  invalidLink: { emoji: "🔗", customEmojiId: "" },
+  missingPaymentDetails: { emoji: "📭", customEmojiId: "" },
+  connectionError: { emoji: "🌐", customEmojiId: "" },
+} as const;
+
+async function replyReceiptStatus(
+  ctx: Context,
+  emoji: string,
+  heading: string,
+  message: string,
+) {
+  await ctx.replyWithRichMessage(
+    buildRichMessage([
+      richBlocks.heading(`${emoji} ${heading}`, 1),
+      richBlocks.paragraph(message),
+    ]),
+  );
+}
+
 async function validateReceiptToken(
   env: Env,
   token: string,
@@ -853,19 +876,32 @@ function createBot(token: string, env: Env) {
       const token = startPayload.slice("receipt_".length);
 
       if (!/^[a-fA-F0-9]{48}$/.test(token)) {
-        await ctx.reply("لینک رسید نامعتبر است یا ساختار درستی ندارد.");
-
+        await replyReceiptStatus(
+          ctx,
+          RECEIPT_MESSAGE_EMOJIS.invalidToken.emoji,
+          "لینک نامعتبر",
+          "لینک رسید نامعتبر است یا ساختار درستی ندارد.",
+        );
         return;
       }
 
       if (!ctx.from || ctx.chat?.type !== "private") {
-        await ctx.reply("لطفاً لینک رسید را در گفتگوی خصوصی ربات باز کنید.");
+        await replyReceiptStatus(
+          ctx,
+          RECEIPT_MESSAGE_EMOJIS.privateChat.emoji,
+          "گفت‌وگوی خصوصی",
+          "لطفاً لینک رسید را در گفت‌وگوی خصوصی ربات باز کنید.",
+        );
 
         return;
       }
 
-      await ctx.reply("در حال بررسی لینک سفارش شما...");
-
+      await replyReceiptStatus(
+        ctx,
+        RECEIPT_MESSAGE_EMOJIS.checking.emoji,
+        "در حال بررسی سفارش",
+        "لطفاً چند لحظه منتظر بمانید.",
+      );
       try {
         const result = await validateReceiptToken(
           env,
@@ -874,7 +910,10 @@ function createBot(token: string, env: Env) {
         );
 
         if (!result.success || !result.data) {
-          await ctx.reply(
+          await replyReceiptStatus(
+            ctx,
+            RECEIPT_MESSAGE_EMOJIS.invalidLink.emoji,
+            "لینک قابل استفاده نیست",
             result.message ??
               "این لینک معتبر نیست یا اعتبار آن به پایان رسیده است.",
           );
@@ -886,9 +925,13 @@ function createBot(token: string, env: Env) {
         const details = result.data.paymentDetails;
 
         if (!details) {
-          await ctx.reply(
+          await replyReceiptStatus(
+            ctx,
+            RECEIPT_MESSAGE_EMOJIS.missingPaymentDetails.emoji,
+            "اطلاعات پرداخت موجود نیست",
             "اطلاعات مقصد پرداخت در دسترس نیست. لطفاً با پشتیبانی تماس بگیرید.",
           );
+
           return;
         }
 
@@ -975,7 +1018,10 @@ function createBot(token: string, env: Env) {
       } catch (error) {
         console.error("Receipt validation request failed:", error);
 
-        await ctx.reply(
+        await replyReceiptStatus(
+          ctx,
+          RECEIPT_MESSAGE_EMOJIS.connectionError.emoji,
+          "اختلال در ارتباط",
           "ارتباط با سامانه سفارش‌ها موقتاً برقرار نشد. لطفاً کمی بعد دوباره تلاش کنید.",
         );
       }
@@ -983,12 +1029,39 @@ function createBot(token: string, env: Env) {
       return;
     }
 
-    const keyboard = new InlineKeyboard().url(
-      "ارتباط با پشتیبانی",
-      "https://t.me/mikealson_og",
-    );
+    const welcomeMessage = buildRichMessage([
+      richBlocks.heading("🌑 به قلمرو ORIGINAL NET خوش آمدید", 1),
 
-    await ctx.reply("به اکوسیستم ORIGINAL NET خوش آمدید!", {
+      richBlocks.paragraph("دروازه‌ای به دنیایی فراتر از یک فروشگاه معمولی؛"),
+
+      richBlocks.paragraph("جایی که قدرت در انتخاب معنا پیدا می‌کند."),
+
+      richBlocks.paragraph("هر مسیر بزرگ، با یک قدم آغاز می‌شود."),
+
+      richBlocks.paragraph("اینجا دنیایی از خدمات دیجیتال در انتظار شماست."),
+
+      richBlocks.paragraph(
+        "⚔️ مسیر خود را انتخاب کنید و آغازگر تجربه‌ای متفاوت باشید.",
+      ),
+
+      richBlocks.divider(),
+
+      {
+        type: "buttons",
+        buttons: [
+          {
+            text: "ارتباط با پشتیبانی",
+            url: "https://t.me/mikealson_og",
+          },
+        ],
+      },
+    ]);
+
+    const keyboard = new InlineKeyboard()
+      .webApp("⚔️ ورود به قلمرو", "https://aslekar-dv1.pages.dev/")
+      .style("primary");
+
+    await ctx.replyWithRichMessage(welcomeMessage, {
       reply_markup: keyboard,
     });
   });
