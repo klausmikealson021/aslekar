@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { fetchTelegramProfile } from "../../telegram/auth";
-import type { TelegramProfile } from "../../telegram/auth";
+import { fetchTelegramProfile, fetchRecentOrders } from "../../telegram/auth";
+
+import type { TelegramProfile, RecentOrder } from "../../telegram/auth";
 import premiumStarImage from "../../../../../assets/images/profile/profile heder/PremiumStar-for-heder-profile.png?url";
 import ownerBackgroundVideo from "../../../../../assets/images/profile/profile heder/owner-bg.mp4?url";
 import starsBoxIcon from "../../../../../assets/images/profile/stars-icon-for-stars-box.png?url";
@@ -381,8 +382,61 @@ function ProfileInformation({ profile }: { profile: TelegramProfile }) {
   );
 }
 
-function ActivitySection() {
+function ActivitySection({ sessionId }: { sessionId: string }) {
   const [activeTab, setActiveTab] = useState<ProfileTab>("orders");
+  const [orders, setOrders] = useState<RecentOrder[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function loadOrders() {
+      try {
+        setLoading(true);
+        setError(false);
+
+        const result = await fetchRecentOrders(sessionId);
+
+        if (isActive) {
+          setOrders(result);
+        }
+      } catch (err) {
+        console.error("[Original Net] Recent orders error:", err);
+
+        if (isActive) {
+          setError(true);
+        }
+      } finally {
+        if (isActive) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadOrders();
+
+    return () => {
+      isActive = false;
+    };
+  }, [sessionId]);
+
+  const formatPrice = (amount: number, currency: string) =>
+    `${new Intl.NumberFormat("fa-IR").format(amount)} ${currency}`;
+
+  const formatDate = (date: string) =>
+    new Date(date).toLocaleDateString("fa-IR");
+
+  const statusLabels: Record<string, string> = {
+    pending: "در انتظار پرداخت",
+    paid: "پرداخت شده",
+    preparing: "در حال آماده‌سازی",
+    processing: "در حال انجام",
+    completed: "تکمیل شده",
+    cancelled: "لغو شده",
+    rejected: "رد شده",
+    failed: "ناموفق",
+  };
 
   return (
     <section className="profile-activity">
@@ -411,10 +465,68 @@ function ActivitySection() {
       </div>
 
       <div className="profile-tab-content">
-        {activeTab === "orders" ? (
+        {activeTab === "wallet" ? (
+          <EmptyState type="wallet" />
+        ) : loading ? (
+          <EmptyState type="loading" />
+        ) : error ? (
+          <EmptyState type="error" />
+        ) : orders.length === 0 ? (
           <EmptyState type="orders" />
         ) : (
-          <EmptyState type="wallet" />
+          <div className="profile-list">
+            {orders.map((order) => {
+              const firstItem = order.items[0];
+
+              const statusClass =
+                order.status === "completed"
+                  ? "completed"
+                  : ["cancelled", "rejected", "failed"].includes(order.status)
+                    ? "failed"
+                    : "pending";
+
+              return (
+                <div className="profile-order-row" key={order.id}>
+                  <div className="profile-order-icon profile-order-icon--telegram">
+                    <Package size={20} />
+                  </div>
+
+                  <div className="profile-order-row__name">
+                    <strong>{firstItem?.productTitle || "سفارش"}</strong>
+                    <span>
+                      سفارش #{order.orderNumber}
+                      {order.items.length > 1
+                        ? ` · ${order.items.length} محصول`
+                        : ""}
+                    </span>
+                  </div>
+
+                  <div className="profile-order-row__price">
+                    <strong>
+                      {formatPrice(order.totalAmount, order.currencyCode)}
+                    </strong>
+                    <span>
+                      {firstItem ? `${firstItem.quantity} عدد` : "بدون محصول"}
+                    </span>
+                  </div>
+
+                  <span className="profile-order-row__date">
+                    {formatDate(order.createdAt)}
+                  </span>
+
+                  <span
+                    className={`profile-status profile-status--${statusClass}`}
+                  >
+                    {statusLabels[order.status] || order.status}
+                  </span>
+
+                  <span className="profile-row-action">
+                    <Package size={16} />
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
     </section>
@@ -536,7 +648,11 @@ export default function OriginalNetProfile({
 
           <ProfileInformation profile={profileData} />
 
-          <ActivitySection />
+          {sessionId ? (
+            <ActivitySection sessionId={sessionId} />
+          ) : (
+            <EmptyState type="loading" />
+          )}
         </div>
       </div>
     </main>
