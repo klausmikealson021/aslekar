@@ -484,6 +484,11 @@ const RECEIPT_MESSAGE_EMOJIS = {
   invalidLink: { emoji: "🔗", customEmojiId: "" },
   missingPaymentDetails: { emoji: "📭", customEmojiId: "" },
   connectionError: { emoji: "🌐", customEmojiId: "" },
+
+  pendingLookupError: { emoji: "🌐", customEmojiId: "" },
+  noActiveOrder: { emoji: "📭", customEmojiId: "" },
+  archiveUnavailable: { emoji: "⚠️", customEmojiId: "" },
+  uploadError: { emoji: "❌", customEmojiId: "" },
 } as const;
 
 async function replyReceiptStatus(
@@ -618,7 +623,10 @@ async function processReceiptUpload(
   } catch (error) {
     console.error("Pending receipt lookup failed:", error);
 
-    await ctx.reply(
+    await replyReceiptStatus(
+      ctx,
+      RECEIPT_MESSAGE_EMOJIS.pendingLookupError.emoji,
+      "اختلال در ارتباط",
       "ارتباط با سامانه سفارش‌ها برقرار نشد. لطفاً کمی بعد دوباره تلاش کنید.",
     );
 
@@ -626,8 +634,11 @@ async function processReceiptUpload(
   }
 
   if (!pending.success || !pending.data?.pending || !pending.data.order) {
-    await ctx.reply(
-      "در حال حاضر سفارش فعالی برای دریافت رسید وجود ندارد.\n\nلطفاً از صفحه سفارش‌ها، لینک ارسال رسید را دوباره باز کنید.",
+    await replyReceiptStatus(
+      ctx,
+      RECEIPT_MESSAGE_EMOJIS.noActiveOrder.emoji,
+      "سفارش فعالی یافت نشد",
+      "در حال حاضر سفارش فعالی برای دریافت رسید وجود ندارد. لطفاً از صفحه سفارش‌ها، لینک ارسال رسید را دوباره باز کنید.",
     );
 
     return;
@@ -636,7 +647,12 @@ async function processReceiptUpload(
   if (!env.RECEIPT_ARCHIVE_CHAT_ID) {
     console.error("Receipt archive chat ID is missing.");
 
-    await ctx.reply("سامانه دریافت رسید موقتاً در دسترس نیست.");
+    await replyReceiptStatus(
+      ctx,
+      RECEIPT_MESSAGE_EMOJIS.archiveUnavailable.emoji,
+      "سامانه در دسترس نیست",
+      "سامانه دریافت رسید موقتاً در دسترس نیست.",
+    );
 
     return;
   }
@@ -727,7 +743,10 @@ async function processReceiptUpload(
       }
     }
 
-    await ctx.reply(
+    await replyReceiptStatus(
+      ctx,
+      RECEIPT_MESSAGE_EMOJIS.uploadError.emoji,
+      "خطا در ثبت رسید",
       "ثبت رسید با مشکل مواجه شد. لطفاً کمی بعد دوباره تلاش کنید.",
     );
   }
