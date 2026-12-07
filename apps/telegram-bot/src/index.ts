@@ -717,14 +717,41 @@ async function processReceiptUpload(
       }
     }
 
-    await ctx.reply(
-      [
-        "✅ رسید پرداخت با موفقیت دریافت شد.",
-        "",
-        `شماره سفارش: ${orderNumber}`,
-        "",
-        "رسید شما برای بررسی ثبت شد.",
-      ].join("\n"),
+    await ctx.replyWithRichMessage(
+      buildRichMessage([
+        richBlocks.heading("✅ رسید پرداخت دریافت شد", 1),
+
+        richBlocks.table([
+          [
+            {
+              text: "شماره سفارش",
+              isHeader: true,
+            },
+          ],
+          [
+            {
+              text: {
+                type: "code",
+                text: orderNumber,
+              },
+            },
+          ],
+        ]),
+
+        {
+          type: "buttons",
+          buttons: [
+            {
+              text: "📋 کپی شماره سفارش",
+              copy_text: {
+                text: orderNumber,
+              },
+            },
+          ],
+        },
+
+        richBlocks.footer("📨 رسید شما برای بررسی ثبت شد."),
+      ]),
     );
   } catch (error) {
     console.error("Receipt upload failed:", error);
