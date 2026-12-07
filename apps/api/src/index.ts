@@ -4277,11 +4277,23 @@ app.get("/api/profile", sessionAuth, async (c) => {
       telegramAccount?.accountType === "owner" &&
       telegramAccount?.status === "active";
 
+    // محاسبه مجموع دائمی Stars خریداری‌شده کاربر
+    const starsLedgerResult = await db
+      .select({
+        total: sql<number>`COALESCE(SUM(${schema.starsLedger.starsDelta}), 0)`,
+      })
+      .from(schema.starsLedger)
+      .where(eq(schema.starsLedger.telegramUserId, session.telegramUserId))
+      .get();
+
+    const purchasedStars = Number(starsLedgerResult?.total ?? 0);
+
     return c.json({
       success: true,
       profile: {
         ...profile,
         isOwner,
+        purchasedStars,
       },
     });
   } catch (error) {

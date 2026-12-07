@@ -2114,3 +2114,39 @@ export const notificationOutbox = sqliteTable(
     ),
   ],
 );
+
+// 37. دفتر دائمی ثبت تغییرات موجودی Stars
+export const starsLedger = sqliteTable(
+  "stars_ledger",
+  {
+    id: text("id").primaryKey(),
+
+    telegramUserId: text("telegram_user_id").notNull(),
+
+    eventType: text("event_type", {
+      enum: ["credit", "adjustment"],
+    }).notNull(),
+
+    starsDelta: integer("stars_delta").notNull(),
+
+    sourceOrderId: text("source_order_id"),
+
+    sourceOrderItemId: text("source_order_item_id"),
+
+    idempotencyKey: text("idempotency_key").notNull(),
+
+    metadata: text("metadata"),
+
+    createdAt: integer("created_at", {
+      mode: "timestamp_ms",
+    }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("stars_ledger_idempotency_unique").on(table.idempotencyKey),
+
+    index("stars_ledger_user_date_idx").on(
+      table.telegramUserId,
+      table.createdAt,
+    ),
+  ],
+);
