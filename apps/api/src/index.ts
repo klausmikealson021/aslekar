@@ -3938,6 +3938,227 @@ app.post("/api/orders/:orderId/receipt-link", sessionAuth, async (c) => {
   }
 });
 
+// ==========================================
+// MINI APP — ORDER STATUS AND HISTORY
+// ==========================================
+
+app.get("/api/orders/:orderId", async (c) => {
+  const session = c.get("session");
+  const orderId = c.req.param("orderId");
+
+  try {
+    const db = createDb(c.env.DB);
+
+    // دریافت سفارش متعلق به کاربر واردشده
+    const order = await db
+      .select({
+        id: schema.orders.id,
+        orderNumber: schema.orders.orderNumber,
+        status: schema.orders.status,
+        currencyCode: schema.orders.currencyCode,
+        subtotal: schema.orders.subtotal,
+        discountAmount: schema.orders.discountAmount,
+        totalAmount: schema.orders.totalAmount,
+        paidAmount: schema.orders.paidAmount,
+        refundedAmount: schema.orders.refundedAmount,
+        customerNote: schema.orders.customerNote,
+        createdAt: schema.orders.createdAt,
+        updatedAt: schema.orders.updatedAt,
+        paidAt: schema.orders.paidAt,
+        completedAt: schema.orders.completedAt,
+      })
+      .from(schema.orders)
+      .where(
+        and(
+          eq(schema.orders.id, orderId),
+          eq(schema.orders.telegramUserId, session.telegramUserId),
+        ),
+      )
+      .limit(1)
+      .get();
+
+    if (!order) {
+      return c.json({ success: false, message: "Order not found" }, 404);
+    }
+
+    // دریافت اقلام سفارش
+    const items = await db
+      .select()
+      .from(schema.orderItems)
+      .where(eq(schema.orderItems.orderId, orderId))
+      .orderBy(schema.orderItems.createdAt)
+      .all();
+
+    // دریافت تاریخچه تغییر وضعیت
+    const statusHistory = await db
+      .select({
+        id: schema.orderStatusHistory.id,
+        previousStatus: schema.orderStatusHistory.previousStatus,
+        newStatus: schema.orderStatusHistory.newStatus,
+        changedBy: schema.orderStatusHistory.changedBy,
+        description: schema.orderStatusHistory.description,
+        createdAt: schema.orderStatusHistory.createdAt,
+      })
+      .from(schema.orderStatusHistory)
+      .where(eq(schema.orderStatusHistory.orderId, orderId))
+      .orderBy(schema.orderStatusHistory.createdAt)
+      .all();
+
+    return c.json({
+      success: true,
+      data: {
+        order,
+        items,
+        statusHistory,
+      },
+    });
+  } catch (error) {
+    console.error("Order details API error:", error);
+
+    return c.json({ success: false, message: "Could not load order" }, 500);
+  }
+});
+
+// ==========================================
+// MINI APP — USER NOTIFICATIONS
+// ==========================================
+
+app.get("/api/notifications", sessionAuth, async (c) => {
+  const session = c.get("session");
+
+  try {
+    const db = createDb(c.env.DB);
+
+    const requestedLimit = Number(
+      new URL(c.req.url).searchParams.get("limit") ?? 20,
+    );
+
+    const limit = Number.isFinite(requestedLimit)
+      ? Math.min(50, Math.max(1, Math.floor(requestedLimit)))
+      : 20;
+
+    // دریافت اعلان‌های کاربر
+    const notifications = await db
+      .select({
+        id: schema.userNotifications.id,
+        orderId: schema.userNotifications.orderId,
+        notificationType: schema.userNotifications.notificationType,
+        title: schema.userNotifications.title,
+        body: schema.userNotifications.body,
+        payload: schema.userNotifications.payload,
+        readAt: schema.userNotifications.readAt,
+        createdAt: schema.userNotifications.createdAt,
+      })
+      .from(schema.userNotifications)
+      .where(
+        eq(
+          schema.userNotifications.recipientTelegramUserId,
+          session.telegramUserId,
+        ),
+      )
+      .orderBy(desc(schema.userNotifications.createdAt))
+      .limit(limit)
+      .all();
+
+    // تعداد اعلان‌های خوانده‌نشده
+    const unreadResult = await db
+      .select({
+        unreadCount: sql<number>`count(*)`,
+      })
+      .from(schema.userNotifications)
+      .where(
+        and(
+          eq(
+            schema.userNotifications.recipientTelegramUserId,
+            session.telegramUserId,
+          ),
+          isNull(schema.userNotifications.readAt),
+        ),
+      )
+      .get();
+
+    return c.json({
+      success: true,
+      data: {
+        notifications,
+        unreadCount: Number(unreadResult?.unreadCount ?? 0),
+      },
+    });
+  } catch (error) {
+    console.error("Notifications API error:", error);
+
+    return c.json(
+      { success: false, message: "Could not load notifications" },
+      500,
+    );
+  }
+});
+
+// ==========================================
+// MINI APP — MARK NOTIFICATION AS READ
+// ==========================================
+
+app.post("/api/notifications/:notificationId/read", sessionAuth, async (c) => {
+  const session = c.get("session");
+  const notificationId = c.req.param("notificationId");
+
+  try {
+    const db = createDb(c.env.DB);
+
+    // فقط اعلان متعلق به همین کاربر قابل تغییر است
+    await db
+      .update(schema.userNotifications)
+      .set({
+        readAt: new Date(),
+      })
+      .where(
+        and(
+          eq(schema.userNotifications.id, notificationId),
+          eq(
+            schema.userNotifications.recipientTelegramUserId,
+            session.telegramUserId,
+          ),
+          isNull(schema.userNotifications.readAt),
+        ),
+      );
+
+    // بررسی وجود اعلان و دریافت زمان خوانده‌شدن
+    const notification = await db
+      .select({
+        id: schema.userNotifications.id,
+        readAt: schema.userNotifications.readAt,
+      })
+      .from(schema.userNotifications)
+      .where(
+        and(
+          eq(schema.userNotifications.id, notificationId),
+          eq(
+            schema.userNotifications.recipientTelegramUserId,
+            session.telegramUserId,
+          ),
+        ),
+      )
+      .limit(1)
+      .get();
+
+    if (!notification) {
+      return c.json({ success: false, message: "Notification not found" }, 404);
+    }
+
+    return c.json({
+      success: true,
+      data: notification,
+    });
+  } catch (error) {
+    console.error("Mark notification as read error:", error);
+
+    return c.json(
+      { success: false, message: "Could not update notification" },
+      500,
+    );
+  }
+});
+
 // دریافت اطلاعات پروفایل کاربر
 
 app.get("/api/profile", async (c) => {
