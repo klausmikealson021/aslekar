@@ -831,11 +831,63 @@ async function processReceiptUpload(
   }
 }
 
+type MainMenuButtonConfig = {
+  text: string;
+  style?: "primary" | "success" | "danger";
+  customEmojiId: string;
+};
+
+const MAIN_MENU_BUTTONS: Record<
+  "support" | "guide" | "official" | "trust" | "tracking",
+  MainMenuButtonConfig
+> = {
+  support: {
+    text: "پشتیبانی",
+    style: "success",
+    customEmojiId: "5445372439397691719",
+  },
+  guide: {
+    text: "راهنمای خرید",
+    style: "primary",
+    customEmojiId: "5447421246172069841",
+  },
+  official: {
+    text: "کانال رسمی",
+    style: "primary",
+    customEmojiId: "5445163772706582819",
+  },
+  trust: {
+    text: "کانال اعتماد",
+    customEmojiId: "5444903695256941915",
+  },
+  tracking: {
+    text: "پیگیری سفارش",
+    style: "danger",
+    customEmojiId: "5447387942995655277",
+  },
+};
+
+function createMainMenuButton(button: MainMenuButtonConfig) {
+  return {
+    text: button.text,
+    ...(button.style ? { style: button.style } : {}),
+    ...(button.customEmojiId
+      ? { icon_custom_emoji_id: button.customEmojiId }
+      : {}),
+  };
+}
+
 const MAIN_MENU_KEYBOARD = {
   keyboard: [
-    [{ text: "🔴 پیگیری سفارش" }, { text: "🟢 پشتیبانی" }],
-    [{ text: "🔵 راهنمای خرید" }, { text: "📢 کانال رسمی" }],
-    [{ text: "🛡️ کانال اعتماد" }],
+    [
+      createMainMenuButton(MAIN_MENU_BUTTONS.support),
+      createMainMenuButton(MAIN_MENU_BUTTONS.guide),
+    ],
+    [
+      createMainMenuButton(MAIN_MENU_BUTTONS.official),
+      createMainMenuButton(MAIN_MENU_BUTTONS.trust),
+    ],
+    [createMainMenuButton(MAIN_MENU_BUTTONS.tracking)],
   ],
   resize_keyboard: true,
   is_persistent: true,
@@ -1707,13 +1759,13 @@ function createBot(token: string, env: Env) {
   // MAIN MENU BUTTONS
   // ==========================================
 
-  bot.hears("🔴 پیگیری سفارش", async (ctx) => {
+  bot.hears("پیگیری سفارش", async (ctx) => {
     await ctx.reply(
-      "🔴 قابلیت پیگیری سفارش هنوز فعال نشده است.\n\nاین بخش پس از آماده‌سازی سامانه پیگیری سفارش در دسترس قرار می‌گیرد.",
+      "قابلیت پیگیری سفارش هنوز فعال نشده است.\n\nاین بخش پس از آماده‌سازی سامانه پیگیری سفارش در دسترس قرار می‌گیرد.",
     );
   });
 
-  bot.hears("🟢 پشتیبانی", async (ctx) => {
+  bot.hears("پشتیبانی", async (ctx) => {
     const keyboard = new InlineKeyboard().url(
       "💬 ارتباط با پشتیبانی",
       "https://t.me/mikealson_og",
@@ -1724,7 +1776,7 @@ function createBot(token: string, env: Env) {
     });
   });
 
-  bot.hears("🔵 راهنمای خرید", async (ctx) => {
+  bot.hears("راهنمای خرید", async (ctx) => {
     await ctx.reply(
       [
         "📖 راهنمای خرید از ORIGINAL NET",
@@ -1740,7 +1792,7 @@ function createBot(token: string, env: Env) {
     );
   });
 
-  bot.hears("📢 کانال رسمی", async (ctx) => {
+  bot.hears("کانال رسمی", async (ctx) => {
     const keyboard = new InlineKeyboard().url(
       "📢 ورود به کانال رسمی",
       "https://t.me/orgnetco",
@@ -1751,7 +1803,7 @@ function createBot(token: string, env: Env) {
     });
   });
 
-  bot.hears("🛡️ کانال اعتماد", async (ctx) => {
+  bot.hears("کانال اعتماد", async (ctx) => {
     const keyboard = new InlineKeyboard().url(
       "🛡️ ورود به کانال اعتماد",
       "https://t.me/+zDhfw-J3LyZhNmVk",
