@@ -3942,6 +3942,75 @@ app.post("/api/orders/:orderId/receipt-link", sessionAuth, async (c) => {
 // MINI APP — ORDER STATUS AND HISTORY
 // ==========================================
 
+// ==========================================
+// MINI APP — RECENT USER ORDERS
+// ==========================================
+
+app.get("/api/orders", async (c) => {
+  const session = c.get("session");
+
+  try {
+    const db = createDb(c.env.DB);
+
+    // دریافت ۱۰ سفارش آخر کاربر
+    const orders = await db
+      .select({
+        id: schema.orders.id,
+        orderNumber: schema.orders.orderNumber,
+        status: schema.orders.status,
+        currencyCode: schema.orders.currencyCode,
+        totalAmount: schema.orders.totalAmount,
+        createdAt: schema.orders.createdAt,
+        completedAt: schema.orders.completedAt,
+      })
+      .from(schema.orders)
+      .where(eq(schema.orders.telegramUserId, session.telegramUserId))
+      .orderBy(desc(schema.orders.createdAt))
+      .limit(10)
+      .all();
+
+    // دریافت اقلام هر سفارش
+    const ordersWithItems = await Promise.all(
+      orders.map(async (order) => {
+        const items = await db
+          .select({
+            id: schema.orderItems.id,
+            productType: schema.orderItems.productType,
+            productTitle: schema.orderItems.productTitle,
+            quantity: schema.orderItems.quantity,
+            totalPrice: schema.orderItems.totalPrice,
+            currencyCode: schema.orderItems.currencyCode,
+          })
+          .from(schema.orderItems)
+          .where(eq(schema.orderItems.orderId, order.id))
+          .all();
+
+        return {
+          ...order,
+          items,
+        };
+      }),
+    );
+
+    return c.json({
+      success: true,
+      data: {
+        orders: ordersWithItems,
+      },
+    });
+  } catch (error) {
+    console.error("Recent orders API error:", error);
+
+    return c.json(
+      {
+        success: false,
+        message: "Could not load recent orders",
+      },
+      500,
+    );
+  }
+});
+
 app.get("/api/orders/:orderId", async (c) => {
   const session = c.get("session");
   const orderId = c.req.param("orderId");
