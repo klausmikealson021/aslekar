@@ -831,6 +831,16 @@ async function processReceiptUpload(
   }
 }
 
+const MAIN_MENU_KEYBOARD = {
+  keyboard: [
+    [{ text: "🔴 پیگیری سفارش" }, { text: "🟢 پشتیبانی" }],
+    [{ text: "🔵 راهنمای خرید" }, { text: "📢 کانال رسمی" }],
+    [{ text: "🛡️ کانال اعتماد" }],
+  ],
+  resize_keyboard: true,
+  is_persistent: true,
+};
+
 type OrderButtonKey =
   | "paymentApprove"
   | "reject"
@@ -1155,6 +1165,10 @@ function createBot(token: string, env: Env) {
 
     await ctx.replyWithRichMessage(welcomeMessage, {
       reply_markup: keyboard,
+    });
+
+    await ctx.reply("برای دسترسی سریع، از منوی زیر استفاده کنید:", {
+      reply_markup: MAIN_MENU_KEYBOARD,
     });
   });
 
@@ -1688,6 +1702,65 @@ function createBot(token: string, env: Env) {
       }
     },
   );
+
+  // ==========================================
+  // MAIN MENU BUTTONS
+  // ==========================================
+
+  bot.hears("🔴 پیگیری سفارش", async (ctx) => {
+    await ctx.reply(
+      "🔴 قابلیت پیگیری سفارش هنوز فعال نشده است.\n\nاین بخش پس از آماده‌سازی سامانه پیگیری سفارش در دسترس قرار می‌گیرد.",
+    );
+  });
+
+  bot.hears("🟢 پشتیبانی", async (ctx) => {
+    const keyboard = new InlineKeyboard().url(
+      "💬 ارتباط با پشتیبانی",
+      "https://t.me/mikealson_og",
+    );
+
+    await ctx.reply("برای ارتباط با پشتیبانی از دکمه زیر استفاده کنید:", {
+      reply_markup: keyboard,
+    });
+  });
+
+  bot.hears("🔵 راهنمای خرید", async (ctx) => {
+    await ctx.reply(
+      [
+        "📖 راهنمای خرید از ORIGINAL NET",
+        "",
+        "۱. وارد فروشگاه شوید و محصول موردنظر را انتخاب کنید.",
+        "۲. اطلاعات سفارش را تکمیل و سفارش را ثبت کنید.",
+        "۳. روش پرداخت را انتخاب کنید.",
+        "۴. مبلغ نمایش‌داده‌شده را پرداخت کنید.",
+        "۵. رسید پرداخت را از طریق لینک دریافتی ارسال کنید.",
+        "",
+        "پس از بررسی پرداخت، وضعیت سفارش از طریق ربات اطلاع‌رسانی می‌شود.",
+      ].join("\n"),
+    );
+  });
+
+  bot.hears("📢 کانال رسمی", async (ctx) => {
+    const keyboard = new InlineKeyboard().url(
+      "📢 ورود به کانال رسمی",
+      "https://t.me/orgnetco",
+    );
+
+    await ctx.reply("برای دنبال کردن اطلاعیه‌ها و اخبار رسمی:", {
+      reply_markup: keyboard,
+    });
+  });
+
+  bot.hears("🛡️ کانال اعتماد", async (ctx) => {
+    const keyboard = new InlineKeyboard().url(
+      "🛡️ ورود به کانال اعتماد",
+      "https://t.me/+zDhfw-J3LyZhNmVk",
+    );
+
+    await ctx.reply("برای مشاهده اطلاعات و مطالب مربوط به اعتماد و اعتبار:", {
+      reply_markup: keyboard,
+    });
+  });
 
   // ==========================================
   // CUSTOM REJECTION REASON

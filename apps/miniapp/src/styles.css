@@ -22,8 +22,17 @@
 }
 
 @font-face {
+  font-family: "Lalezar";
+  src: url("/fonts/persian/lalezar/Lalezar-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Compatibility for existing Gulzar references */
+@font-face {
   font-family: "Gulzar";
-  src: url("/fonts/persian/golzar/Gulzar-Regular.ttf") format("truetype");
+  src: url("/fonts/persian/lalezar/Lalezar-Regular.ttf") format("truetype");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
