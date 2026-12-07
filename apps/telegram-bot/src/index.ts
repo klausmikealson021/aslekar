@@ -11,9 +11,10 @@ import gramPaymentImage from "../payment-assets/gram.png";
 
 import { richBlocks } from "./core/messaging/blocks.js";
 
+import { registerMessagePreviewCommands } from "./dev/message-preview.js";
+
 import {
   buildRichMessage,
-  replyRichMessage,
   sendRichMessage,
 } from "./core/messaging/rich-message.js";
 
@@ -836,6 +837,12 @@ function createBot(token: string, env: Env) {
   });
 
   // ==========================================
+  // TEMPORARY OWNER MESSAGE PREVIEW
+  // ==========================================
+
+  registerMessagePreviewCommands(bot, env.BOT_OWNER_TELEGRAM_ID);
+
+  // ==========================================
   // START COMMAND
   // ==========================================
 
@@ -1635,54 +1642,6 @@ function createBot(token: string, env: Env) {
       ctx.api.sendDocument(chatId, document.file_id, { caption }),
     );
   });
-
-  // ==========================================
-  // RICH MESSAGE TEST
-  // ==========================================
-
-  bot.command("rich_test", async (ctx) => {
-    const message = buildRichMessage([
-      richBlocks.heading("آزمایش پیام Rich", 1),
-
-      richBlocks.paragraph(
-        "این پیام برای بررسی قابلیت‌های قالب‌بندی تلگرام است.",
-      ),
-
-      richBlocks.divider(),
-
-      richBlocks.quote("این یک نقل‌قول آزمایشی است."),
-
-      richBlocks.expandableQuote("این یک نقل‌قول بازشونده آزمایشی است."),
-
-      richBlocks.pullQuote("این یک نقل‌قول برجسته آزمایشی است."),
-
-      richBlocks.formula("a + b = c"),
-
-      richBlocks.list([
-        {
-          label: "قابلیت اول",
-          blocks: [richBlocks.paragraph("متن آزمایشی اول")],
-        },
-        {
-          label: "قابلیت دوم",
-          blocks: [richBlocks.paragraph("متن آزمایشی دوم")],
-        },
-      ]),
-
-      richBlocks.table([
-        [
-          { text: "عنوان", isHeader: true },
-          { text: "وضعیت", isHeader: true },
-        ],
-        [{ text: "Rich Message" }, { text: "آزمایشی" }],
-      ]),
-
-      richBlocks.footer("پایان آزمایش"),
-    ]);
-
-    await replyRichMessage(ctx, message);
-  });
-
   return bot;
 }
 
