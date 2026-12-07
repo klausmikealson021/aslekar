@@ -3952,7 +3952,7 @@ app.get("/api/orders", async (c) => {
   try {
     const db = createDb(c.env.DB);
 
-    // دریافت ۱۰ سفارش آخر کاربر
+    // دریافت ۶ سفارش آخر کاربر
     const orders = await db
       .select({
         id: schema.orders.id,
@@ -3966,7 +3966,7 @@ app.get("/api/orders", async (c) => {
       .from(schema.orders)
       .where(eq(schema.orders.telegramUserId, session.telegramUserId))
       .orderBy(desc(schema.orders.createdAt))
-      .limit(10)
+      .limit(6)
       .all();
 
     // دریافت اقلام هر سفارش

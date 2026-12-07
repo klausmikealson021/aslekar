@@ -23,6 +23,7 @@ import {
   RefreshCw,
   AlertTriangle,
   Package,
+  X,
 } from "lucide-react";
 
 import "./ProfilePage.css";
@@ -442,6 +443,12 @@ function ActivitySection({ sessionId }: { sessionId: string }) {
     }
   }
 
+  function closeOrderDetails() {
+    setSelectedOrder(null);
+    setDetailsLoading(false);
+    setDetailsError(false);
+  }
+
   const formatPrice = (amount: number, currency: string) =>
     `${new Intl.NumberFormat("fa-IR").format(amount)} ${currency}`;
 
@@ -549,56 +556,94 @@ function ActivitySection({ sessionId }: { sessionId: string }) {
               })}
             </div>
 
-            {detailsLoading && <EmptyState type="loading" />}
-
-            {detailsError && (
-              <div className="profile-empty-state">
-                <h3>خطا در دریافت جزئیات سفارش</h3>
-                <p>لطفاً دوباره سفارش را انتخاب کن.</p>
-              </div>
-            )}
-
-            {selectedOrder && (
-              <div className="profile-order-details">
-                <h3>جزئیات سفارش #{selectedOrder.order.orderNumber}</h3>
-
-                <p>
-                  وضعیت:{" "}
-                  {statusLabels[selectedOrder.order.status] ||
-                    selectedOrder.order.status}
-                </p>
-
-                <p>
-                  مبلغ کل:{" "}
-                  {formatPrice(
-                    selectedOrder.order.totalAmount,
-                    selectedOrder.order.currencyCode,
-                  )}
-                </p>
-
-                <h4>محصولات سفارش</h4>
-
-                {selectedOrder.items.map((item) => (
-                  <p key={item.id}>
-                    {item.productTitle} — {item.quantity} عدد
-                  </p>
-                ))}
-
-                <h4>تاریخچه وضعیت سفارش</h4>
-
-                {selectedOrder.statusHistory.length === 0 ? (
-                  <p>تاریخچه‌ای ثبت نشده است.</p>
-                ) : (
-                  selectedOrder.statusHistory.map((history) => (
-                    <div key={history.id}>
-                      <strong>
-                        {statusLabels[history.newStatus] || history.newStatus}
-                      </strong>
-                      <p>{history.description || "تغییر وضعیت سفارش"}</p>
-                      <small>{formatDate(history.createdAt)}</small>
+            {(detailsLoading || detailsError || selectedOrder) && (
+              <div className="profile-order-modal" onClick={closeOrderDetails}>
+                <div
+                  className="profile-order-modal__content"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="جزئیات سفارش"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <div className="profile-order-modal__header">
+                    <div>
+                      <span>ORDER DETAILS</span>
+                      <h3>
+                        {selectedOrder
+                          ? `سفارش #${selectedOrder.order.orderNumber}`
+                          : "جزئیات سفارش"}
+                      </h3>
                     </div>
-                  ))
-                )}
+
+                    <button
+                      type="button"
+                      className="profile-order-modal__close"
+                      onClick={closeOrderDetails}
+                      aria-label="بستن"
+                    >
+                      <X size={20} />
+                    </button>
+                  </div>
+
+                  {detailsLoading ? (
+                    <EmptyState type="loading" />
+                  ) : detailsError ? (
+                    <div className="profile-order-modal__message">
+                      <h3>خطا در دریافت جزئیات سفارش</h3>
+                      <p>لطفاً دوباره سفارش را انتخاب کن.</p>
+                    </div>
+                  ) : selectedOrder ? (
+                    <div className="profile-order-details">
+                      <div className="profile-order-details__summary">
+                        <p>
+                          وضعیت سفارش:
+                          <strong>
+                            {statusLabels[selectedOrder.order.status] ||
+                              selectedOrder.order.status}
+                          </strong>
+                        </p>
+
+                        <p>
+                          مبلغ کل:
+                          <strong>
+                            {formatPrice(
+                              selectedOrder.order.totalAmount,
+                              selectedOrder.order.currencyCode,
+                            )}
+                          </strong>
+                        </p>
+                      </div>
+
+                      <h4>محصولات سفارش</h4>
+
+                      {selectedOrder.items.map((item) => (
+                        <p key={item.id}>
+                          {item.productTitle} — {item.quantity} عدد
+                        </p>
+                      ))}
+
+                      <h4>تاریخچه وضعیت سفارش</h4>
+
+                      {selectedOrder.statusHistory.length === 0 ? (
+                        <p>تاریخچه‌ای ثبت نشده است.</p>
+                      ) : (
+                        selectedOrder.statusHistory.map((history) => (
+                          <div
+                            className="profile-order-details__history"
+                            key={history.id}
+                          >
+                            <strong>
+                              {statusLabels[history.newStatus] ||
+                                history.newStatus}
+                            </strong>
+                            <p>{history.description || "تغییر وضعیت سفارش"}</p>
+                            <small>{formatDate(history.createdAt)}</small>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  ) : null}
+                </div>
               </div>
             )}
           </>
