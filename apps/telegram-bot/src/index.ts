@@ -491,18 +491,31 @@ const RECEIPT_MESSAGE_EMOJIS = {
   uploadError: { emoji: "❌", customEmojiId: "" },
 } as const;
 
+async function replyBotError(
+  ctx: Context,
+  heading: string,
+  message: string,
+  emoji = "⚠️",
+) {
+  await ctx.replyWithRichMessage(
+    buildRichMessage([
+      richBlocks.heading(`${emoji} ${heading}`, 1),
+      richBlocks.paragraph(message),
+      richBlocks.divider(),
+      richBlocks.footer(
+        "ORIGINAL NET • در صورت تداوم مشکل با پشتیبانی تماس بگیرید",
+      ),
+    ]),
+  );
+}
+
 async function replyReceiptStatus(
   ctx: Context,
   emoji: string,
   heading: string,
   message: string,
 ) {
-  await ctx.replyWithRichMessage(
-    buildRichMessage([
-      richBlocks.heading(`${emoji} ${heading}`, 1),
-      richBlocks.paragraph(message),
-    ]),
-  );
+  await replyBotError(ctx, heading, message, emoji);
 }
 
 function buildCustomerRejectionMessage(orderNumber: string, reason: string) {
@@ -1808,8 +1821,12 @@ function createBot(token: string, env: Env) {
     const photo = photos[photos.length - 1];
 
     if (!photo) {
-      await ctx.reply("تصویر ارسالی معتبر نیست. لطفاً دوباره ارسال کنید.");
-
+      await replyBotError(
+        ctx,
+        "تصویر نامعتبر است",
+        "تصویر ارسالی قابل شناسایی نیست. لطفاً دوباره آن را ارسال کنید.",
+        "🖼️",
+      );
       return;
     }
 
@@ -1817,10 +1834,12 @@ function createBot(token: string, env: Env) {
       typeof photo.file_size === "number" &&
       photo.file_size > MAX_RECEIPT_FILE_SIZE
     ) {
-      await ctx.reply(
-        "حجم تصویر رسید بیش از حد مجاز است. لطفاً تصویر کوچک‌تری ارسال کنید.",
+      await replyBotError(
+        ctx,
+        "حجم تصویر بیش از حد مجاز است",
+        "لطفاً تصویر کوچک‌تری ارسال کنید. حداکثر حجم مجاز ۲۰ مگابایت است.",
+        "📦",
       );
-
       return;
     }
 
@@ -1842,10 +1861,12 @@ function createBot(token: string, env: Env) {
       mimeType.startsWith("image/") || mimeType === "application/pdf";
 
     if (!isAllowedType) {
-      await ctx.reply(
+      await replyBotError(
+        ctx,
+        "فرمت فایل مجاز نیست",
         "فقط فایل تصویری یا PDF برای رسید پرداخت پذیرفته می‌شود.",
+        "📄",
       );
-
       return;
     }
 
@@ -1853,10 +1874,12 @@ function createBot(token: string, env: Env) {
       typeof document.file_size === "number" &&
       document.file_size > MAX_RECEIPT_FILE_SIZE
     ) {
-      await ctx.reply(
-        "حجم فایل رسید بیش از حد مجاز است. حداکثر حجم مجاز ۲۰ مگابایت است.",
+      await replyBotError(
+        ctx,
+        "حجم فایل بیش از حد مجاز است",
+        "لطفاً فایل کوچک‌تری ارسال کنید. حداکثر حجم مجاز ۲۰ مگابایت است.",
+        "📦",
       );
-
       return;
     }
 
@@ -1864,6 +1887,7 @@ function createBot(token: string, env: Env) {
       ctx.api.sendDocument(chatId, document.file_id, { caption }),
     );
   });
+
   return bot;
 }
 
