@@ -1,7 +1,7 @@
-
 import { getTelegramInitData, isTelegramSdkReady } from "./init";
 
-export const API_BASE_URL = "https://original-net-api-production.mute-king-746a.workers.dev";
+export const API_BASE_URL =
+  "https://original-net-api-production.mute-king-746a.workers.dev";
 
 export interface TelegramAuthUser {
   id: number;
@@ -40,6 +40,52 @@ export interface TelegramProfileResponse {
   profile: TelegramProfile;
 }
 
+export interface RecentOrderItem {
+  id: string;
+  productType: string;
+  productTitle: string;
+  quantity: number;
+  totalPrice: number;
+  currencyCode: string;
+}
+
+export interface RecentOrder {
+  id: string;
+  orderNumber: string;
+  status: string;
+  currencyCode: string;
+  totalAmount: number;
+  createdAt: string;
+  completedAt: string | null;
+  items: RecentOrderItem[];
+}
+
+export interface RecentOrdersResponse {
+  success: boolean;
+  data: {
+    orders: RecentOrder[];
+  };
+}
+
+export async function fetchRecentOrders(
+  sessionId: string,
+): Promise<RecentOrder[]> {
+  const response = await fetch(`${API_BASE_URL}/api/orders`, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${sessionId}`,
+    },
+  });
+
+  const result = (await response.json()) as RecentOrdersResponse;
+
+  if (!response.ok || !result.success || !result.data) {
+    throw new Error(`Could not load recent orders (${response.status})`);
+  }
+
+  return result.data.orders;
+}
+
 export async function authenticateWithTelegram(): Promise<TelegramAuthResponse | null> {
   // خارج از محیط تلگرام نیازی به احراز هویت نیست.
   if (!isTelegramSdkReady) {
@@ -66,7 +112,7 @@ export async function authenticateWithTelegram(): Promise<TelegramAuthResponse |
 
     if (!response.ok || !result.success || !result.authenticated) {
       throw new Error(
-        result.message || `Authentication failed (${response.status})`
+        result.message || `Authentication failed (${response.status})`,
       );
     }
 
@@ -74,17 +120,14 @@ export async function authenticateWithTelegram(): Promise<TelegramAuthResponse |
 
     return result as TelegramAuthResponse;
   } catch (error) {
-    console.error(
-      "[Original Net] Telegram authentication failed:",
-      error
-    );
+    console.error("[Original Net] Telegram authentication failed:", error);
 
     throw error;
   }
 }
 
 export async function fetchTelegramProfile(
-  sessionId: string
+  sessionId: string,
 ): Promise<TelegramProfile> {
   const response = await fetch(`${API_BASE_URL}/api/profile`, {
     method: "GET",
@@ -96,9 +139,7 @@ export async function fetchTelegramProfile(
   const result = (await response.json()) as TelegramProfileResponse;
 
   if (!response.ok || !result.success || !result.profile) {
-    throw new Error(
-      `Could not load profile (${response.status})`
-    );
+    throw new Error(`Could not load profile (${response.status})`);
   }
 
   return result.profile;
