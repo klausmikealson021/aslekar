@@ -32,6 +32,7 @@ export interface TelegramProfile {
   profileHeaderImage: string | null;
   isPremium: boolean | null;
   isOwner: boolean;
+  purchasedStars: number;
   createdAt: string | null;
 }
 

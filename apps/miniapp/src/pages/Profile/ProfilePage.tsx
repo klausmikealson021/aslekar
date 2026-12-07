@@ -292,7 +292,9 @@ function ProfileHeader({ profile }: { profile: TelegramProfile }) {
 
           <div className="profile-stars-card__content">
             <span>مجموع Stars خریداری‌شده</span>
-            <strong dir="ltr">—</strong>
+            <strong dir="ltr">
+              {Number(profile.purchasedStars ?? 0).toLocaleString("en-US")}
+            </strong>
           </div>
         </div>
       </div>
