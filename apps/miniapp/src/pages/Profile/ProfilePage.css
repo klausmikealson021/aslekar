@@ -561,6 +561,11 @@
 
 .profile-order-row,
 .profile-transaction-row {
+  width: 100%;
+  font-family: inherit;
+  color: inherit;
+  text-align: right;
+  cursor: pointer;
   min-height: 54px;
   display: grid;
   grid-template-columns: 43px minmax(120px, 1.5fr) auto minmax(90px, 1fr) 95px 22px;
@@ -1233,4 +1238,20 @@
       drop-shadow(0 0 5px rgba(255, 220, 130, 0.8))
       drop-shadow(0 2px 5px rgba(0, 0, 0, 0.65));
   }
+}
+.profile-order-details {
+  padding: 16px;
+  border-top: 1px solid var(--profile-border);
+  color: var(--profile-text);
+  font-size: 12px;
+  line-height: 2;
+}
+
+.profile-order-details h3,
+.profile-order-details h4 {
+  color: var(--profile-gold-light);
+}
+
+.profile-order-details p {
+  margin: 5px 0;
 }

@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { fetchTelegramProfile, fetchRecentOrders } from "../../telegram/auth";
+import {
+  fetchTelegramProfile,
+  fetchRecentOrders,
+  fetchOrderDetails,
+} from "../../telegram/auth";
 
 import type { TelegramProfile, RecentOrder } from "../../telegram/auth";
 import premiumStarImage from "../../../../../assets/images/profile/profile heder/PremiumStar-for-heder-profile.png?url";
@@ -388,6 +392,13 @@ function ActivitySection({ sessionId }: { sessionId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
+  const [selectedOrder, setSelectedOrder] = useState<Awaited<
+    ReturnType<typeof fetchOrderDetails>
+  > | null>(null);
+
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState(false);
+
   useEffect(() => {
     let isActive = true;
 
@@ -398,19 +409,12 @@ function ActivitySection({ sessionId }: { sessionId: string }) {
 
         const result = await fetchRecentOrders(sessionId);
 
-        if (isActive) {
-          setOrders(result);
-        }
+        if (isActive) setOrders(result);
       } catch (err) {
         console.error("[Original Net] Recent orders error:", err);
-
-        if (isActive) {
-          setError(true);
-        }
+        if (isActive) setError(true);
       } finally {
-        if (isActive) {
-          setLoading(false);
-        }
+        if (isActive) setLoading(false);
       }
     }
 
@@ -421,11 +425,27 @@ function ActivitySection({ sessionId }: { sessionId: string }) {
     };
   }, [sessionId]);
 
+  async function openOrder(orderId: string) {
+    try {
+      setDetailsLoading(true);
+      setDetailsError(false);
+      setSelectedOrder(null);
+
+      const result = await fetchOrderDetails(sessionId, orderId);
+
+      setSelectedOrder(result);
+    } catch (err) {
+      console.error("[Original Net] Order details error:", err);
+      setDetailsError(true);
+    } finally {
+      setDetailsLoading(false);
+    }
+  }
+
   const formatPrice = (amount: number, currency: string) =>
     `${new Intl.NumberFormat("fa-IR").format(amount)} ${currency}`;
 
-  const formatDate = (date: string) =>
-    new Date(date).toLocaleDateString("fa-IR");
+  const formatDate = (date: string) => new Date(date).toLocaleString("fa-IR");
 
   const statusLabels: Record<string, string> = {
     pending: "در انتظار پرداخت",
@@ -474,59 +494,114 @@ function ActivitySection({ sessionId }: { sessionId: string }) {
         ) : orders.length === 0 ? (
           <EmptyState type="orders" />
         ) : (
-          <div className="profile-list">
-            {orders.map((order) => {
-              const firstItem = order.items[0];
+          <>
+            <div className="profile-list">
+              {orders.map((order) => {
+                const firstItem = order.items[0];
 
-              const statusClass =
-                order.status === "completed"
-                  ? "completed"
-                  : ["cancelled", "rejected", "failed"].includes(order.status)
-                    ? "failed"
-                    : "pending";
+                const statusClass =
+                  order.status === "completed"
+                    ? "completed"
+                    : ["cancelled", "rejected", "failed"].includes(order.status)
+                      ? "failed"
+                      : "pending";
 
-              return (
-                <div className="profile-order-row" key={order.id}>
-                  <div className="profile-order-icon profile-order-icon--telegram">
-                    <Package size={20} />
-                  </div>
-
-                  <div className="profile-order-row__name">
-                    <strong>{firstItem?.productTitle || "سفارش"}</strong>
-                    <span>
-                      سفارش #{order.orderNumber}
-                      {order.items.length > 1
-                        ? ` · ${order.items.length} محصول`
-                        : ""}
-                    </span>
-                  </div>
-
-                  <div className="profile-order-row__price">
-                    <strong>
-                      {formatPrice(order.totalAmount, order.currencyCode)}
-                    </strong>
-                    <span>
-                      {firstItem ? `${firstItem.quantity} عدد` : "بدون محصول"}
-                    </span>
-                  </div>
-
-                  <span className="profile-order-row__date">
-                    {formatDate(order.createdAt)}
-                  </span>
-
-                  <span
-                    className={`profile-status profile-status--${statusClass}`}
+                return (
+                  <button
+                    type="button"
+                    className="profile-order-row"
+                    key={order.id}
+                    onClick={() => openOrder(order.id)}
                   >
-                    {statusLabels[order.status] || order.status}
-                  </span>
+                    <span className="profile-order-icon profile-order-icon--telegram">
+                      <Package size={20} />
+                    </span>
 
-                  <span className="profile-row-action">
-                    <Package size={16} />
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+                    <span className="profile-order-row__name">
+                      <strong>{firstItem?.productTitle || "سفارش"}</strong>
+                      <span>سفارش #{order.orderNumber}</span>
+                    </span>
+
+                    <span className="profile-order-row__price">
+                      <strong>
+                        {formatPrice(order.totalAmount, order.currencyCode)}
+                      </strong>
+                      <span>
+                        {firstItem ? `${firstItem.quantity} عدد` : "بدون محصول"}
+                      </span>
+                    </span>
+
+                    <span className="profile-order-row__date">
+                      {formatDate(order.createdAt)}
+                    </span>
+
+                    <span
+                      className={`profile-status profile-status--${statusClass}`}
+                    >
+                      {statusLabels[order.status] || order.status}
+                    </span>
+
+                    <span className="profile-row-action">
+                      <Package size={16} />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {detailsLoading && <EmptyState type="loading" />}
+
+            {detailsError && (
+              <div className="profile-empty-state">
+                <h3>خطا در دریافت جزئیات سفارش</h3>
+                <p>لطفاً دوباره سفارش را انتخاب کن.</p>
+              </div>
+            )}
+
+            {selectedOrder && (
+              <div className="profile-order-details">
+                <h3>جزئیات سفارش #{selectedOrder.order.orderNumber}</h3>
+
+                <p>
+                  وضعیت:{" "}
+                  {statusLabels[selectedOrder.order.status] ||
+                    selectedOrder.order.status}
+                </p>
+
+                <p>
+                  مبلغ کل:{" "}
+                  {formatPrice(
+                    selectedOrder.order.totalAmount,
+                    selectedOrder.order.currencyCode,
+                  )}
+                </p>
+
+                <h4>محصولات سفارش</h4>
+
+                {selectedOrder.items.map((item) => (
+                  <p key={item.id}>
+                    {item.productTitle} — {item.quantity} عدد
+                  </p>
+                ))}
+
+                <h4>تاریخچه وضعیت سفارش</h4>
+
+                {selectedOrder.statusHistory.length === 0 ? (
+                  <p>تاریخچه‌ای ثبت نشده است.</p>
+                ) : (
+                  selectedOrder.statusHistory.map((history) => (
+                    <div key={history.id}>
+                      <strong>
+                        {statusLabels[history.newStatus] || history.newStatus}
+                      </strong>
+                      <p>{history.description || "تغییر وضعیت سفارش"}</p>
+                      <small>{formatDate(history.createdAt)}</small>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </>
         )}
       </div>
     </section>
