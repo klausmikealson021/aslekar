@@ -1696,10 +1696,10 @@ app.post("/internal/telegram-bot/orders/:orderId/status", async (c) => {
 
     const notificationBody =
       nextStatus === "preparing"
-        ? "سفارش شما وارد مرحله آماده‌سازی شد."
+        ? "سفارش شما وارد مرحله آماده‌سازی شده است."
         : nextStatus === "processing"
-          ? "سفارش شما در حال انجام است."
-          : "سفارش شما با موفقیت تکمیل شد.";
+          ? "مراحل اجرای سفارش آغاز شده و سفارش شما در حال انجام است."
+          : "سفارش شما با موفقیت تکمیل شده است. از اعتماد شما به ORIGINAL NET سپاسگزاریم.";
 
     const notificationPayload = JSON.stringify({
       orderId,
@@ -1708,9 +1708,52 @@ app.post("/internal/telegram-bot/orders/:orderId/status", async (c) => {
       orderStatus: nextStatus,
     });
 
-    const telegramPayload = JSON.stringify({
-      text: `📦 سفارش ${order.orderNumber}\n\n${notificationBody}`,
-    });
+    const statusMessages: Record<string, string> = {
+      preparing: [
+        "🛠️ <b>سفارش شما وارد مرحله آماده‌سازی شد</b>",
+        "",
+        "پرداخت شما تأیید شده و تیم ORIGINAL NET در حال آماده‌سازی سفارش است.",
+        "",
+        "📋 <b>مشخصات سفارش</b>",
+        `شماره سفارش: <code>${order.orderNumber}</code>`,
+        "وضعیت: 🛠️ در حال آماده‌سازی",
+        "",
+        "از اعتماد شما سپاسگزاریم.",
+        "",
+        "<i>ORIGINAL NET • همراه شما تا تکمیل سفارش</i>",
+      ].join("\n"),
+
+      processing: [
+        "⚙️ <b>سفارش شما در حال انجام است</b>",
+        "",
+        "مراحل اجرای سفارش آغاز شده و تیم ما در حال انجام آن است.",
+        "",
+        "📋 <b>مشخصات سفارش</b>",
+        `شماره سفارش: <code>${order.orderNumber}</code>`,
+        "وضعیت: ⚙️ در حال انجام",
+        "",
+        "از شکیبایی شما سپاسگزاریم.",
+        "",
+        "<i>ORIGINAL NET • همراه شما تا تکمیل سفارش</i>",
+      ].join("\n"),
+
+      completed: [
+        "🎉 <b>سفارش شما با موفقیت تکمیل شد!</b>",
+        "",
+        "تمام مراحل سفارش با موفقیت انجام شد.",
+        "",
+        "📋 <b>مشخصات سفارش</b>",
+        `شماره سفارش: <code>${order.orderNumber}</code>`,
+        "وضعیت: ✅ تکمیل‌شده",
+        "",
+        "💎 از اینکه ORIGINAL NET را برای خرید خود انتخاب کردید، صمیمانه سپاسگزاریم.",
+        "اعتماد شما ارزشمندترین سرمایه ماست.",
+        "",
+        "امیدواریم تجربه‌ای رضایت‌بخش داشته باشید و دوباره میزبان شما باشیم.",
+        "",
+        "<i>ORIGINAL NET • قدرت نیازی به فریاد زدن ندارد.</i>",
+      ].join("\n"),
+    };
 
     const dedupeKey = `order-status:${orderId}:${nextStatus}`;
 
