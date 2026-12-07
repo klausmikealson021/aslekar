@@ -4230,7 +4230,7 @@ app.post("/api/notifications/:notificationId/read", sessionAuth, async (c) => {
 
 // دریافت اطلاعات پروفایل کاربر
 
-app.get("/api/profile", async (c) => {
+app.get("/api/profile", sessionAuth, async (c) => {
   try {
     // دریافت نشست تأییدشده توسط Middleware مرکزی
     const session = c.get("session");
@@ -4298,7 +4298,7 @@ app.get("/api/profile", async (c) => {
 });
 
 // دریافت اطلاعات کیف پول کاربر
-app.get("/api/wallet", async (c) => {
+app.get("/api/wallet", sessionAuth, async (c) => {
   try {
     // دریافت نشست تأییدشده توسط Middleware مرکزی
     const session = c.get("session");
