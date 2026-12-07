@@ -11,8 +11,6 @@ import gramPaymentImage from "../payment-assets/gram.png";
 
 import { richBlocks } from "./core/messaging/blocks.js";
 
-import { registerMessagePreviewCommands } from "./dev/message-preview.js";
-
 import {
   buildRichMessage,
   sendRichMessage,
@@ -958,12 +956,6 @@ function createBot(token: string, env: Env) {
 
     await next();
   });
-
-  // ==========================================
-  // TEMPORARY OWNER MESSAGE PREVIEW
-  // ==========================================
-
-  registerMessagePreviewCommands(bot, env.BOT_OWNER_TELEGRAM_ID);
 
   // ==========================================
   // START COMMAND
