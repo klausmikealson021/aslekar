@@ -837,28 +837,11 @@ type MainMenuButtonConfig = {
   customEmojiId: string;
 };
 
-const MAIN_MENU_BUTTONS: Record<
-  "support" | "guide" | "official" | "trust" | "tracking",
-  MainMenuButtonConfig
-> = {
-  support: {
-    text: "پشتیبانی",
-    style: "success",
-    customEmojiId: "5445372439397691719",
-  },
+const MAIN_MENU_BUTTONS: Record<"guide" | "tracking", MainMenuButtonConfig> = {
   guide: {
     text: "راهنمای خرید",
     style: "primary",
     customEmojiId: "5447421246172069841",
-  },
-  official: {
-    text: "کانال رسمی",
-    style: "primary",
-    customEmojiId: "5445163772706582819",
-  },
-  trust: {
-    text: "کانال اعتماد",
-    customEmojiId: "5444903695256941915",
   },
   tracking: {
     text: "پیگیری سفارش",
@@ -880,14 +863,9 @@ function createMainMenuButton(button: MainMenuButtonConfig) {
 const MAIN_MENU_KEYBOARD = {
   keyboard: [
     [
-      createMainMenuButton(MAIN_MENU_BUTTONS.support),
       createMainMenuButton(MAIN_MENU_BUTTONS.guide),
+      createMainMenuButton(MAIN_MENU_BUTTONS.tracking),
     ],
-    [
-      createMainMenuButton(MAIN_MENU_BUTTONS.official),
-      createMainMenuButton(MAIN_MENU_BUTTONS.trust),
-    ],
-    [createMainMenuButton(MAIN_MENU_BUTTONS.tracking)],
   ],
   resize_keyboard: true,
   is_persistent: true,
@@ -1199,21 +1177,23 @@ function createBot(token: string, env: Env) {
       ),
 
       richBlocks.divider(),
-
-      {
-        type: "buttons",
-        buttons: [
-          {
-            text: "ارتباط با پشتیبانی",
-            url: "https://t.me/mikealson_og",
-          },
-        ],
-      },
     ]);
 
+    const miniAppStyles = ["primary", "success", "danger"] as const;
+
+    const randomMiniAppStyle =
+      miniAppStyles[Math.floor(Math.random() * miniAppStyles.length)];
+
     const keyboard = new InlineKeyboard()
-      .webApp("⚔️ ورود به قلمرو", "https://aslekar-dv1.pages.dev/")
-      .style("primary");
+      .webApp("⚔️ مینی اپ", "https://aslekar-dv1.pages.dev/")
+      .style(randomMiniAppStyle)
+      .row()
+      .url("📢 کانال اصلی", "https://t.me/orgnetco")
+      .style("primary")
+      .url("💬 پشتیبانی", "https://t.me/mikealson_og")
+      .style("success")
+      .row()
+      .url("🛡️ کانال اعتماد", "https://t.me/+zDhfw-J3LyZhNmVk");
 
     await ctx.replyWithRichMessage(welcomeMessage, {
       reply_markup: keyboard,
@@ -1763,55 +1743,6 @@ function createBot(token: string, env: Env) {
     await ctx.reply(
       "قابلیت پیگیری سفارش هنوز فعال نشده است.\n\nاین بخش پس از آماده‌سازی سامانه پیگیری سفارش در دسترس قرار می‌گیرد.",
     );
-  });
-
-  bot.hears("پشتیبانی", async (ctx) => {
-    const keyboard = new InlineKeyboard().url(
-      "💬 ارتباط با پشتیبانی",
-      "https://t.me/mikealson_og",
-    );
-
-    await ctx.reply("برای ارتباط با پشتیبانی از دکمه زیر استفاده کنید:", {
-      reply_markup: keyboard,
-    });
-  });
-
-  bot.hears("راهنمای خرید", async (ctx) => {
-    await ctx.reply(
-      [
-        "📖 راهنمای خرید از ORIGINAL NET",
-        "",
-        "۱. وارد فروشگاه شوید و محصول موردنظر را انتخاب کنید.",
-        "۲. اطلاعات سفارش را تکمیل و سفارش را ثبت کنید.",
-        "۳. روش پرداخت را انتخاب کنید.",
-        "۴. مبلغ نمایش‌داده‌شده را پرداخت کنید.",
-        "۵. رسید پرداخت را از طریق لینک دریافتی ارسال کنید.",
-        "",
-        "پس از بررسی پرداخت، وضعیت سفارش از طریق ربات اطلاع‌رسانی می‌شود.",
-      ].join("\n"),
-    );
-  });
-
-  bot.hears("کانال رسمی", async (ctx) => {
-    const keyboard = new InlineKeyboard().url(
-      "📢 ورود به کانال رسمی",
-      "https://t.me/orgnetco",
-    );
-
-    await ctx.reply("برای دنبال کردن اطلاعیه‌ها و اخبار رسمی:", {
-      reply_markup: keyboard,
-    });
-  });
-
-  bot.hears("کانال اعتماد", async (ctx) => {
-    const keyboard = new InlineKeyboard().url(
-      "🛡️ ورود به کانال اعتماد",
-      "https://t.me/+zDhfw-J3LyZhNmVk",
-    );
-
-    await ctx.reply("برای مشاهده اطلاعات و مطالب مربوط به اعتماد و اعتبار:", {
-      reply_markup: keyboard,
-    });
   });
 
   // ==========================================
