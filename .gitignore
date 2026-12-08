@@ -37,3 +37,5 @@ apps/miniapp/src/design-lab/
 
 # Local release configuration
 LOCAL_RELEASE_CONFIG.md
+
+/private/
