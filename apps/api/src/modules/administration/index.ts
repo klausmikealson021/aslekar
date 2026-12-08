@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte, or, sql } from "drizzle-orm";
 import type { D1Database } from "@cloudflare/workers-types";
 import { createDb } from "../../db/index.js";
 import * as schema from "../../db/schema.js";
@@ -229,27 +229,29 @@ admin.get("/orders", async (c) => {
   });
 });
 
-// جستجوی سفارش با شماره سفارش
+// جستجوی سفارش با شماره یا شناسه سفارش
 admin.get("/orders/search", async (c) => {
-  const query = c.req.query("q")?.trim().toUpperCase();
+  const query = c.req.query("q")?.trim();
 
   if (!query || query.length < 3 || query.length > 64) {
     return c.json(
       {
         success: false,
-        message: "Invalid order number",
+        message: "Invalid search query",
       },
       400,
     );
   }
 
   const db = createDb(c.env.DB);
+  const normalizedQuery = query.toUpperCase();
 
   const orders = await db
     .select({
       id: schema.orders.id,
       orderNumber: schema.orders.orderNumber,
       telegramUserId: schema.orders.telegramUserId,
+      username: schema.telegramMiniappUsers.username,
       status: schema.orders.status,
       totalAmount: schema.orders.totalAmount,
       paidAmount: schema.orders.paidAmount,
@@ -257,13 +259,119 @@ admin.get("/orders/search", async (c) => {
       createdAt: schema.orders.createdAt,
     })
     .from(schema.orders)
-    .where(eq(schema.orders.orderNumber, query))
-    .limit(1)
+    .leftJoin(
+      schema.telegramMiniappUsers,
+      eq(
+        schema.orders.telegramUserId,
+        schema.telegramMiniappUsers.telegramUserId,
+      ),
+    )
+    .where(
+      or(
+        eq(schema.orders.orderNumber, normalizedQuery),
+        eq(schema.orders.id, query),
+      ),
+    )
+    .limit(50)
     .all();
+
+  await db.insert(schema.auditLogs).values({
+    actorTelegramUserId: c.get("adminTelegramUserId"),
+    actionKey: "admin.orders.search",
+    resourceType: "orders",
+    result: "success",
+    description: "Admin searched orders by order number or ID",
+    metadata: JSON.stringify({
+      resultCount: orders.length,
+    }),
+  });
 
   return c.json({
     success: true,
     orders,
+  });
+});
+
+// جستجوی سفارش‌های یک کاربر در ۳۰ روز گذشته
+admin.get("/orders/search/user", async (c) => {
+  const query = c.req.query("q")?.trim() ?? "";
+  const normalizedQuery = query.replace(/^@/, "").toLowerCase();
+
+  if (!/^(?:\d{1,20}|[a-zA-Z0-9_]{5,32})$/.test(normalizedQuery)) {
+    return c.json(
+      {
+        success: false,
+        message: "Invalid Telegram username or ID",
+      },
+      400,
+    );
+  }
+
+  const requestedLimit = Number(c.req.query("limit") ?? 6);
+  const requestedOffset = Number(c.req.query("offset") ?? 0);
+
+  const limit = Number.isFinite(requestedLimit)
+    ? Math.min(Math.max(Math.floor(requestedLimit), 1), 50)
+    : 6;
+
+  const offset = Number.isFinite(requestedOffset)
+    ? Math.min(Math.max(Math.floor(requestedOffset), 0), 100000)
+    : 0;
+
+  const db = createDb(c.env.DB);
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+  const userCondition = /^\d+$/.test(normalizedQuery)
+    ? eq(schema.orders.telegramUserId, normalizedQuery)
+    : eq(sql`lower(${schema.telegramMiniappUsers.username})`, normalizedQuery);
+
+  const results = await db
+    .select({
+      id: schema.orders.id,
+      orderNumber: schema.orders.orderNumber,
+      telegramUserId: schema.orders.telegramUserId,
+      username: schema.telegramMiniappUsers.username,
+      status: schema.orders.status,
+      totalAmount: schema.orders.totalAmount,
+      paidAmount: schema.orders.paidAmount,
+      currencyCode: schema.orders.currencyCode,
+      createdAt: schema.orders.createdAt,
+    })
+    .from(schema.orders)
+    .leftJoin(
+      schema.telegramMiniappUsers,
+      eq(
+        schema.orders.telegramUserId,
+        schema.telegramMiniappUsers.telegramUserId,
+      ),
+    )
+    .where(and(userCondition, gte(schema.orders.createdAt, thirtyDaysAgo)))
+    .orderBy(desc(schema.orders.createdAt))
+    .limit(limit + 1)
+    .offset(offset)
+    .all();
+
+  const hasMore = results.length > limit;
+  const orders = results.slice(0, limit);
+
+  await db.insert(schema.auditLogs).values({
+    actorTelegramUserId: c.get("adminTelegramUserId"),
+    actionKey: "admin.orders.search_user",
+    resourceType: "orders",
+    result: "success",
+    description: "Admin searched orders by Telegram user",
+    metadata: JSON.stringify({
+      resultCount: orders.length,
+      offset,
+      hasMore,
+    }),
+  });
+
+  return c.json({
+    success: true,
+    orders,
+    hasMore,
+    nextOffset: hasMore ? offset + orders.length : null,
   });
 });
 
