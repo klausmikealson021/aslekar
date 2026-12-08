@@ -25,6 +25,8 @@ interface AdminOrder {
 interface OrdersResponse {
   success: boolean;
   orders: AdminOrder[];
+  hasMore?: boolean;
+  nextOffset?: number | null;
 }
 
 interface OrderDetailResponse {
@@ -867,6 +869,113 @@ function createBot(env: Env) {
         },
       },
     );
+  });
+
+  bot.on("message:text", async (ctx) => {
+    const message = ctx.message;
+    const replyMessage = message.reply_to_message;
+
+    if (!replyMessage || !("text" in replyMessage)) {
+      return;
+    }
+
+    const prompt = replyMessage.text;
+    const query = message.text.trim();
+
+    if (
+      !prompt.startsWith("📦 شماره سفارش یا شناسه داخلی آن را ارسال کنید.") &&
+      !prompt.startsWith("👤 یوزرنیم یا شناسه عددی تلگرام کاربر را ارسال کنید.")
+    ) {
+      return;
+    }
+
+    if (query.startsWith("/")) {
+      return;
+    }
+
+    if (!ctx.from) {
+      return;
+    }
+
+    const isOrderSearch = prompt.startsWith(
+      "📦 شماره سفارش یا شناسه داخلی آن را ارسال کنید.",
+    );
+
+    if (isOrderSearch) {
+      if (query.length < 3 || query.length > 64) {
+        await ctx.reply(
+          "⚠️ ورودی نامعتبر است. شماره یا شناسه سفارش باید بین ۳ تا ۶۴ کاراکتر باشد.",
+        );
+        return;
+      }
+    } else {
+      const normalizedQuery = query.replace(/^@/, "").toLowerCase();
+
+      if (!/^(?:\d{1,20}|[a-zA-Z0-9_]{5,32})$/.test(normalizedQuery)) {
+        await ctx.reply(
+          "⚠️ ورودی معتبر نیست. یوزرنیم یا شناسه عددی تلگرام را بررسی کن.",
+        );
+        return;
+      }
+    }
+
+    try {
+      const path = isOrderSearch
+        ? `/orders/search?q=${encodeURIComponent(query)}`
+        : `/orders/search/user?q=${encodeURIComponent(
+            query.replace(/^@/, "").toLowerCase(),
+          )}&limit=6&offset=0`;
+
+      const response = await callAdminApi(env, String(ctx.from.id), path);
+
+      if (!response.ok) {
+        await ctx.reply("⚠️ جستجو با خطا مواجه شد. لطفاً دوباره تلاش کن.");
+        return;
+      }
+
+      const result = (await response.json()) as OrdersResponse;
+
+      if (!result.success || !Array.isArray(result.orders)) {
+        await ctx.reply("⚠️ پاسخ دریافتی از سامانه معتبر نیست.");
+        return;
+      }
+
+      if (isOrderSearch) {
+        await ctx.replyWithRichMessage(
+          buildOrdersMessage(result.orders, {
+            title: "🔎 نتایج جستجوی سفارش",
+            description: `تعداد سفارش‌های پیدا شده: ${result.orders.length}`,
+            emptyText: "📭 هیچ سفارشی با این شماره یا شناسه پیدا نشد.",
+          }),
+        );
+        return;
+      }
+
+      const normalizedQuery = query.replace(/^@/, "").toLowerCase();
+
+      const pagination =
+        result.hasMore &&
+        result.nextOffset !== null &&
+        result.nextOffset !== undefined
+          ? {
+              text: "📚 نمایش بیشتر سفارش‌ها",
+              callbackData: `admin:search:more:${normalizedQuery}:${result.nextOffset}`,
+            }
+          : undefined;
+
+      await ctx.replyWithRichMessage(
+        buildOrdersMessage(result.orders, {
+          title: "👤 سفارش‌های کاربر",
+          description: `۶ سفارش آخر کاربر: ${normalizedQuery}`,
+          emptyText: "📭 این کاربر در ۳۰ روز گذشته سفارشی ثبت نکرده است.",
+          pagination,
+        }),
+      );
+    } catch (error) {
+      console.error("Order search failed:", error);
+
+      await ctx.reply("⚠️ اجرای جستجو امکان‌پذیر نیست. لطفاً دوباره تلاش کن.");
+    }
   });
 
   bot.callbackQuery(/^admin:order:(.+)$/, async (ctx) => {
