@@ -241,13 +241,24 @@ async function resolveAdminNames(
   return adminNames;
 }
 
-function buildOrdersMessage(orders: AdminOrder[]): InputRichMessage {
-  const recentOrders = orders.slice(0, 10);
+function buildOrdersMessage(
+  orders: AdminOrder[],
+  options?: {
+    title?: string;
+    description?: string;
+    emptyText?: string;
+    pagination?: {
+      text: string;
+      callbackData: string;
+    };
+  },
+): InputRichMessage {
+  const recentOrders = orders.slice(0, 50);
 
   const blocks: InputRichBlock[] = [
     {
       type: "heading",
-      text: "📦 مدیریت سفارش‌ها",
+      text: options?.title ?? "📦 مدیریت سفارش‌ها",
       size: 1,
     },
     {
@@ -255,7 +266,9 @@ function buildOrdersMessage(orders: AdminOrder[]): InputRichMessage {
       text: [
         {
           type: "bold",
-          text: `آخرین ${recentOrders.length} سفارش ثبت‌شده در شبکه اصلی`,
+          text:
+            options?.description ??
+            `آخرین ${recentOrders.length} سفارش ثبت‌شده در شبکه اصلی`,
         },
       ],
     },
@@ -267,129 +280,134 @@ function buildOrdersMessage(orders: AdminOrder[]): InputRichMessage {
   if (recentOrders.length === 0) {
     blocks.push({
       type: "paragraph",
-      text: "📭 هنوز هیچ سفارشی ثبت نشده است.",
+      text: options?.emptyText ?? "📭 هنوز هیچ سفارشی ثبت نشده است.",
     });
-
-    blocks.push({
-      type: "pullquote",
-      text: "ORIGINAL NET | پنل مدیریت سفارش‌ها",
-    });
-
-    return {
-      blocks,
-      is_rtl: true,
-    };
-  }
-
-  for (const [index, order] of recentOrders.entries()) {
-    blocks.push({
-      type: "table",
-      is_bordered: true,
-      is_striped: true,
-      cells: [
-        [
-          {
-            text: "شماره سفارش",
-            is_header: true as const,
-            align: "center",
-            valign: "middle",
-          },
-          {
-            text: "یوزرنیم سفارش‌دهنده",
-            is_header: true as const,
-            align: "center",
-            valign: "middle",
-          },
-          {
-            text: "وضعیت سفارش",
-            is_header: true as const,
-            align: "center",
-            valign: "middle",
-          },
-          {
-            text: "مبلغ سفارش",
-            is_header: true as const,
-            align: "center",
-            valign: "middle",
-          },
-          {
-            text: "تاریخ و ساعت",
-            is_header: true as const,
-            align: "center",
-            valign: "middle",
-          },
-        ],
-        [
-          {
-            text: [
-              {
-                type: "code",
-                text: safeText(order.orderNumber),
-              },
-              {
-                type: "button",
-                button: {
-                  text: "📋",
-                  copy_text: {
-                    text: order.orderNumber,
+  } else {
+    for (const [index, order] of recentOrders.entries()) {
+      blocks.push({
+        type: "table",
+        is_bordered: true,
+        is_striped: true,
+        cells: [
+          [
+            {
+              text: "شماره سفارش",
+              is_header: true as const,
+              align: "center",
+              valign: "middle",
+            },
+            {
+              text: "یوزرنیم سفارش‌دهنده",
+              is_header: true as const,
+              align: "center",
+              valign: "middle",
+            },
+            {
+              text: "وضعیت سفارش",
+              is_header: true as const,
+              align: "center",
+              valign: "middle",
+            },
+            {
+              text: "مبلغ سفارش",
+              is_header: true as const,
+              align: "center",
+              valign: "middle",
+            },
+            {
+              text: "تاریخ و ساعت",
+              is_header: true as const,
+              align: "center",
+              valign: "middle",
+            },
+          ],
+          [
+            {
+              text: [
+                {
+                  type: "code",
+                  text: safeText(order.orderNumber),
+                },
+                {
+                  type: "button",
+                  button: {
+                    text: "📋",
+                    copy_text: {
+                      text: order.orderNumber,
+                    },
                   },
                 },
-              },
-            ],
-            align: "center",
-            valign: "middle",
-          },
+              ],
+              align: "center",
+              valign: "middle",
+            },
+            {
+              text: order.username ? `@${order.username}` : "بدون یوزرنیم",
+              align: "center",
+              valign: "middle",
+            },
+            {
+              text: getStatusLabel(order.status),
+              align: "center",
+              valign: "middle",
+            },
+            {
+              text: formatAmount(order.totalAmount, order.currencyCode),
+              align: "center",
+              valign: "middle",
+            },
+            {
+              text: formatDate(order.createdAt),
+              align: "center",
+              valign: "middle",
+            },
+          ],
+        ],
+      });
+
+      blocks.push({
+        type: "buttons",
+        align: "center",
+        buttons: [
           {
-            text: order.username ? `@${order.username}` : "بدون یوزرنیم",
-            align: "center",
-            valign: "middle",
-          },
-          {
-            text: getStatusLabel(order.status),
-            align: "center",
-            valign: "middle",
-          },
-          {
-            text: formatAmount(order.totalAmount, order.currencyCode),
-            align: "center",
-            valign: "middle",
-          },
-          {
-            text: formatDate(order.createdAt),
-            align: "center",
-            valign: "middle",
+            text: "🔍 مشاهده جزئیات سفارش",
+            style: "primary",
+            callback_data: `admin:order:${order.id}`,
           },
         ],
-      ],
-    });
+      });
 
+      if (index < recentOrders.length - 1) {
+        blocks.push({
+          type: "divider",
+        });
+      }
+    }
+  }
+
+  if (options?.pagination) {
     blocks.push({
       type: "buttons",
       align: "center",
       buttons: [
         {
-          text: "🔍 مشاهده جزئیات سفارش",
+          text: options.pagination.text,
           style: "primary",
-          callback_data: `admin:order:${order.id}`,
+          callback_data: options.pagination.callbackData,
         },
       ],
     });
-
-    if (index < recentOrders.length - 1) {
-      blocks.push({
-        type: "divider",
-      });
-    }
   }
 
-  blocks.push({
-    type: "divider",
-  });
-
-  blocks.push({
-    type: "pullquote",
-    text: "ORIGINAL NET | پنل مدیریت سفارش‌ها",
-  });
+  blocks.push(
+    {
+      type: "divider",
+    },
+    {
+      type: "pullquote",
+      text: "ORIGINAL NET | پنل مدیریت سفارش‌ها",
+    },
+  );
 
   return {
     blocks,
@@ -808,6 +826,47 @@ function createBot(env: Env) {
         "⚠️ دریافت سفارش‌ها امکان‌پذیر نیست. لطفاً دوباره تلاش کنید.",
       );
     }
+  });
+
+  bot.callbackQuery("admin:action:0:1", async (ctx) => {
+    await ctx.answerCallbackQuery();
+
+    await ctx.reply("🔎 جستجوی سفارش\n\nروش جستجو را انتخاب کنید:", {
+      reply_markup: new InlineKeyboard()
+        .text("📦 شماره یا شناسه سفارش", "admin:search:type:order")
+        .row()
+        .text("👤 شناسه یا یوزرنیم کاربر", "admin:search:type:user"),
+    });
+  });
+
+  bot.callbackQuery("admin:search:type:order", async (ctx) => {
+    await ctx.answerCallbackQuery();
+
+    await ctx.reply(
+      "📦 شماره سفارش یا شناسه داخلی آن را ارسال کنید.\n\nبرای لغو جستجو دستور /cancel را بفرستید.",
+      {
+        reply_markup: {
+          force_reply: true,
+          selective: true,
+          input_field_placeholder: "شماره یا شناسه سفارش",
+        },
+      },
+    );
+  });
+
+  bot.callbackQuery("admin:search:type:user", async (ctx) => {
+    await ctx.answerCallbackQuery();
+
+    await ctx.reply(
+      "👤 یوزرنیم یا شناسه عددی تلگرام کاربر را ارسال کنید.\n\nبرای لغو جستجو دستور /cancel را بفرستید.",
+      {
+        reply_markup: {
+          force_reply: true,
+          selective: true,
+          input_field_placeholder: "Username یا Telegram ID",
+        },
+      },
+    );
   });
 
   bot.callbackQuery(/^admin:order:(.+)$/, async (ctx) => {
