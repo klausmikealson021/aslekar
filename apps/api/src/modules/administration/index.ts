@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { D1Database } from "@cloudflare/workers-types";
 import { createDb } from "../../db/index.js";
 import * as schema from "../../db/schema.js";
@@ -184,6 +184,139 @@ admin.post("/auth/check", async (c) => {
     success: true,
     accountType: account.accountType,
     permissions,
+  });
+});
+
+// ==========================================
+// ADMIN — ORDER MANAGEMENT
+// ==========================================
+
+// نمایش سفارش‌های اخیر
+admin.get("/orders", async (c) => {
+  const db = createDb(c.env.DB);
+  const requestedLimit = Number(c.req.query("limit") ?? 10);
+  const limit = Number.isFinite(requestedLimit)
+    ? Math.min(Math.max(Math.floor(requestedLimit), 1), 50)
+    : 10;
+
+  const orders = await db
+    .select({
+      id: schema.orders.id,
+      orderNumber: schema.orders.orderNumber,
+      telegramUserId: schema.orders.telegramUserId,
+      status: schema.orders.status,
+      totalAmount: schema.orders.totalAmount,
+      paidAmount: schema.orders.paidAmount,
+      currencyCode: schema.orders.currencyCode,
+      createdAt: schema.orders.createdAt,
+    })
+    .from(schema.orders)
+    .orderBy(desc(schema.orders.createdAt))
+    .limit(limit)
+    .all();
+
+  return c.json({
+    success: true,
+    orders,
+  });
+});
+
+// جستجوی سفارش با شماره سفارش
+admin.get("/orders/search", async (c) => {
+  const query = c.req.query("q")?.trim().toUpperCase();
+
+  if (!query || query.length < 3 || query.length > 64) {
+    return c.json(
+      {
+        success: false,
+        message: "Invalid order number",
+      },
+      400,
+    );
+  }
+
+  const db = createDb(c.env.DB);
+
+  const orders = await db
+    .select({
+      id: schema.orders.id,
+      orderNumber: schema.orders.orderNumber,
+      telegramUserId: schema.orders.telegramUserId,
+      status: schema.orders.status,
+      totalAmount: schema.orders.totalAmount,
+      paidAmount: schema.orders.paidAmount,
+      currencyCode: schema.orders.currencyCode,
+      createdAt: schema.orders.createdAt,
+    })
+    .from(schema.orders)
+    .where(eq(schema.orders.orderNumber, query))
+    .limit(1)
+    .all();
+
+  return c.json({
+    success: true,
+    orders,
+  });
+});
+
+// جزئیات کامل سفارش، اقلام، پرداخت‌ها و تاریخچه وضعیت
+admin.get("/orders/:orderId", async (c) => {
+  const orderId = c.req.param("orderId");
+  const db = createDb(c.env.DB);
+
+  const order = await db
+    .select()
+    .from(schema.orders)
+    .where(eq(schema.orders.id, orderId))
+    .limit(1)
+    .get();
+
+  if (!order) {
+    return c.json(
+      {
+        success: false,
+        message: "Order not found",
+      },
+      404,
+    );
+  }
+
+  const [items, payments, statusHistory] = await Promise.all([
+    db
+      .select()
+      .from(schema.orderItems)
+      .where(eq(schema.orderItems.orderId, orderId))
+      .all(),
+
+    db
+      .select({
+        id: schema.payments.id,
+        paymentMethod: schema.payments.paymentMethod,
+        status: schema.payments.status,
+        amount: schema.payments.amount,
+        currencyCode: schema.payments.currencyCode,
+        externalReference: schema.payments.externalReference,
+        createdAt: schema.payments.createdAt,
+        paidAt: schema.payments.paidAt,
+      })
+      .from(schema.payments)
+      .where(eq(schema.payments.orderId, orderId))
+      .all(),
+
+    db
+      .select()
+      .from(schema.orderStatusHistory)
+      .where(eq(schema.orderStatusHistory.orderId, orderId))
+      .orderBy(desc(schema.orderStatusHistory.createdAt))
+      .all(),
+  ]);
+
+  return c.json({
+    success: true,
+    order,
+    items,
+    payments,
+    statusHistory,
   });
 });
 
