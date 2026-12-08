@@ -50,10 +50,57 @@ interface UsersResponse {
 
 interface OrderDetailResponse {
   success: boolean;
-  order: Record<string, unknown>;
-  items: Record<string, unknown>[];
-  payments: Record<string, unknown>[];
+  order: {
+    orderNumber: string;
+    telegramUserId: string;
+    status: string;
+    totalAmount: number | string;
+    paidAmount: number | string;
+    currencyCode: string;
+    discountAmount: number | string;
+    refundedAmount: number | string;
+    customerNote: string | null;
+    adminNote: string | null;
+    createdAt: string | number;
+    updatedAt: string | number;
+    completedAt: string | number | null;
+    cancelledAt: string | number | null;
+  };
+  items: {
+    productTitle: string;
+    productType: string;
+    quantity: number;
+    totalPrice: number | string;
+    currencyCode: string;
+  }[];
+  payments: {
+    paymentMethod: string;
+    status: string;
+  }[];
   statusHistory: Record<string, unknown>[];
+}
+
+interface UserDetailResponse {
+  success: boolean;
+  user: AdminUser;
+  stats: {
+    totalOrders: number;
+    completedOrders: number;
+    pendingPaymentOrders: number;
+    cancelledOrders: number;
+  };
+  completedAmounts: {
+    currencyCode: string;
+    totalAmount: number | string;
+  }[];
+  recentOrders: {
+    id: string;
+    orderNumber: string;
+    status: string;
+    totalAmount: number | string;
+    currencyCode: string;
+    createdAt: string | number;
+  }[];
 }
 
 const sections = {
@@ -542,6 +589,11 @@ function buildUsersMessage(
         align: "center",
         buttons: [
           {
+            text: "👤 جزئیات کاربر",
+            style: "primary",
+            callback_data: `admin:user:${user.telegramUserId}`,
+          },
+          {
             text: "📞 تماس با کاربر",
             style: "success",
             url: `tg://user?id=${user.telegramUserId}`,
@@ -599,6 +651,223 @@ function buildUsersMessage(
   };
 }
 
+function buildUserDetailMessage(data: UserDetailResponse): InputRichMessage {
+  const user = data.user;
+
+  const blocks: InputRichBlock[] = [
+    {
+      type: "heading",
+      text: "👤 جزئیات کاربر",
+      size: 1,
+    },
+    {
+      type: "heading",
+      text:
+        [user.firstName, user.lastName].filter(Boolean).join(" ") ||
+        "کاربر بدون نام",
+      size: 2,
+    },
+    {
+      type: "table",
+      is_bordered: true,
+      is_striped: true,
+      cells: [
+        [
+          {
+            text: "اطلاعات حساب",
+            is_header: true,
+            align: "center",
+            valign: "middle",
+          },
+        ],
+        [
+          {
+            text: `نام: ${safeText(user.firstName)}`,
+            align: "center",
+            valign: "middle",
+          },
+        ],
+        [
+          {
+            text: `نام خانوادگی: ${safeText(user.lastName)}`,
+            align: "center",
+            valign: "middle",
+          },
+        ],
+        [
+          {
+            text: `Username: ${user.username ? `@${user.username}` : "ندارد"}`,
+            align: "center",
+            valign: "middle",
+          },
+        ],
+        [
+          {
+            text: `شناسه تلگرام: ${user.telegramUserId}`,
+            align: "center",
+            valign: "middle",
+          },
+        ],
+        [
+          {
+            text: `تاریخ عضویت: ${formatDate(user.createdAt)}`,
+            align: "center",
+            valign: "middle",
+          },
+        ],
+        [
+          {
+            text: `آخرین فعالیت: ${formatDate(user.lastSeenAt)}`,
+            align: "center",
+            valign: "middle",
+          },
+        ],
+      ],
+    },
+    { type: "divider" },
+    {
+      type: "heading",
+      text: "📊 آمار سفارش‌ها",
+      size: 2,
+    },
+    {
+      type: "table",
+      is_bordered: true,
+      is_striped: true,
+      cells: [
+        [
+          { text: "شاخص", is_header: true, align: "center", valign: "middle" },
+          { text: "تعداد", is_header: true, align: "center", valign: "middle" },
+        ],
+        [
+          { text: "کل سفارش‌ها", align: "center", valign: "middle" },
+          {
+            text: String(data.stats.totalOrders),
+            align: "center",
+            valign: "middle",
+          },
+        ],
+        [
+          { text: "تکمیل‌شده", align: "center", valign: "middle" },
+          {
+            text: String(data.stats.completedOrders),
+            align: "center",
+            valign: "middle",
+          },
+        ],
+        [
+          { text: "در انتظار پرداخت", align: "center", valign: "middle" },
+          {
+            text: String(data.stats.pendingPaymentOrders),
+            align: "center",
+            valign: "middle",
+          },
+        ],
+        [
+          { text: "لغوشده", align: "center", valign: "middle" },
+          {
+            text: String(data.stats.cancelledOrders),
+            align: "center",
+            valign: "middle",
+          },
+        ],
+      ],
+    },
+    {
+      type: "paragraph",
+      text:
+        "مجموع سفارش‌های تکمیل‌شده:\n" +
+        (data.completedAmounts.length
+          ? data.completedAmounts
+              .map((item) => formatAmount(item.totalAmount, item.currencyCode))
+              .join("\n")
+          : "بدون سفارش تکمیل‌شده"),
+    },
+    { type: "divider" },
+    {
+      type: "heading",
+      text: "📦 سه سفارش آخر",
+      size: 2,
+    },
+  ];
+
+  if (data.recentOrders.length === 0) {
+    blocks.push({
+      type: "paragraph",
+      text: "این کاربر هنوز سفارشی ثبت نکرده است.",
+    });
+  } else {
+    for (const order of data.recentOrders) {
+      blocks.push(
+        {
+          type: "table",
+          is_bordered: true,
+          is_striped: true,
+          cells: [
+            [
+              {
+                text: "مشخصات سفارش",
+                is_header: true,
+                align: "center",
+                valign: "middle",
+              },
+            ],
+            [
+              {
+                text: `شماره: ${order.orderNumber}`,
+                align: "center",
+                valign: "middle",
+              },
+            ],
+            [
+              {
+                text: `تاریخ: ${formatDate(order.createdAt)}`,
+                align: "center",
+                valign: "middle",
+              },
+            ],
+            [
+              {
+                text: `مبلغ: ${formatAmount(order.totalAmount, order.currencyCode)}`,
+                align: "center",
+                valign: "middle",
+              },
+            ],
+            [
+              {
+                text: `وضعیت: ${getStatusLabel(order.status)}`,
+                align: "center",
+                valign: "middle",
+              },
+            ],
+          ],
+        },
+        {
+          type: "buttons",
+          align: "center",
+          buttons: [
+            {
+              text: "🔍 مشاهده جزئیات سفارش",
+              style: "primary",
+              callback_data: `admin:order:${order.id}`,
+            },
+          ],
+        },
+      );
+    }
+  }
+
+  blocks.push({
+    type: "footer",
+    text: "ORIGINAL NET | جزئیات کاربر",
+  });
+
+  return {
+    blocks,
+    is_rtl: true,
+  };
+}
+
 function buildOrderDetailMessage(
   data: OrderDetailResponse,
   adminNames: Map<string, string>,
@@ -630,7 +899,7 @@ function buildOrderDetailMessage(
       type: "paragraph",
       text:
         `شناسه تلگرام: ${safeText(order.telegramUserId)}\n` +
-        `یوزرنیم: ${safeText(order.customerUsername ? `@${order.customerUsername}` : null)}`,
+        `شناسه تلگرام: ${safeText(order.telegramUserId)}`,
     },
     {
       type: "divider",
@@ -1384,6 +1653,45 @@ function createBot(env: Env) {
       }
     },
   );
+
+  bot.callbackQuery(/^admin:user:(\d{1,20})$/, async (ctx) => {
+    await ctx.answerCallbackQuery();
+
+    if (!ctx.from) return;
+
+    const telegramUserId = ctx.match[1];
+
+    try {
+      const response = await callAdminApi(
+        env,
+        String(ctx.from.id),
+        `/users/${telegramUserId}`,
+      );
+
+      if (!response.ok) {
+        await ctx.reply("⚠️ دریافت جزئیات کاربر با خطا مواجه شد.");
+        return;
+      }
+
+      const result = (await response.json()) as UserDetailResponse;
+
+      if (
+        !result.success ||
+        !result.user ||
+        !result.stats ||
+        !Array.isArray(result.completedAmounts) ||
+        !Array.isArray(result.recentOrders)
+      ) {
+        await ctx.reply("⚠️ اطلاعات دریافتی کاربر معتبر نیست.");
+        return;
+      }
+
+      await ctx.replyWithRichMessage(buildUserDetailMessage(result));
+    } catch (error) {
+      console.error("Fetching user details failed:", error);
+      await ctx.reply("⚠️ دریافت جزئیات کاربر امکان‌پذیر نیست.");
+    }
+  });
 
   bot.callbackQuery(/^admin:order:(.+)$/, async (ctx) => {
     await ctx.answerCallbackQuery();
