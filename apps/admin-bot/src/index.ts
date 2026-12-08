@@ -988,6 +988,88 @@ function createBot(env: Env) {
     }
   });
 
+  bot.callbackQuery(
+    /^admin:search:more:([a-zA-Z0-9_]{1,32}):(\d{1,6})$/,
+    async (ctx) => {
+      await ctx.answerCallbackQuery();
+
+      if (!ctx.from) {
+        return;
+      }
+
+      const query = ctx.match[1].replace(/^@/, "").toLowerCase();
+      const offset = Number(ctx.match[2]);
+
+      if (
+        !/^(?:\d{1,20}|[a-zA-Z0-9_]{5,32})$/.test(query) ||
+        !Number.isSafeInteger(offset) ||
+        offset < 6 ||
+        offset > 100000
+      ) {
+        await ctx.reply("⚠️ درخواست صفحه‌بندی معتبر نیست.");
+        return;
+      }
+
+      try {
+        const path =
+          `/orders/search/user?q=${encodeURIComponent(query)}` +
+          `&limit=50&offset=${offset}`;
+
+        const response = await callAdminApi(env, String(ctx.from.id), path);
+
+        if (!response.ok) {
+          await ctx.reply("⚠️ دریافت سفارش‌های بعدی با خطا مواجه شد.");
+          return;
+        }
+
+        const result = (await response.json()) as OrdersResponse;
+
+        if (
+          !result.success ||
+          !Array.isArray(result.orders) ||
+          (result.nextOffset !== null &&
+            result.nextOffset !== undefined &&
+            (!Number.isSafeInteger(result.nextOffset) ||
+              result.nextOffset <= offset ||
+              result.nextOffset > 100000))
+        ) {
+          await ctx.reply("⚠️ اطلاعات صفحه‌بندی معتبر نیست.");
+          return;
+        }
+
+        if (result.orders.length === 0) {
+          await ctx.reply("📭 سفارش دیگری برای نمایش وجود ندارد.");
+          return;
+        }
+
+        const pagination =
+          result.hasMore &&
+          result.nextOffset !== null &&
+          result.nextOffset !== undefined
+            ? {
+                text: "📚 نمایش ادامه سفارش‌ها",
+                callbackData: `admin:search:more:${query}:${result.nextOffset}`,
+              }
+            : undefined;
+
+        await ctx.replyWithRichMessage(
+          buildOrdersMessage(result.orders, {
+            title: "👤 ادامه سفارش‌های کاربر",
+            description:
+              `سفارش‌های کاربر ${query} | ` +
+              `ردیف ${offset + 1} تا ${offset + result.orders.length}`,
+            emptyText: "📭 سفارش دیگری برای نمایش وجود ندارد.",
+            pagination,
+          }),
+        );
+      } catch (error) {
+        console.error("User order pagination failed:", error);
+
+        await ctx.reply("⚠️ دریافت ادامه سفارش‌ها امکان‌پذیر نیست.");
+      }
+    },
+  );
+
   bot.callbackQuery(/^admin:order:(.+)$/, async (ctx) => {
     await ctx.answerCallbackQuery();
 
