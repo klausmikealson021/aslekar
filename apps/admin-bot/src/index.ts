@@ -735,11 +735,10 @@ function createBot(env: Env) {
   const bot = new Bot(env.ADMIN_BOT_TOKEN);
 
   bot.command("cancel", async (ctx) => {
-    await ctx.reply(
-      "🚫 عملیات جاری لغو شد.\n\nبرای شروع مجدد از منوی ربات استفاده کنید.",
-    );
+    await ctx.reply("🚫 عملیات جاری لغو شد.", {
+      reply_markup: mainKeyboard,
+    });
   });
-
   bot.command("help", async (ctx) => {
     await ctx.reply(
       "📖 راهنمای پنل مدیریت ORIGINAL NET\n\n" +
@@ -748,28 +747,26 @@ function createBot(env: Env) {
         "/cancel - لغو عملیات جاری\n\n" +
         "برای جستجوی سفارش، از بخش سفارش‌ها استفاده کنید.",
     );
-  });
 
+    await ctx.reply("منوی اصلی پنل مدیریت:", {
+      reply_markup: mainKeyboard,
+    });
+  });
   bot.command("start", async (ctx) => {
-    await ctx.api.setMyCommands(
-      [
-        {
-          command: "start",
-          description: "ورود به پنل مدیریت",
-        },
-        {
-          command: "help",
-          description: "راهنمای دستورات ربات",
-        },
-        {
-          command: "cancel",
-          description: "لغو عملیات جاری",
-        },
-      ],
+    await ctx.api.setMyCommands([
       {
-        language_code: "fa",
+        command: "start",
+        description: "ورود به پنل مدیریت",
       },
-    );
+      {
+        command: "help",
+        description: "راهنمای دستورات ربات",
+      },
+      {
+        command: "cancel",
+        description: "لغو عملیات جاری",
+      },
+    ]);
 
     if (!ctx.from) {
       await ctx.reply("امکان شناسایی حساب تلگرام وجود ندارد.");
