@@ -1,4 +1,5 @@
 ﻿import { Bot, webhookCallback, Keyboard, InlineKeyboard } from "grammy";
+import type { InputRichBlock, InputRichMessage } from "grammy/types";
 
 interface Env {
   ADMIN_BOT_TOKEN: string;
@@ -7,6 +8,30 @@ interface Env {
   ADMIN_API: {
     fetch(request: Request): Promise<Response>;
   };
+}
+
+interface AdminOrder {
+  id: string;
+  orderNumber: string;
+  telegramUserId: string;
+  status: string;
+  totalAmount: number | string;
+  paidAmount: number | string;
+  currencyCode: string;
+  createdAt: string | number;
+}
+
+interface OrdersResponse {
+  success: boolean;
+  orders: AdminOrder[];
+}
+
+interface OrderDetailResponse {
+  success: boolean;
+  order: Record<string, unknown>;
+  items: Record<string, unknown>[];
+  payments: Record<string, unknown>[];
+  statusHistory: Record<string, unknown>[];
 }
 
 const sections = {
@@ -47,6 +72,25 @@ const mainKeyboard = new Keyboard()
   .text("📈 گزارش‌ها")
   .resized();
 
+const statusLabels: Record<string, string> = {
+  pending_payment: "🟡 در انتظار پرداخت",
+  paid: "🔵 پرداخت شده",
+  preparing: "🟣 در حال آماده‌سازی",
+  processing: "🔵 در حال پردازش",
+  completed: "🟢 تکمیل شده",
+  cancelled: "🔴 لغو شده",
+  expired: "⚫ منقضی شده",
+  failed: "🔴 ناموفق",
+  partially_refunded: "🟠 بازپرداخت جزئی",
+  refunded: "⚫ بازپرداخت شده",
+};
+
+const productTypeLabels: Record<string, string> = {
+  premium: "تلگرام پرمیوم",
+  telegram_stars: "تلگرام استارز",
+  ordinary_gift: "هدیه تلگرام",
+};
+
 function createSubmenu(section: keyof typeof sections) {
   const submenu = new InlineKeyboard();
 
@@ -83,6 +127,432 @@ async function createSignature(
     .join("");
 }
 
+async function callAdminApi(
+  env: Env,
+  telegramUserId: string,
+  path: string,
+  method: "GET" | "POST" = "GET",
+): Promise<Response> {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+
+  const signature = await createSignature(
+    env.ADMIN_API_SECRET,
+    timestamp,
+    telegramUserId,
+  );
+
+  return env.ADMIN_API.fetch(
+    new Request(`https://api.internal/internal/admin${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${env.ADMIN_API_SECRET}`,
+        "X-Admin-Telegram-User-Id": telegramUserId,
+        "X-Admin-Timestamp": timestamp,
+        "X-Admin-Signature": signature,
+      },
+    }),
+  );
+}
+
+function formatAmount(value: unknown, currencyCode: unknown): string {
+  const amount = Number(value);
+
+  if (!Number.isFinite(amount)) {
+    return "—";
+  }
+
+  const formatted = new Intl.NumberFormat("en-US", {
+    maximumFractionDigits: 3,
+  }).format(amount);
+
+  return currencyCode === "GRAM" ? `${formatted} GRAM` : `${formatted} تومان`;
+}
+
+function formatDate(value: unknown): string {
+  if (value === null || value === undefined || value === "") {
+    return "—";
+  }
+
+  const date = new Date(value as string | number);
+
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+
+  return new Intl.DateTimeFormat("fa-IR", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone: "Asia/Tehran",
+  }).format(date);
+}
+
+function safeText(value: unknown): string {
+  if (value === null || value === undefined || value === "") {
+    return "—";
+  }
+
+  return String(value);
+}
+
+function getStatusLabel(status: unknown): string {
+  const value = safeText(status);
+  return statusLabels[value] ?? value;
+}
+
+function getProductTypeLabel(type: unknown): string {
+  const value = safeText(type);
+  return productTypeLabels[value] ?? value;
+}
+
+function buildOrdersMessage(orders: AdminOrder[]): InputRichMessage {
+  const recentOrders = orders.slice(0, 10);
+
+  const blocks: InputRichBlock[] = [
+    {
+      type: "heading",
+      text: "📦 مدیریت سفارش‌ها",
+      size: 1,
+    },
+    {
+      type: "paragraph",
+      text: `آخرین ${recentOrders.length} سفارش ثبت‌شده در سامانه`,
+    },
+    {
+      type: "divider",
+    },
+  ];
+
+  if (recentOrders.length === 0) {
+    blocks.push({
+      type: "paragraph",
+      text: "📭 هنوز هیچ سفارشی ثبت نشده است.",
+    });
+
+    blocks.push({
+      type: "footer",
+      text: "ORIGINAL NET | پنل مدیریت سفارش‌ها",
+    });
+
+    return {
+      blocks,
+      is_rtl: true,
+    };
+  }
+
+  blocks.push({
+    type: "table",
+    is_bordered: true,
+    is_striped: true,
+    cells: [
+      [
+        {
+          text: "#",
+          is_header: true,
+          align: "center",
+          valign: "middle",
+        },
+        {
+          text: "شماره سفارش",
+          is_header: true,
+          align: "center",
+          valign: "middle",
+        },
+        {
+          text: "وضعیت",
+          is_header: true,
+          align: "center",
+          valign: "middle",
+        },
+        {
+          text: "مبلغ",
+          is_header: true,
+          align: "center",
+          valign: "middle",
+        },
+      ],
+      ...recentOrders.map((order, index) => [
+        {
+          text: String(index + 1),
+          align: "center" as const,
+          valign: "middle" as const,
+        },
+        {
+          text: safeText(order.orderNumber),
+          align: "center" as const,
+          valign: "middle" as const,
+        },
+        {
+          text: getStatusLabel(order.status),
+          align: "center" as const,
+          valign: "middle" as const,
+        },
+        {
+          text: formatAmount(order.totalAmount, order.currencyCode),
+          align: "center" as const,
+          valign: "middle" as const,
+        },
+      ]),
+    ],
+  });
+
+  blocks.push({
+    type: "divider",
+  });
+
+  for (const [index, order] of recentOrders.entries()) {
+    blocks.push({
+      type: "paragraph",
+      text:
+        `📦 سفارش ${index + 1}\n` +
+        `🕒 تاریخ ثبت: ${formatDate(order.createdAt)}`,
+    });
+
+    blocks.push({
+      type: "buttons",
+      align: "right",
+      buttons: [
+        {
+          text: "🔍 جزئیات کامل",
+          style: "primary",
+          callback_data: `admin:order:${order.id}`,
+        },
+      ],
+    });
+  }
+
+  blocks.push({
+    type: "divider",
+  });
+
+  blocks.push({
+    type: "footer",
+    text: "ORIGINAL NET | پنل مدیریت سفارش‌ها",
+  });
+
+  return {
+    blocks,
+    is_rtl: true,
+  };
+}
+
+function buildOrderDetailMessage(data: OrderDetailResponse): InputRichMessage {
+  const order = data.order;
+  const currency = order.currencyCode;
+
+  const blocks: InputRichBlock[] = [
+    {
+      type: "heading",
+      text: "🧾 جزئیات کامل سفارش",
+      size: 1,
+    },
+    {
+      type: "paragraph",
+      text:
+        `شماره سفارش: ${safeText(order.orderNumber)}\n` +
+        `وضعیت: ${getStatusLabel(order.status)}\n` +
+        `شناسه تلگرام مشتری: ${safeText(order.telegramUserId)}`,
+    },
+    {
+      type: "divider",
+    },
+    {
+      type: "heading",
+      text: "💰 اطلاعات مالی",
+      size: 2,
+    },
+    {
+      type: "paragraph",
+      text:
+        `مبلغ اولیه: ${formatAmount(order.subtotal, currency)}\n` +
+        `تخفیف: ${formatAmount(order.discountAmount, currency)}\n` +
+        `مبلغ نهایی: ${formatAmount(order.totalAmount, currency)}\n` +
+        `پرداخت‌شده: ${formatAmount(order.paidAmount, currency)}\n` +
+        `بازپرداخت‌شده: ${formatAmount(order.refundedAmount, currency)}`,
+    },
+    {
+      type: "divider",
+    },
+    {
+      type: "heading",
+      text: `🛍 اقلام سفارش (${data.items.length})`,
+      size: 2,
+    },
+  ];
+
+  if (data.items.length === 0) {
+    blocks.push({
+      type: "paragraph",
+      text: "هیچ قلمی برای این سفارش ثبت نشده است.",
+    });
+  } else {
+    blocks.push({
+      type: "table",
+      is_bordered: true,
+      is_striped: true,
+      cells: [
+        [
+          {
+            text: "محصول",
+            is_header: true,
+            align: "center",
+            valign: "middle",
+          },
+          {
+            text: "نوع",
+            is_header: true,
+            align: "center",
+            valign: "middle",
+          },
+          {
+            text: "تعداد",
+            is_header: true,
+            align: "center",
+            valign: "middle",
+          },
+          {
+            text: "مبلغ",
+            is_header: true,
+            align: "center",
+            valign: "middle",
+          },
+        ],
+        ...data.items.map((item) => [
+          {
+            text: safeText(item.productTitle),
+            align: "center" as const,
+            valign: "middle" as const,
+          },
+          {
+            text: getProductTypeLabel(item.productType),
+            align: "center" as const,
+            valign: "middle" as const,
+          },
+          {
+            text: safeText(item.quantity),
+            align: "center" as const,
+            valign: "middle" as const,
+          },
+          {
+            text: formatAmount(item.totalPrice, item.currencyCode),
+            align: "center" as const,
+            valign: "middle" as const,
+          },
+        ]),
+      ],
+    });
+  }
+
+  blocks.push({
+    type: "divider",
+  });
+
+  blocks.push({
+    type: "heading",
+    text: `💳 پرداخت‌ها (${data.payments.length})`,
+    size: 2,
+  });
+
+  if (data.payments.length === 0) {
+    blocks.push({
+      type: "paragraph",
+      text: "پرداختی برای این سفارش ثبت نشده است.",
+    });
+  } else {
+    for (const payment of data.payments) {
+      blocks.push({
+        type: "paragraph",
+        text:
+          `روش پرداخت: ${safeText(payment.paymentMethod)}\n` +
+          `وضعیت: ${safeText(payment.status)}\n` +
+          `مبلغ: ${formatAmount(payment.amount, payment.currencyCode)}\n` +
+          `شناسه پرداخت: ${safeText(payment.externalReference)}\n` +
+          `زمان ثبت: ${formatDate(payment.createdAt)}\n` +
+          `زمان پرداخت: ${formatDate(payment.paidAt)}`,
+      });
+
+      blocks.push({
+        type: "divider",
+      });
+    }
+  }
+
+  blocks.push({
+    type: "heading",
+    text: `📜 تاریخچه وضعیت (${data.statusHistory.length})`,
+    size: 2,
+  });
+
+  if (data.statusHistory.length === 0) {
+    blocks.push({
+      type: "paragraph",
+      text: "تاریخچه‌ای برای این سفارش ثبت نشده است.",
+    });
+  } else {
+    for (const history of data.statusHistory) {
+      blocks.push({
+        type: "paragraph",
+        text:
+          `${getStatusLabel(history.previousStatus)} ← ` +
+          `${getStatusLabel(history.newStatus)}\n` +
+          `توضیحات: ${safeText(history.description)}\n` +
+          `تغییردهنده: ${safeText(history.changedBy)}\n` +
+          `زمان: ${formatDate(history.createdAt)}`,
+      });
+
+      blocks.push({
+        type: "divider",
+      });
+    }
+  }
+
+  blocks.push({
+    type: "heading",
+    text: "📝 یادداشت‌ها",
+    size: 2,
+  });
+
+  blocks.push({
+    type: "paragraph",
+    text:
+      `یادداشت مشتری: ${safeText(order.customerNote)}\n` +
+      `یادداشت مدیر: ${safeText(order.adminNote)}`,
+  });
+
+  blocks.push({
+    type: "divider",
+  });
+
+  blocks.push({
+    type: "heading",
+    text: "🕒 زمان‌بندی سفارش",
+    size: 2,
+  });
+
+  blocks.push({
+    type: "paragraph",
+    text:
+      `تاریخ ثبت: ${formatDate(order.createdAt)}\n` +
+      `آخرین بروزرسانی: ${formatDate(order.updatedAt)}\n` +
+      `تاریخ انقضا: ${formatDate(order.expiresAt)}\n` +
+      `تاریخ تکمیل: ${formatDate(order.completedAt)}\n` +
+      `تاریخ لغو: ${formatDate(order.cancelledAt)}`,
+  });
+
+  blocks.push({
+    type: "divider",
+  });
+
+  blocks.push({
+    type: "footer",
+    text: "ORIGINAL NET | جزئیات سفارش",
+  });
+
+  return {
+    blocks,
+    is_rtl: true,
+  };
+}
+
 function createBot(env: Env) {
   const bot = new Bot(env.ADMIN_BOT_TOKEN);
 
@@ -93,43 +563,19 @@ function createBot(env: Env) {
     }
 
     const telegramUserId = String(ctx.from.id);
-    const timestamp = String(Math.floor(Date.now() / 1000));
 
     try {
-      const signature = await createSignature(
-        env.ADMIN_API_SECRET,
-        timestamp,
+      const response = await callAdminApi(
+        env,
         telegramUserId,
+        "/auth/check",
+        "POST",
       );
 
-      const response = await env.ADMIN_API.fetch(
-        new Request("https://api.internal/internal/admin/auth/check", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${env.ADMIN_API_SECRET}`,
-            "X-Admin-Telegram-User-Id": telegramUserId,
-            "X-Admin-Timestamp": timestamp,
-            "X-Admin-Signature": signature,
-          },
-        }),
-      );
-
-      const responseText = await response.text();
-
-      console.log("Admin API response status:", response.status);
-      console.log("Admin API response body:", responseText);
-
-      let result: {
+      const result = (await response.json()) as {
         success: boolean;
         accountType?: string;
-        permissions?: string[];
       };
-
-      try {
-        result = JSON.parse(responseText);
-      } catch {
-        throw new Error("Admin API returned invalid JSON");
-      }
 
       if (!response.ok || !result.success) {
         await ctx.reply("⛔ دسترسی شما به پنل مدیریت مجاز نیست.");
@@ -139,9 +585,11 @@ function createBot(env: Env) {
       await ctx.reply(
         "🔐 پنل مدیریت ORIGINAL NET\n\n" +
           "✅ احراز هویت با موفقیت انجام شد.\n" +
-          `👤 سطح حساب: ${result.accountType}\n\n` +
+          `👤 سطح حساب: ${safeText(result.accountType)}\n\n` +
           "برای ورود به هر بخش، از منوی پایین استفاده کنید.",
-        { reply_markup: mainKeyboard },
+        {
+          reply_markup: mainKeyboard,
+        },
       );
     } catch (error) {
       console.error("Admin authentication failed:", error);
@@ -153,15 +601,105 @@ function createBot(env: Env) {
   });
 
   bot.hears(Object.keys(sections), async (ctx) => {
-    if (!ctx.message || !("text" in ctx.message)) return;
+    if (!ctx.message || !("text" in ctx.message)) {
+      return;
+    }
 
     const section = ctx.message.text as keyof typeof sections;
     const selected = sections[section];
 
     await ctx.reply(
       `🔹 ${selected.title}\n\nیکی از گزینه‌های زیر را انتخاب کنید:`,
-      { reply_markup: createSubmenu(section) },
+      {
+        reply_markup: createSubmenu(section),
+      },
     );
+  });
+
+  bot.callbackQuery(
+    "admin:action:📦 سفارش‌ها:📋 مشاهده سفارش‌ها",
+    async (ctx) => {
+      await ctx.answerCallbackQuery();
+
+      if (!ctx.from) {
+        return;
+      }
+
+      try {
+        const response = await callAdminApi(
+          env,
+          String(ctx.from.id),
+          "/orders?limit=10",
+        );
+
+        if (!response.ok) {
+          await ctx.reply("⚠️ دریافت سفارش‌ها با خطا مواجه شد.");
+          return;
+        }
+
+        const result = (await response.json()) as OrdersResponse;
+
+        if (!result.success || !Array.isArray(result.orders)) {
+          await ctx.reply("⚠️ پاسخ دریافتی از سامانه معتبر نیست.");
+          return;
+        }
+
+        await ctx.replyWithRichMessage(buildOrdersMessage(result.orders));
+      } catch (error) {
+        console.error("Fetching recent orders failed:", error);
+
+        await ctx.reply(
+          "⚠️ دریافت سفارش‌ها امکان‌پذیر نیست. لطفاً دوباره تلاش کنید.",
+        );
+      }
+    },
+  );
+
+  bot.callbackQuery(/^admin:order:(.+)$/, async (ctx) => {
+    await ctx.answerCallbackQuery();
+
+    if (!ctx.from) {
+      return;
+    }
+
+    const orderId = ctx.match[1];
+
+    if (!orderId) {
+      await ctx.reply("⚠️ شناسه سفارش معتبر نیست.");
+      return;
+    }
+
+    try {
+      const response = await callAdminApi(
+        env,
+        String(ctx.from.id),
+        `/orders/${encodeURIComponent(orderId)}`,
+      );
+
+      if (!response.ok) {
+        await ctx.reply("⚠️ اطلاعات این سفارش دریافت نشد.");
+        return;
+      }
+
+      const result = (await response.json()) as OrderDetailResponse;
+
+      if (
+        !result.success ||
+        !result.order ||
+        !Array.isArray(result.items) ||
+        !Array.isArray(result.payments) ||
+        !Array.isArray(result.statusHistory)
+      ) {
+        await ctx.reply("⚠️ اطلاعات دریافتی سفارش معتبر نیست.");
+        return;
+      }
+
+      await ctx.replyWithRichMessage(buildOrderDetailMessage(result));
+    } catch (error) {
+      console.error("Fetching order details failed:", error);
+
+      await ctx.reply("⚠️ دریافت جزئیات سفارش با خطا مواجه شد.");
+    }
   });
 
   bot.callbackQuery("admin:home", async (ctx) => {
@@ -169,7 +707,11 @@ function createBot(env: Env) {
 
     await ctx.editMessageText(
       "🔐 منوی اصلی پنل مدیریت\n\nبرای انتخاب بخش، از منوی پایین استفاده کنید.",
-      { reply_markup: { inline_keyboard: [] } },
+      {
+        reply_markup: {
+          inline_keyboard: [],
+        },
+      },
     );
   });
 
@@ -191,7 +733,9 @@ export default {
     }
 
     if (request.method !== "POST") {
-      return new Response("Method Not Allowed", { status: 405 });
+      return new Response("Method Not Allowed", {
+        status: 405,
+      });
     }
 
     if (
@@ -210,7 +754,9 @@ export default {
     );
 
     if (receivedSecret !== env.ADMIN_WEBHOOK_SECRET) {
-      return new Response("Unauthorized", { status: 401 });
+      return new Response("Unauthorized", {
+        status: 401,
+      });
     }
 
     const bot = createBot(env);
