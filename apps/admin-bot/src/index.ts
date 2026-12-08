@@ -1,4 +1,4 @@
-﻿import { Bot, webhookCallback } from "grammy";
+﻿import { Bot, webhookCallback, Keyboard, InlineKeyboard } from "grammy";
 
 interface Env {
   ADMIN_BOT_TOKEN: string;
@@ -7,6 +7,56 @@ interface Env {
   ADMIN_API: {
     fetch(request: Request): Promise<Response>;
   };
+}
+
+const sections = {
+  "📦 سفارش‌ها": {
+    title: "مدیریت سفارش‌ها",
+    items: ["📋 مشاهده سفارش‌ها", "🔎 جستجوی سفارش"],
+  },
+  "👥 کاربران": {
+    title: "مدیریت کاربران",
+    items: ["📋 فهرست کاربران", "🔎 جستجوی کاربر"],
+  },
+  "🎁 محصولات": {
+    title: "مدیریت محصولات",
+    items: ["📋 فهرست محصولات", "⚙️ تنظیمات محصولات"],
+  },
+  "⚙️ سیستم": {
+    title: "مدیریت سیستم",
+    items: ["📊 وضعیت سیستم", "⚙️ تنظیمات سیستم"],
+  },
+  "🛡 مدیران": {
+    title: "مدیریت مدیران",
+    items: ["📋 فهرست مدیران", "➕ افزودن مدیر"],
+  },
+  "📈 گزارش‌ها": {
+    title: "گزارش‌ها",
+    items: ["📦 گزارش سفارش‌ها", "💰 گزارش مالی"],
+  },
+};
+
+const mainKeyboard = new Keyboard()
+  .text("📦 سفارش‌ها")
+  .text("👥 کاربران")
+  .row()
+  .text("🎁 محصولات")
+  .text("⚙️ سیستم")
+  .row()
+  .text("🛡 مدیران")
+  .text("📈 گزارش‌ها")
+  .resized();
+
+function createSubmenu(section: keyof typeof sections) {
+  const submenu = new InlineKeyboard();
+
+  for (const item of sections[section].items) {
+    submenu.text(item, `admin:action:${section}:${item}`).row();
+  }
+
+  submenu.text("↩️ بازگشت به منوی اصلی", "admin:home");
+
+  return submenu;
 }
 
 async function createSignature(
@@ -79,7 +129,8 @@ function createBot(env: Env) {
         "🔐 پنل مدیریت ORIGINAL NET\n\n" +
           "✅ احراز هویت با موفقیت انجام شد.\n" +
           `👤 سطح حساب: ${result.accountType}\n\n` +
-          "پنل مدیریتی در حال آماده‌سازی است.",
+          "برای ورود به هر بخش، از منوی پایین استفاده کنید.",
+        { reply_markup: mainKeyboard },
       );
     } catch (error) {
       console.error("Admin authentication failed:", error);
@@ -88,6 +139,31 @@ function createBot(env: Env) {
         "⚠️ ارتباط با سامانه مدیریت برقرار نشد. لطفاً بعداً تلاش کنید.",
       );
     }
+  });
+
+  bot.hears(Object.keys(sections), async (ctx) => {
+    if (!ctx.message || !("text" in ctx.message)) return;
+
+    const section = ctx.message.text as keyof typeof sections;
+    const selected = sections[section];
+
+    await ctx.reply(
+      `🔹 ${selected.title}\n\nیکی از گزینه‌های زیر را انتخاب کنید:`,
+      { reply_markup: createSubmenu(section) },
+    );
+  });
+
+  bot.callbackQuery("admin:home", async (ctx) => {
+    await ctx.answerCallbackQuery();
+
+    await ctx.editMessageText(
+      "🔐 منوی اصلی پنل مدیریت\n\nبرای انتخاب بخش، از منوی پایین استفاده کنید.",
+      { reply_markup: { inline_keyboard: [] } },
+    );
+  });
+
+  bot.callbackQuery(/^admin:action:/, async (ctx) => {
+    await ctx.answerCallbackQuery("این قابلیت در مراحل بعدی فعال خواهد شد.");
   });
 
   bot.catch((error) => {
