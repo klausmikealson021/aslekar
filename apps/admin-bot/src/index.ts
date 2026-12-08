@@ -206,6 +206,41 @@ function getProductTypeLabel(type: unknown): string {
   return productTypeLabels[value] ?? value;
 }
 
+async function resolveAdminNames(
+  bot: Bot,
+  statusHistory: Record<string, unknown>[],
+): Promise<Map<string, string>> {
+  const adminIds = [
+    ...new Set(
+      statusHistory
+        .map((history) => safeText(history.changedBy))
+        .filter((id) => id !== "—" && /^\d+$/.test(id)),
+    ),
+  ];
+
+  const adminNames = new Map<string, string>();
+
+  await Promise.all(
+    adminIds.map(async (adminId) => {
+      try {
+        const chat = await bot.api.getChat(Number(adminId));
+
+        if ("username" in chat && chat.username) {
+          adminNames.set(adminId, `@${chat.username}`);
+        } else if ("first_name" in chat && chat.first_name) {
+          adminNames.set(adminId, chat.first_name);
+        } else {
+          adminNames.set(adminId, "مدیر");
+        }
+      } catch {
+        adminNames.set(adminId, "مدیر");
+      }
+    }),
+  );
+
+  return adminNames;
+}
+
 function buildOrdersMessage(orders: AdminOrder[]): InputRichMessage {
   const recentOrders = orders.slice(0, 10);
 
@@ -362,39 +397,38 @@ function buildOrdersMessage(orders: AdminOrder[]): InputRichMessage {
   };
 }
 
-function buildOrderDetailMessage(data: OrderDetailResponse): InputRichMessage {
+function buildOrderDetailMessage(
+  data: OrderDetailResponse,
+  adminNames: Map<string, string>,
+): InputRichMessage {
   const order = data.order;
   const currency = order.currencyCode;
 
   const blocks: InputRichBlock[] = [
     {
       type: "heading",
-      text: "🧾 جزئیات کامل سفارش",
+      text: "🧾 جزئیات سفارش",
       size: 1,
     },
     {
       type: "paragraph",
       text:
-        `شماره سفارش: ${safeText(order.orderNumber)}\n` +
-        `وضعیت: ${getStatusLabel(order.status)}\n` +
-        `شناسه تلگرام مشتری: ${safeText(order.telegramUserId)}`,
+        `${getStatusLabel(order.status)}\n` +
+        `شماره سفارش: ${safeText(order.orderNumber)}`,
     },
     {
       type: "divider",
     },
     {
       type: "heading",
-      text: "💰 اطلاعات مالی",
+      text: "👤 اطلاعات مشتری",
       size: 2,
     },
     {
       type: "paragraph",
       text:
-        `مبلغ اولیه: ${formatAmount(order.subtotal, currency)}\n` +
-        `تخفیف: ${formatAmount(order.discountAmount, currency)}\n` +
-        `مبلغ نهایی: ${formatAmount(order.totalAmount, currency)}\n` +
-        `پرداخت‌شده: ${formatAmount(order.paidAmount, currency)}\n` +
-        `بازپرداخت‌شده: ${formatAmount(order.refundedAmount, currency)}`,
+        `شناسه تلگرام: ${safeText(order.telegramUserId)}\n` +
+        `یوزرنیم: ${safeText(order.customerUsername ? `@${order.customerUsername}` : null)}`,
     },
     {
       type: "divider",
@@ -409,63 +443,56 @@ function buildOrderDetailMessage(data: OrderDetailResponse): InputRichMessage {
   if (data.items.length === 0) {
     blocks.push({
       type: "paragraph",
-      text: "هیچ قلمی برای این سفارش ثبت نشده است.",
+      text: "هیچ محصولی ثبت نشده است.",
     });
   } else {
+    for (const item of data.items) {
+      blocks.push({
+        type: "paragraph",
+        text:
+          `📦 ${safeText(item.productTitle)}\n` +
+          `نوع: ${getProductTypeLabel(item.productType)}\n` +
+          `تعداد: ${safeText(item.quantity)}\n` +
+          `مبلغ: ${formatAmount(item.totalPrice, item.currencyCode)}`,
+      });
+    }
+  }
+
+  blocks.push({
+    type: "divider",
+  });
+
+  blocks.push({
+    type: "heading",
+    text: "💰 اطلاعات مالی",
+    size: 2,
+  });
+
+  let financialDetails =
+    `مبلغ سفارش: ${formatAmount(order.totalAmount, currency)}\n` +
+    `پرداخت‌شده: ${formatAmount(order.paidAmount, currency)}`;
+
+  if (Number(order.discountAmount) > 0) {
+    financialDetails += `\nتخفیف: ${formatAmount(order.discountAmount, currency)}`;
+  }
+
+  if (Number(order.refundedAmount) > 0) {
+    financialDetails += `\nبازپرداخت: ${formatAmount(order.refundedAmount, currency)}`;
+  }
+
+  blocks.push({
+    type: "paragraph",
+    text: financialDetails,
+  });
+
+  if (data.payments.length > 0) {
+    const payment = data.payments[0];
+
     blocks.push({
-      type: "table",
-      is_bordered: true,
-      is_striped: true,
-      cells: [
-        [
-          {
-            text: "محصول",
-            is_header: true,
-            align: "center",
-            valign: "middle",
-          },
-          {
-            text: "نوع",
-            is_header: true,
-            align: "center",
-            valign: "middle",
-          },
-          {
-            text: "تعداد",
-            is_header: true,
-            align: "center",
-            valign: "middle",
-          },
-          {
-            text: "مبلغ",
-            is_header: true,
-            align: "center",
-            valign: "middle",
-          },
-        ],
-        ...data.items.map((item) => [
-          {
-            text: safeText(item.productTitle),
-            align: "center" as const,
-            valign: "middle" as const,
-          },
-          {
-            text: getProductTypeLabel(item.productType),
-            align: "center" as const,
-            valign: "middle" as const,
-          },
-          {
-            text: safeText(item.quantity),
-            align: "center" as const,
-            valign: "middle" as const,
-          },
-          {
-            text: formatAmount(item.totalPrice, item.currencyCode),
-            align: "center" as const,
-            valign: "middle" as const,
-          },
-        ]),
-      ],
+      type: "paragraph",
+      text:
+        `روش پرداخت: ${safeText(payment.paymentMethod)}\n` +
+        `وضعیت پرداخت: ${safeText(payment.status)}`,
     });
   }
 
@@ -475,75 +502,56 @@ function buildOrderDetailMessage(data: OrderDetailResponse): InputRichMessage {
 
   blocks.push({
     type: "heading",
-    text: `💳 پرداخت‌ها (${data.payments.length})`,
-    size: 2,
-  });
-
-  if (data.payments.length === 0) {
-    blocks.push({
-      type: "paragraph",
-      text: "پرداختی برای این سفارش ثبت نشده است.",
-    });
-  } else {
-    for (const payment of data.payments) {
-      blocks.push({
-        type: "paragraph",
-        text:
-          `روش پرداخت: ${safeText(payment.paymentMethod)}\n` +
-          `وضعیت: ${safeText(payment.status)}\n` +
-          `مبلغ: ${formatAmount(payment.amount, payment.currencyCode)}\n` +
-          `شناسه پرداخت: ${safeText(payment.externalReference)}\n` +
-          `زمان ثبت: ${formatDate(payment.createdAt)}\n` +
-          `زمان پرداخت: ${formatDate(payment.paidAt)}`,
-      });
-
-      blocks.push({
-        type: "divider",
-      });
-    }
-  }
-
-  blocks.push({
-    type: "heading",
-    text: `📜 تاریخچه وضعیت (${data.statusHistory.length})`,
+    text: "📜 روند تغییر وضعیت",
     size: 2,
   });
 
   if (data.statusHistory.length === 0) {
     blocks.push({
       type: "paragraph",
-      text: "تاریخچه‌ای برای این سفارش ثبت نشده است.",
+      text: "تغییری برای این سفارش ثبت نشده است.",
     });
   } else {
     for (const history of data.statusHistory) {
+      const adminId = safeText(history.changedBy);
+      const adminName = adminNames.get(adminId) ?? "مدیر";
+
       blocks.push({
         type: "paragraph",
         text:
-          `${getStatusLabel(history.previousStatus)} ← ` +
-          `${getStatusLabel(history.newStatus)}\n` +
-          `توضیحات: ${safeText(history.description)}\n` +
-          `تغییردهنده: ${safeText(history.changedBy)}\n` +
+          `از ${getStatusLabel(history.previousStatus)}\n` +
+          `به ${getStatusLabel(history.newStatus)}\n` +
+          `مدیر: ${adminName}\n` +
           `زمان: ${formatDate(history.createdAt)}`,
-      });
-
-      blocks.push({
-        type: "divider",
       });
     }
   }
 
-  blocks.push({
-    type: "heading",
-    text: "📝 یادداشت‌ها",
-    size: 2,
-  });
+  if (order.customerNote || order.adminNote) {
+    blocks.push({
+      type: "divider",
+    });
 
-  blocks.push({
-    type: "paragraph",
-    text:
-      `یادداشت مشتری: ${safeText(order.customerNote)}\n` +
-      `یادداشت مدیر: ${safeText(order.adminNote)}`,
-  });
+    blocks.push({
+      type: "heading",
+      text: "📝 یادداشت‌ها",
+      size: 2,
+    });
+
+    if (order.customerNote) {
+      blocks.push({
+        type: "paragraph",
+        text: `یادداشت مشتری: ${safeText(order.customerNote)}`,
+      });
+    }
+
+    if (order.adminNote) {
+      blocks.push({
+        type: "paragraph",
+        text: `یادداشت مدیر: ${safeText(order.adminNote)}`,
+      });
+    }
+  }
 
   blocks.push({
     type: "divider",
@@ -551,18 +559,25 @@ function buildOrderDetailMessage(data: OrderDetailResponse): InputRichMessage {
 
   blocks.push({
     type: "heading",
-    text: "🕒 زمان‌بندی سفارش",
+    text: "🕒 زمان‌بندی",
     size: 2,
   });
 
+  let timeline =
+    `تاریخ ثبت: ${formatDate(order.createdAt)}\n` +
+    `آخرین بروزرسانی: ${formatDate(order.updatedAt)}`;
+
+  if (order.completedAt) {
+    timeline += `\nتاریخ تکمیل: ${formatDate(order.completedAt)}`;
+  }
+
+  if (order.cancelledAt) {
+    timeline += `\nتاریخ لغو: ${formatDate(order.cancelledAt)}`;
+  }
+
   blocks.push({
     type: "paragraph",
-    text:
-      `تاریخ ثبت: ${formatDate(order.createdAt)}\n` +
-      `آخرین بروزرسانی: ${formatDate(order.updatedAt)}\n` +
-      `تاریخ انقضا: ${formatDate(order.expiresAt)}\n` +
-      `تاریخ تکمیل: ${formatDate(order.completedAt)}\n` +
-      `تاریخ لغو: ${formatDate(order.cancelledAt)}`,
+    text: timeline,
   });
 
   blocks.push({
@@ -718,7 +733,11 @@ function createBot(env: Env) {
         return;
       }
 
-      await ctx.replyWithRichMessage(buildOrderDetailMessage(result));
+      const adminNames = await resolveAdminNames(bot, result.statusHistory);
+
+      await ctx.replyWithRichMessage(
+        buildOrderDetailMessage(result, adminNames),
+      );
     } catch (error) {
       console.error("Fetching order details failed:", error);
 
