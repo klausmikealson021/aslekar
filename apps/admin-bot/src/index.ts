@@ -857,6 +857,20 @@ function buildUserDetailMessage(data: UserDetailResponse): InputRichMessage {
     }
   }
 
+  if (data.stats.totalOrders > data.recentOrders.length) {
+    blocks.push({
+      type: "buttons",
+      align: "center",
+      buttons: [
+        {
+          text: "📚 مشاهده همه سفارش‌ها",
+          style: "primary",
+          callback_data: `admin:user:orders:${user.telegramUserId}:0`,
+        },
+      ],
+    });
+  }
+
   blocks.push({
     type: "footer",
     text: "ORIGINAL NET | جزئیات کاربر",
@@ -1688,6 +1702,78 @@ function createBot(env: Env) {
     } catch (error) {
       console.error("Fetching user details failed:", error);
       await ctx.reply("⚠️ دریافت جزئیات کاربر امکان‌پذیر نیست.");
+    }
+  });
+
+  bot.callbackQuery(/^admin:user:orders:(\d{1,20}):(\d{1,6})$/, async (ctx) => {
+    await ctx.answerCallbackQuery();
+
+    if (!ctx.from) return;
+
+    const telegramUserId = ctx.match[1];
+    const offset = Number(ctx.match[2]);
+
+    if (
+      !Number.isSafeInteger(offset) ||
+      offset < 0 ||
+      offset > 100000 ||
+      offset % 6 !== 0
+    ) {
+      await ctx.reply("⚠️ درخواست صفحه‌بندی معتبر نیست.");
+      return;
+    }
+
+    try {
+      const path = `/users/${telegramUserId}/orders?limit=6&offset=${offset}`;
+
+      const response = await callAdminApi(env, String(ctx.from.id), path);
+
+      if (!response.ok) {
+        await ctx.reply("⚠️ دریافت سفارش‌های کاربر با خطا مواجه شد.");
+        return;
+      }
+
+      const result = (await response.json()) as OrdersResponse;
+
+      if (
+        !result.success ||
+        !Array.isArray(result.orders) ||
+        (result.nextOffset !== null &&
+          result.nextOffset !== undefined &&
+          result.nextOffset !== offset + result.orders.length)
+      ) {
+        await ctx.reply("⚠️ اطلاعات سفارش‌ها معتبر نیست.");
+        return;
+      }
+
+      if (result.orders.length === 0) {
+        await ctx.reply("📭 سفارش دیگری برای نمایش وجود ندارد.");
+        return;
+      }
+
+      const pagination =
+        result.hasMore &&
+        result.nextOffset !== null &&
+        result.nextOffset !== undefined
+          ? {
+              text: "📚 نمایش سفارش‌های بعدی",
+              callbackData: `admin:user:orders:${telegramUserId}:${result.nextOffset}`,
+            }
+          : undefined;
+
+      await ctx.replyWithRichMessage(
+        buildOrdersMessage(result.orders, {
+          title: "📦 تمام سفارش‌های کاربر",
+          description:
+            `سفارش‌های کاربر ${telegramUserId}\n` +
+            `ردیف ${offset + 1} تا ${offset + result.orders.length}`,
+          emptyText: "📭 این کاربر سفارشی ثبت نکرده است.",
+          pagination,
+        }),
+      );
+    } catch (error) {
+      console.error("Fetching user orders failed:", error);
+      await ctx.reply("⚠️ دریافت سفارش‌های کاربر امکان‌پذیر نیست.");
     }
   });
 
