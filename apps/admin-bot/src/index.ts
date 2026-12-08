@@ -875,11 +875,21 @@ function createBot(env: Env) {
     const message = ctx.message;
     const replyMessage = message.reply_to_message;
 
-    if (!replyMessage || !("text" in replyMessage)) {
+    if (
+      !replyMessage ||
+      !("text" in replyMessage) ||
+      typeof replyMessage.text !== "string"
+    ) {
       return;
     }
 
-    const prompt = replyMessage.text;
+    const prompt =
+      typeof replyMessage.text === "string" ? replyMessage.text : "";
+
+    if (!prompt) {
+      return;
+    }
+
     const query = message.text.trim();
 
     if (
