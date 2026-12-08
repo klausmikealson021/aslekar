@@ -1339,7 +1339,15 @@ function createBot(env: Env) {
       );
 
       if (!response.ok) {
-        await ctx.reply("⚠️ دریافت فهرست کاربران با خطا مواجه شد.");
+        const errorBody = await response.clone().text();
+
+        console.error("Fetching users API failed:", {
+          status: response.status,
+          statusText: response.statusText,
+          body: errorBody,
+        });
+
+        await ctx.reply(`⚠️ خطای دریافت کاربران\nکد خطا: ${response.status}`);
         return;
       }
 
