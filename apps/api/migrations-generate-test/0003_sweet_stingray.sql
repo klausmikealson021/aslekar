@@ -1,0 +1,1 @@
+ALTER TABLE `telegram_miniapp_sessions` ADD `chat_join_request_query_id` text;
