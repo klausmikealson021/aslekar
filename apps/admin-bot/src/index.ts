@@ -14,6 +14,7 @@ interface AdminOrder {
   id: string;
   orderNumber: string;
   telegramUserId: string;
+  username: string | null;
   status: string;
   totalAmount: number | string;
   paidAmount: number | string;
@@ -216,7 +217,12 @@ function buildOrdersMessage(orders: AdminOrder[]): InputRichMessage {
     },
     {
       type: "paragraph",
-      text: `آخرین ${recentOrders.length} سفارش ثبت‌شده در سامانه`,
+      text: [
+        {
+          type: "bold",
+          text: `آخرین ${recentOrders.length} سفارش ثبت‌شده در شبکه اصلی`,
+        },
+      ],
     },
     {
       type: "divider",
@@ -230,7 +236,7 @@ function buildOrdersMessage(orders: AdminOrder[]): InputRichMessage {
     });
 
     blocks.push({
-      type: "footer",
+      type: "pullquote",
       text: "ORIGINAL NET | پنل مدیریت سفارش‌ها",
     });
 
@@ -240,85 +246,105 @@ function buildOrdersMessage(orders: AdminOrder[]): InputRichMessage {
     };
   }
 
-  blocks.push({
-    type: "table",
-    is_bordered: true,
-    is_striped: true,
-    cells: [
-      [
-        {
-          text: "#",
-          is_header: true,
-          align: "center",
-          valign: "middle",
-        },
-        {
-          text: "شماره سفارش",
-          is_header: true,
-          align: "center",
-          valign: "middle",
-        },
-        {
-          text: "وضعیت",
-          is_header: true,
-          align: "center",
-          valign: "middle",
-        },
-        {
-          text: "مبلغ",
-          is_header: true,
-          align: "center",
-          valign: "middle",
-        },
-      ],
-      ...recentOrders.map((order, index) => [
-        {
-          text: String(index + 1),
-          align: "center" as const,
-          valign: "middle" as const,
-        },
-        {
-          text: safeText(order.orderNumber),
-          align: "center" as const,
-          valign: "middle" as const,
-        },
-        {
-          text: getStatusLabel(order.status),
-          align: "center" as const,
-          valign: "middle" as const,
-        },
-        {
-          text: formatAmount(order.totalAmount, order.currencyCode),
-          align: "center" as const,
-          valign: "middle" as const,
-        },
-      ]),
-    ],
-  });
-
-  blocks.push({
-    type: "divider",
-  });
-
   for (const [index, order] of recentOrders.entries()) {
     blocks.push({
-      type: "paragraph",
-      text:
-        `📦 سفارش ${index + 1}\n` +
-        `🕒 تاریخ ثبت: ${formatDate(order.createdAt)}`,
+      type: "table",
+      is_bordered: true,
+      is_striped: true,
+      cells: [
+        [
+          {
+            text: "شماره سفارش",
+            is_header: true,
+            align: "center",
+            valign: "middle",
+          },
+          {
+            text: "یوزرنیم سفارش‌دهنده",
+            is_header: true,
+            align: "center",
+            valign: "middle",
+          },
+          {
+            text: "وضعیت سفارش",
+            is_header: true,
+            align: "center",
+            valign: "middle",
+          },
+          {
+            text: "مبلغ سفارش",
+            is_header: true,
+            align: "center",
+            valign: "middle",
+          },
+          {
+            text: "تاریخ و ساعت",
+            is_header: true,
+            align: "center",
+            valign: "middle",
+          },
+        ],
+        [
+          {
+            text: [
+              {
+                type: "code",
+                text: safeText(order.orderNumber),
+              },
+              {
+                type: "button",
+                button: {
+                  text: "📋",
+                  copy_text: {
+                    text: order.orderNumber,
+                  },
+                },
+              },
+            ],
+            align: "center",
+            valign: "middle",
+          },
+          {
+            text: order.username ? `@${order.username}` : "بدون یوزرنیم",
+            align: "center",
+            valign: "middle",
+          },
+          {
+            text: getStatusLabel(order.status),
+            align: "center",
+            valign: "middle",
+          },
+          {
+            text: formatAmount(order.totalAmount, order.currencyCode),
+            align: "center",
+            valign: "middle",
+          },
+          {
+            text: formatDate(order.createdAt),
+            align: "center",
+            valign: "middle",
+          },
+        ],
+      ],
     });
 
     blocks.push({
       type: "buttons",
-      align: "right",
+      align: "center",
       buttons: [
         {
-          text: "🔍 جزئیات کامل",
+          text: "🔍 مشاهده جزئیات سفارش",
           style: "primary",
           callback_data: `admin:order:${order.id}`,
         },
       ],
     });
+
+    if (index < recentOrders.length - 1) {
+      blocks.push({
+        type: "divider",
+      });
+    }
   }
 
   blocks.push({
@@ -326,7 +352,7 @@ function buildOrdersMessage(orders: AdminOrder[]): InputRichMessage {
   });
 
   blocks.push({
-    type: "footer",
+    type: "pullquote",
     text: "ORIGINAL NET | پنل مدیریت سفارش‌ها",
   });
 

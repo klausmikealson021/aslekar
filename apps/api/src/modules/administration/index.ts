@@ -204,6 +204,7 @@ admin.get("/orders", async (c) => {
       id: schema.orders.id,
       orderNumber: schema.orders.orderNumber,
       telegramUserId: schema.orders.telegramUserId,
+      username: schema.telegramMiniappUsers.username,
       status: schema.orders.status,
       totalAmount: schema.orders.totalAmount,
       paidAmount: schema.orders.paidAmount,
@@ -211,6 +212,13 @@ admin.get("/orders", async (c) => {
       createdAt: schema.orders.createdAt,
     })
     .from(schema.orders)
+    .leftJoin(
+      schema.telegramMiniappUsers,
+      eq(
+        schema.orders.telegramUserId,
+        schema.telegramMiniappUsers.telegramUserId,
+      ),
+    )
     .orderBy(desc(schema.orders.createdAt))
     .limit(limit)
     .all();
