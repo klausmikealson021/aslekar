@@ -93,9 +93,10 @@ const productTypeLabels: Record<string, string> = {
 
 function createSubmenu(section: keyof typeof sections) {
   const submenu = new InlineKeyboard();
+  const sectionIndex = Object.keys(sections).indexOf(section);
 
-  for (const item of sections[section].items) {
-    submenu.text(item, `admin:action:${section}:${item}`).row();
+  for (const [itemIndex, item] of sections[section].items.entries()) {
+    submenu.text(item, `admin:action:${sectionIndex}:${itemIndex}`).row();
   }
 
   submenu.text("↩️ بازگشت به منوی اصلی", "admin:home");
@@ -616,44 +617,41 @@ function createBot(env: Env) {
     );
   });
 
-  bot.callbackQuery(
-    "admin:action:📦 سفارش‌ها:📋 مشاهده سفارش‌ها",
-    async (ctx) => {
-      await ctx.answerCallbackQuery();
+  bot.callbackQuery("admin:action:0:0", async (ctx) => {
+    await ctx.answerCallbackQuery();
 
-      if (!ctx.from) {
+    if (!ctx.from) {
+      return;
+    }
+
+    try {
+      const response = await callAdminApi(
+        env,
+        String(ctx.from.id),
+        "/orders?limit=10",
+      );
+
+      if (!response.ok) {
+        await ctx.reply("⚠️ دریافت سفارش‌ها با خطا مواجه شد.");
         return;
       }
 
-      try {
-        const response = await callAdminApi(
-          env,
-          String(ctx.from.id),
-          "/orders?limit=10",
-        );
+      const result = (await response.json()) as OrdersResponse;
 
-        if (!response.ok) {
-          await ctx.reply("⚠️ دریافت سفارش‌ها با خطا مواجه شد.");
-          return;
-        }
-
-        const result = (await response.json()) as OrdersResponse;
-
-        if (!result.success || !Array.isArray(result.orders)) {
-          await ctx.reply("⚠️ پاسخ دریافتی از سامانه معتبر نیست.");
-          return;
-        }
-
-        await ctx.replyWithRichMessage(buildOrdersMessage(result.orders));
-      } catch (error) {
-        console.error("Fetching recent orders failed:", error);
-
-        await ctx.reply(
-          "⚠️ دریافت سفارش‌ها امکان‌پذیر نیست. لطفاً دوباره تلاش کنید.",
-        );
+      if (!result.success || !Array.isArray(result.orders)) {
+        await ctx.reply("⚠️ پاسخ دریافتی از سامانه معتبر نیست.");
+        return;
       }
-    },
-  );
+
+      await ctx.replyWithRichMessage(buildOrdersMessage(result.orders));
+    } catch (error) {
+      console.error("Fetching recent orders failed:", error);
+
+      await ctx.reply(
+        "⚠️ دریافت سفارش‌ها امکان‌پذیر نیست. لطفاً دوباره تلاش کنید.",
+      );
+    }
+  });
 
   bot.callbackQuery(/^admin:order:(.+)$/, async (ctx) => {
     await ctx.answerCallbackQuery();
