@@ -6,6 +6,7 @@ import {
   integer,
   uniqueIndex,
   index,
+  check,
 } from "drizzle-orm/sqlite-core";
 
 export const telegramAccounts = sqliteTable("telegram_accounts", {
@@ -2148,5 +2149,10 @@ export const starsLedger = sqliteTable(
       table.telegramUserId,
       table.createdAt,
     ),
+    check(
+      "stars_ledger_check_1",
+      sql`${table.eventType} IN ('credit', 'adjustment')`,
+    ),
+    check("stars_ledger_check_2", sql`${table.starsDelta} <> 0`),
   ],
 );

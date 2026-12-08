@@ -5437,6 +5437,13 @@
             "created_at"
           ],
           "isUnique": false
+        },
+        "stars_ledger_idempotency_unique": {
+          "name": "stars_ledger_idempotency_unique",
+          "columns": [
+            "idempotency_key"
+          ],
+          "isUnique": true
         }
       },
       "foreignKeys": {},
