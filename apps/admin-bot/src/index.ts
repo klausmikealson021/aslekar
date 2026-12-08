@@ -290,31 +290,31 @@ function buildOrdersMessage(orders: AdminOrder[]): InputRichMessage {
         [
           {
             text: "شماره سفارش",
-            is_header: true,
+            is_header: true as const,
             align: "center",
             valign: "middle",
           },
           {
             text: "یوزرنیم سفارش‌دهنده",
-            is_header: true,
+            is_header: true as const,
             align: "center",
             valign: "middle",
           },
           {
             text: "وضعیت سفارش",
-            is_header: true,
+            is_header: true as const,
             align: "center",
             valign: "middle",
           },
           {
             text: "مبلغ سفارش",
-            is_header: true,
+            is_header: true as const,
             align: "center",
             valign: "middle",
           },
           {
             text: "تاریخ و ساعت",
-            is_header: true,
+            is_header: true as const,
             align: "center",
             valign: "middle",
           },
@@ -446,65 +446,143 @@ function buildOrderDetailMessage(
       text: "هیچ محصولی ثبت نشده است.",
     });
   } else {
-    for (const item of data.items) {
-      blocks.push({
-        type: "paragraph",
-        text:
-          `📦 ${safeText(item.productTitle)}\n` +
-          `نوع: ${getProductTypeLabel(item.productType)}\n` +
-          `تعداد: ${safeText(item.quantity)}\n` +
-          `مبلغ: ${formatAmount(item.totalPrice, item.currencyCode)}`,
-      });
-    }
+    blocks.push({
+      type: "table",
+      is_bordered: true,
+      is_striped: true,
+      cells: [
+        [
+          { text: "محصول", is_header: true, align: "center", valign: "middle" },
+          { text: "تعداد", is_header: true, align: "center", valign: "middle" },
+          { text: "مبلغ", is_header: true, align: "center", valign: "middle" },
+        ],
+        ...data.items.map((item) => [
+          {
+            text:
+              `${safeText(item.productTitle)}\n` +
+              `(${getProductTypeLabel(item.productType)})`,
+            align: "center" as const,
+            valign: "middle" as const,
+          },
+          {
+            text: safeText(item.quantity),
+            align: "center" as const,
+            valign: "middle" as const,
+          },
+          {
+            text: formatAmount(item.totalPrice, item.currencyCode),
+            align: "center" as const,
+            valign: "middle" as const,
+          },
+        ]),
+      ],
+    });
   }
 
-  blocks.push({
-    type: "divider",
-  });
+  blocks.push(
+    {
+      type: "divider",
+    },
+    {
+      type: "heading",
+      text: "💰 اطلاعات مالی",
+      size: 2,
+    },
+  );
 
-  blocks.push({
-    type: "heading",
-    text: "💰 اطلاعات مالی",
-    size: 2,
-  });
-
-  let financialDetails =
-    `مبلغ سفارش: ${formatAmount(order.totalAmount, currency)}\n` +
-    `پرداخت‌شده: ${formatAmount(order.paidAmount, currency)}`;
+  const financialRows: NonNullable<
+    Extract<InputRichBlock, { type: "table" }>["cells"]
+  > = [
+    [
+      {
+        text: "شرح",
+        is_header: true as const,
+        align: "center",
+        valign: "middle",
+      },
+      {
+        text: "مبلغ",
+        is_header: true as const,
+        align: "center",
+        valign: "middle",
+      },
+    ],
+    [
+      { text: "مبلغ سفارش", align: "center", valign: "middle" },
+      {
+        text: formatAmount(order.totalAmount, currency),
+        align: "center",
+        valign: "middle",
+      },
+    ],
+    [
+      { text: "پرداخت‌شده", align: "center", valign: "middle" },
+      {
+        text: formatAmount(order.paidAmount, currency),
+        align: "center",
+        valign: "middle",
+      },
+    ],
+  ];
 
   if (Number(order.discountAmount) > 0) {
-    financialDetails += `\nتخفیف: ${formatAmount(order.discountAmount, currency)}`;
+    financialRows.push([
+      { text: "تخفیف", align: "center", valign: "middle" },
+      {
+        text: formatAmount(order.discountAmount, currency),
+        align: "center",
+        valign: "middle",
+      },
+    ]);
   }
 
   if (Number(order.refundedAmount) > 0) {
-    financialDetails += `\nبازپرداخت: ${formatAmount(order.refundedAmount, currency)}`;
+    financialRows.push([
+      { text: "بازپرداخت", align: "center", valign: "middle" },
+      {
+        text: formatAmount(order.refundedAmount, currency),
+        align: "center",
+        valign: "middle",
+      },
+    ]);
   }
-
-  blocks.push({
-    type: "paragraph",
-    text: financialDetails,
-  });
 
   if (data.payments.length > 0) {
     const payment = data.payments[0];
 
-    blocks.push({
-      type: "paragraph",
-      text:
-        `روش پرداخت: ${safeText(payment.paymentMethod)}\n` +
-        `وضعیت پرداخت: ${safeText(payment.status)}`,
-    });
+    financialRows.push(
+      [
+        { text: "روش پرداخت", align: "center", valign: "middle" },
+        {
+          text: safeText(payment.paymentMethod),
+          align: "center",
+          valign: "middle",
+        },
+      ],
+      [
+        { text: "وضعیت پرداخت", align: "center", valign: "middle" },
+        { text: safeText(payment.status), align: "center", valign: "middle" },
+      ],
+    );
   }
 
   blocks.push({
-    type: "divider",
+    type: "table",
+    is_bordered: true,
+    is_striped: true,
+    cells: financialRows,
   });
 
-  blocks.push({
-    type: "heading",
-    text: "📜 روند تغییر وضعیت",
-    size: 2,
-  });
+  blocks.push(
+    {
+      type: "divider",
+    },
+    {
+      type: "heading",
+      text: "📜 روند تغییر وضعیت",
+      size: 2,
+    },
+  );
 
   if (data.statusHistory.length === 0) {
     blocks.push({
@@ -512,82 +590,103 @@ function buildOrderDetailMessage(
       text: "تغییری برای این سفارش ثبت نشده است.",
     });
   } else {
-    for (const history of data.statusHistory) {
-      const adminId = safeText(history.changedBy);
-      const adminName = adminNames.get(adminId) ?? "مدیر";
+    const historyText = data.statusHistory
+      .map((history) => {
+        const adminId = safeText(history.changedBy);
+        const adminName = adminNames.get(adminId) ?? "مدیر";
 
-      blocks.push({
-        type: "paragraph",
-        text:
+        return (
           `از ${getStatusLabel(history.previousStatus)}\n` +
           `به ${getStatusLabel(history.newStatus)}\n` +
           `مدیر: ${adminName}\n` +
-          `زمان: ${formatDate(history.createdAt)}`,
+          `زمان: ${formatDate(history.createdAt)}`
+        );
+      })
+      .join("\n\n");
+
+    if (data.statusHistory.length >= 3) {
+      blocks.push({
+        type: "expandable_blockquote",
+        blocks: [
+          {
+            type: "paragraph",
+            text: historyText,
+          },
+        ],
+      });
+    } else {
+      blocks.push({
+        type: "paragraph",
+        text: historyText,
       });
     }
   }
 
   if (order.customerNote || order.adminNote) {
-    blocks.push({
-      type: "divider",
-    });
-
-    blocks.push({
-      type: "heading",
-      text: "📝 یادداشت‌ها",
-      size: 2,
-    });
-
-    if (order.customerNote) {
-      blocks.push({
-        type: "paragraph",
-        text: `یادداشت مشتری: ${safeText(order.customerNote)}`,
-      });
-    }
-
-    if (order.adminNote) {
-      blocks.push({
-        type: "paragraph",
-        text: `یادداشت مدیر: ${safeText(order.adminNote)}`,
-      });
-    }
+    blocks.push(
+      {
+        type: "divider",
+      },
+      {
+        type: "heading",
+        text: "📝 یادداشت‌ها",
+        size: 2,
+      },
+      {
+        type: "blockquote",
+        blocks: [
+          {
+            type: "paragraph",
+            text: [
+              ...(order.customerNote
+                ? `یادداشت مشتری:\n${safeText(order.customerNote)}`
+                : []),
+              ...(order.adminNote
+                ? `یادداشت مدیر:\n${safeText(order.adminNote)}`
+                : []),
+            ].join("\n\n"),
+          },
+        ],
+      },
+    );
   }
 
-  blocks.push({
-    type: "divider",
-  });
-
-  blocks.push({
-    type: "heading",
-    text: "🕒 زمان‌بندی",
-    size: 2,
-  });
+  blocks.push(
+    {
+      type: "divider",
+    },
+    {
+      type: "heading",
+      text: "🕒 زمان‌بندی",
+      size: 2,
+    },
+  );
 
   let timeline =
-    `تاریخ ثبت: ${formatDate(order.createdAt)}\n` +
+    `ثبت سفارش: ${formatDate(order.createdAt)}\n` +
     `آخرین بروزرسانی: ${formatDate(order.updatedAt)}`;
 
   if (order.completedAt) {
-    timeline += `\nتاریخ تکمیل: ${formatDate(order.completedAt)}`;
+    timeline += `\nتکمیل سفارش: ${formatDate(order.completedAt)}`;
   }
 
   if (order.cancelledAt) {
-    timeline += `\nتاریخ لغو: ${formatDate(order.cancelledAt)}`;
+    timeline += `\nلغو سفارش: ${formatDate(order.cancelledAt)}`;
   }
 
-  blocks.push({
-    type: "paragraph",
-    text: timeline,
-  });
-
-  blocks.push({
-    type: "divider",
-  });
-
-  blocks.push({
-    type: "footer",
-    text: "ORIGINAL NET | جزئیات سفارش",
-  });
+  blocks.push(
+    {
+      type: "paragraph",
+      text: timeline,
+    },
+    {
+      type: "divider",
+    },
+    {
+      type: "footer",
+      text: "ORIGINAL NET | جزئیات سفارش",
+    },
+  );
 
   return {
     blocks,
