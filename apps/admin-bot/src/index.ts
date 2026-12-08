@@ -734,7 +734,43 @@ function buildOrderDetailMessage(
 function createBot(env: Env) {
   const bot = new Bot(env.ADMIN_BOT_TOKEN);
 
+  bot.command("cancel", async (ctx) => {
+    await ctx.reply(
+      "🚫 عملیات جاری لغو شد.\n\nبرای شروع مجدد از منوی ربات استفاده کنید.",
+    );
+  });
+
+  bot.command("help", async (ctx) => {
+    await ctx.reply(
+      "📖 راهنمای پنل مدیریت ORIGINAL NET\n\n" +
+        "/start - ورود به پنل مدیریت\n" +
+        "/help - نمایش راهنمای دستورات\n" +
+        "/cancel - لغو عملیات جاری\n\n" +
+        "برای جستجوی سفارش، از بخش سفارش‌ها استفاده کنید.",
+    );
+  });
+
   bot.command("start", async (ctx) => {
+    await ctx.api.setMyCommands(
+      [
+        {
+          command: "start",
+          description: "ورود به پنل مدیریت",
+        },
+        {
+          command: "help",
+          description: "راهنمای دستورات ربات",
+        },
+        {
+          command: "cancel",
+          description: "لغو عملیات جاری",
+        },
+      ],
+      {
+        language_code: "fa",
+      },
+    );
+
     if (!ctx.from) {
       await ctx.reply("امکان شناسایی حساب تلگرام وجود ندارد.");
       return;
