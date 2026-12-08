@@ -623,6 +623,17 @@ function buildOrderDetailMessage(
   }
 
   if (order.customerNote || order.adminNote) {
+    const notesText = [
+      order.customerNote
+        ? `یادداشت مشتری:\n${safeText(order.customerNote)}`
+        : "",
+      order.adminNote ? `یادداشت مدیر:\n${safeText(order.adminNote)}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    const noteLines = notesText.split(/\r?\n/).length;
+
     blocks.push(
       {
         type: "divider",
@@ -632,23 +643,29 @@ function buildOrderDetailMessage(
         text: "📝 یادداشت‌ها",
         size: 2,
       },
-      {
+    );
+
+    if (noteLines > 3) {
+      blocks.push({
+        type: "expandable_blockquote",
+        blocks: [
+          {
+            type: "paragraph",
+            text: notesText,
+          },
+        ],
+      });
+    } else {
+      blocks.push({
         type: "blockquote",
         blocks: [
           {
             type: "paragraph",
-            text: [
-              ...(order.customerNote
-                ? `یادداشت مشتری:\n${safeText(order.customerNote)}`
-                : []),
-              ...(order.adminNote
-                ? `یادداشت مدیر:\n${safeText(order.adminNote)}`
-                : []),
-            ].join("\n\n"),
+            text: notesText,
           },
         ],
-      },
-    );
+      });
+    }
   }
 
   blocks.push(
