@@ -11,6 +11,9 @@ type AdminEnv = {
     ADMIN_BOT_API_SECRET: string;
     OWNER_TELEGRAM_ID: string;
   };
+  Variables: {
+    adminTelegramUserId: string;
+  };
 };
 
 const admin = new Hono<AdminEnv>();
@@ -27,17 +30,61 @@ function safeEqual(a: string, b: string): boolean {
   return result === 0;
 }
 
+function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(new ArrayBuffer(hex.length / 2));
+
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+
+  return bytes;
+}
+
 const adminBotAuth = createMiddleware<AdminEnv>(async (c, next) => {
   const secret = c.env.ADMIN_BOT_API_SECRET;
   const authorization = c.req.header("Authorization");
+  const telegramUserId = c.req.header("X-Admin-Telegram-User-Id") ?? "";
+  const timestamp = c.req.header("X-Admin-Timestamp") ?? "";
+  const signature = c.req.header("X-Admin-Signature") ?? "";
 
   if (
     !secret ||
     !authorization ||
-    !safeEqual(authorization, `Bearer ${secret}`)
+    !safeEqual(authorization, `Bearer ${secret}`) ||
+    !/^\d{1,20}$/.test(telegramUserId) ||
+    !/^\d{10}$/.test(timestamp) ||
+    !/^[a-f0-9]{64}$/i.test(signature)
   ) {
     return c.json({ success: false, message: "Unauthorized" }, 401);
   }
+
+  const requestTime = Number(timestamp);
+  const currentTime = Math.floor(Date.now() / 1000);
+
+  if (Math.abs(currentTime - requestTime) > 60) {
+    return c.json({ success: false, message: "Expired request" }, 401);
+  }
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["verify"],
+  );
+
+  const validSignature = await crypto.subtle.verify(
+    "HMAC",
+    key,
+    hexToBytes(signature),
+    new TextEncoder().encode(`${timestamp}.${telegramUserId}`),
+  );
+
+  if (!validSignature) {
+    return c.json({ success: false, message: "Invalid signature" }, 401);
+  }
+
+  c.set("adminTelegramUserId", telegramUserId);
 
   await next();
 });
@@ -45,23 +92,7 @@ const adminBotAuth = createMiddleware<AdminEnv>(async (c, next) => {
 admin.use("*", adminBotAuth);
 
 admin.post("/auth/check", async (c) => {
-  let body: { telegramUserId?: unknown };
-
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ success: false, message: "Invalid request" }, 400);
-  }
-
-  const telegramUserId = body.telegramUserId;
-
-  if (
-    typeof telegramUserId !== "string" ||
-    !/^\d{1,20}$/.test(telegramUserId)
-  ) {
-    return c.json({ success: false, message: "Invalid user ID" }, 400);
-  }
-
+  const telegramUserId = c.get("adminTelegramUserId");
   const db = createDb(c.env.DB);
   const isOwner = telegramUserId === c.env.OWNER_TELEGRAM_ID;
 
