@@ -114,11 +114,22 @@ function createBot(env: Env) {
         }),
       );
 
-      const result = (await response.json()) as {
+      const responseText = await response.text();
+
+      console.log("Admin API response status:", response.status);
+      console.log("Admin API response body:", responseText);
+
+      let result: {
         success: boolean;
         accountType?: string;
         permissions?: string[];
       };
+
+      try {
+        result = JSON.parse(responseText);
+      } catch {
+        throw new Error("Admin API returned invalid JSON");
+      }
 
       if (!response.ok || !result.success) {
         await ctx.reply("⛔ دسترسی شما به پنل مدیریت مجاز نیست.");
