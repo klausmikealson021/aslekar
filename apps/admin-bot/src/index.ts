@@ -593,11 +593,15 @@ function buildUsersMessage(
             style: "primary",
             callback_data: `admin:user:${user.telegramUserId}`,
           },
-          {
-            text: "📞 تماس با کاربر",
-            style: "success",
-            url: `tg://user?id=${user.telegramUserId}`,
-          },
+          ...(user.username
+            ? [
+                {
+                  text: "📞 تماس با کاربر",
+                  style: "success" as const,
+                  url: `https://t.me/${user.username.replace(/^@/, "")}`,
+                },
+              ]
+            : []),
         ],
       },
       { type: "divider" },
