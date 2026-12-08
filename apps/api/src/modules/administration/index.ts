@@ -285,6 +285,108 @@ admin.get("/users", async (c) => {
   });
 });
 
+// دریافت جزئیات کامل یک کاربر
+admin.get("/users/:telegramUserId", async (c) => {
+  const telegramUserId = c.req.param("telegramUserId");
+
+  if (!/^\d{1,20}$/.test(telegramUserId)) {
+    return c.json({ success: false, message: "Invalid Telegram user ID" }, 400);
+  }
+
+  const db = createDb(c.env.DB);
+
+  const user = await db
+    .select({
+      telegramUserId: schema.telegramMiniappUsers.telegramUserId,
+      firstName: schema.telegramMiniappUsers.firstName,
+      lastName: schema.telegramMiniappUsers.lastName,
+      username: schema.telegramMiniappUsers.username,
+      createdAt: schema.telegramMiniappUsers.createdAt,
+      lastSeenAt: schema.telegramMiniappUsers.lastSeenAt,
+    })
+    .from(schema.telegramMiniappUsers)
+    .where(eq(schema.telegramMiniappUsers.telegramUserId, telegramUserId))
+    .limit(1)
+    .get();
+
+  if (!user) {
+    return c.json({ success: false, message: "User not found" }, 404);
+  }
+
+  const stats = await db
+    .select({
+      totalOrders: sql<number>`(
+        SELECT COUNT(*) FROM orders
+        WHERE telegram_user_id = ${telegramUserId}
+      )`,
+      completedOrders: sql<number>`(
+        SELECT COUNT(*) FROM orders
+        WHERE telegram_user_id = ${telegramUserId}
+          AND status = 'completed'
+      )`,
+      pendingPaymentOrders: sql<number>`(
+        SELECT COUNT(*) FROM orders
+        WHERE telegram_user_id = ${telegramUserId}
+          AND status = 'pending_payment'
+      )`,
+      cancelledOrders: sql<number>`(
+        SELECT COUNT(*) FROM orders
+        WHERE telegram_user_id = ${telegramUserId}
+          AND status = 'cancelled'
+      )`,
+    })
+    .from(schema.telegramMiniappUsers)
+    .where(eq(schema.telegramMiniappUsers.telegramUserId, telegramUserId))
+    .get();
+
+  const completedAmounts = await db
+    .select({
+      currencyCode: schema.orders.currencyCode,
+      totalAmount: sql<number>`SUM(${schema.orders.totalAmount})`,
+    })
+    .from(schema.orders)
+    .where(
+      and(
+        eq(schema.orders.telegramUserId, telegramUserId),
+        eq(schema.orders.status, "completed"),
+      ),
+    )
+    .groupBy(schema.orders.currencyCode)
+    .all();
+
+  const recentOrders = await db
+    .select({
+      id: schema.orders.id,
+      orderNumber: schema.orders.orderNumber,
+      status: schema.orders.status,
+      totalAmount: schema.orders.totalAmount,
+      currencyCode: schema.orders.currencyCode,
+      createdAt: schema.orders.createdAt,
+    })
+    .from(schema.orders)
+    .where(eq(schema.orders.telegramUserId, telegramUserId))
+    .orderBy(desc(schema.orders.createdAt))
+    .limit(3)
+    .all();
+
+  await db.insert(schema.auditLogs).values({
+    actorTelegramUserId: c.get("adminTelegramUserId"),
+    actionKey: "admin.users.view",
+    resourceType: "user",
+    resourceId: telegramUserId,
+    result: "success",
+    description: "Admin viewed user details",
+  });
+
+  return c.json({
+    success: true,
+    user,
+    stats,
+    completedAmounts,
+    recentOrders,
+  });
+});
+
 // ==========================================
 // ADMIN — ORDER MANAGEMENT
 // ==========================================
