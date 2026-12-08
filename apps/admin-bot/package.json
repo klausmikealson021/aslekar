@@ -1,20 +1,21 @@
+
 {
-    "name": "@original-net/admin-bot",
-    "version": "1.0.0",
-    "description": "",
-    "main": "index.js",
-    "scripts": {
-        "test": "echo \"Error: no test specified\" && exit 1"
-    },
-    "keywords": [],
-    "author": "",
-    "license": "ISC",
-    "dependencies": {
-        "grammy": "^1.46.0"
-    },
-    "private": true,
-    "type": "module",
-    "devDependencies": {
-        "@types/node": "^26.6.6"
-    }
+  "name": "@original-net/admin-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy --env production",
+    "types": "wrangler types",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "grammy": "^1.48.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261120.1",
+    "typescript": "7.0.2",
+    "wrangler": "^4.166.0"
+  }
 }
