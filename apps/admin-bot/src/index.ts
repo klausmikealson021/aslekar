@@ -29,6 +29,25 @@ interface OrdersResponse {
   nextOffset?: number | null;
 }
 
+interface AdminUser {
+  telegramUserId: string;
+  firstName: string | null;
+  lastName: string | null;
+  username: string | null;
+  createdAt: string | number;
+  lastSeenAt: string | number;
+  totalOrders: number;
+  completedOrders: number;
+  purchasedStars: number;
+}
+
+interface UsersResponse {
+  success: boolean;
+  users: AdminUser[];
+  hasMore: boolean;
+  nextOffset: number | null;
+}
+
 interface OrderDetailResponse {
   success: boolean;
   order: Record<string, unknown>;
@@ -410,6 +429,169 @@ function buildOrdersMessage(
       text: "ORIGINAL NET | پنل مدیریت سفارش‌ها",
     },
   );
+
+  return {
+    blocks,
+    is_rtl: true,
+  };
+}
+
+function buildUsersMessage(
+  users: AdminUser[],
+  filter: string,
+  offset: number,
+  hasMore: boolean,
+  nextOffset: number | null,
+): InputRichMessage {
+  const filterTitles: Record<string, string> = {
+    all: "همه کاربران",
+    with_orders: "کاربران دارای سفارش",
+    without_orders: "کاربران بدون سفارش",
+  };
+
+  const blocks: InputRichBlock[] = [
+    {
+      type: "heading",
+      text: "👥 فهرست کاربران",
+      size: 1,
+    },
+    {
+      type: "paragraph",
+      text:
+        `${filterTitles[filter] ?? "همه کاربران"}\n` +
+        `تعداد نمایش: ${users.length} نفر | صفحه ${Math.floor(offset / 6) + 1}`,
+    },
+    { type: "divider" },
+  ];
+
+  if (users.length === 0) {
+    blocks.push({
+      type: "paragraph",
+      text: "📭 کاربری برای نمایش پیدا نشد.",
+    });
+  }
+
+  for (const user of users) {
+    const fullName =
+      [user.firstName, user.lastName].filter(Boolean).join(" ") ||
+      "کاربر بدون نام";
+
+    blocks.push(
+      {
+        type: "heading",
+        text: fullName,
+        size: 1,
+      },
+      {
+        type: "table",
+        is_bordered: true,
+        is_striped: true,
+        cells: [
+          [
+            {
+              text: "Username",
+              is_header: true,
+              align: "center",
+              valign: "middle",
+            },
+            {
+              text: "تاریخ عضویت",
+              is_header: true,
+              align: "center",
+              valign: "middle",
+            },
+            {
+              text: "سفارش‌های تکمیل‌شده",
+              is_header: true,
+              align: "center",
+              valign: "middle",
+            },
+            {
+              text: "Stars خریداری‌شده",
+              is_header: true,
+              align: "center",
+              valign: "middle",
+            },
+          ],
+          [
+            {
+              text: user.username ? `@${user.username}` : "بدون یوزرنیم",
+              align: "center",
+              valign: "middle",
+            },
+            {
+              text: formatDate(user.createdAt),
+              align: "center",
+              valign: "middle",
+            },
+            {
+              text: String(user.completedOrders),
+              align: "center",
+              valign: "middle",
+            },
+            {
+              text: new Intl.NumberFormat("en-US").format(user.purchasedStars),
+              align: "center",
+              valign: "middle",
+            },
+          ],
+        ],
+      },
+      {
+        type: "buttons",
+        align: "center",
+        buttons: [
+          {
+            text: "📞 تماس با کاربر",
+            style: "success",
+            url: `tg://user?id=${user.telegramUserId}`,
+          },
+        ],
+      },
+      { type: "divider" },
+    );
+  }
+
+  blocks.push({
+    type: "buttons",
+    align: "center",
+    buttons: [
+      {
+        text: "👥 همه کاربران",
+        style: "primary",
+        callback_data: "admin:users:filter:all:0",
+      },
+      {
+        text: "🟢 کاربران دارای سفارش",
+        style: "success",
+        callback_data: "admin:users:filter:with_orders:0",
+      },
+      {
+        text: "🔴 کاربران بدون سفارش",
+        style: "danger",
+        callback_data: "admin:users:filter:without_orders:0",
+      },
+    ],
+  });
+
+  if (hasMore && nextOffset !== null) {
+    blocks.push({
+      type: "buttons",
+      align: "center",
+      buttons: [
+        {
+          text: "📚 نمایش کاربران بیشتر",
+          style: "primary",
+          callback_data: `admin:users:filter:${filter}:${nextOffset}`,
+        },
+      ],
+    });
+  }
+
+  blocks.push({
+    type: "footer",
+    text: "ORIGINAL NET | مدیریت کاربران",
+  });
 
   return {
     blocks,
@@ -863,6 +1045,45 @@ function createBot(env: Env) {
     }
   });
 
+  bot.callbackQuery("admin:action:1:0", async (ctx) => {
+    await ctx.answerCallbackQuery();
+
+    if (!ctx.from) return;
+
+    try {
+      const response = await callAdminApi(
+        env,
+        String(ctx.from.id),
+        "/users?filter=all&offset=0",
+      );
+
+      if (!response.ok) {
+        await ctx.reply("⚠️ دریافت فهرست کاربران با خطا مواجه شد.");
+        return;
+      }
+
+      const result = (await response.json()) as UsersResponse;
+
+      if (!result.success || !Array.isArray(result.users)) {
+        await ctx.reply("⚠️ اطلاعات دریافتی کاربران معتبر نیست.");
+        return;
+      }
+
+      await ctx.replyWithRichMessage(
+        buildUsersMessage(
+          result.users,
+          "all",
+          0,
+          result.hasMore,
+          result.nextOffset,
+        ),
+      );
+    } catch (error) {
+      console.error("Fetching users failed:", error);
+      await ctx.reply("⚠️ دریافت فهرست کاربران امکان‌پذیر نیست.");
+    }
+  });
+
   bot.callbackQuery("admin:action:0:1", async (ctx) => {
     await ctx.answerCallbackQuery();
 
@@ -1099,6 +1320,67 @@ function createBot(env: Env) {
         console.error("User order pagination failed:", error);
 
         await ctx.reply("⚠️ دریافت ادامه سفارش‌ها امکان‌پذیر نیست.");
+      }
+    },
+  );
+
+  bot.callbackQuery(
+    /^admin:users:filter:(all|with_orders|without_orders):(\d{1,6})$/,
+    async (ctx) => {
+      await ctx.answerCallbackQuery();
+
+      if (!ctx.from) return;
+
+      const filter = ctx.match[1];
+      const offset = Number(ctx.match[2]);
+
+      if (
+        !Number.isSafeInteger(offset) ||
+        offset < 0 ||
+        offset > 100000 ||
+        offset % 6 !== 0
+      ) {
+        await ctx.reply("⚠️ درخواست صفحه‌بندی معتبر نیست.");
+        return;
+      }
+
+      try {
+        const response = await callAdminApi(
+          env,
+          String(ctx.from.id),
+          `/users?filter=${filter}&offset=${offset}`,
+        );
+
+        if (!response.ok) {
+          await ctx.reply("⚠️ دریافت کاربران با خطا مواجه شد.");
+          return;
+        }
+
+        const result = (await response.json()) as UsersResponse;
+
+        if (
+          !result.success ||
+          !Array.isArray(result.users) ||
+          (result.nextOffset !== null &&
+            (!Number.isSafeInteger(result.nextOffset) ||
+              result.nextOffset !== offset + result.users.length))
+        ) {
+          await ctx.reply("⚠️ اطلاعات دریافتی معتبر نیست.");
+          return;
+        }
+
+        await ctx.replyWithRichMessage(
+          buildUsersMessage(
+            result.users,
+            filter,
+            offset,
+            result.hasMore,
+            result.nextOffset,
+          ),
+        );
+      } catch (error) {
+        console.error("User list request failed:", error);
+        await ctx.reply("⚠️ دریافت کاربران امکان‌پذیر نیست.");
       }
     },
   );

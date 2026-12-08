@@ -188,6 +188,104 @@ admin.post("/auth/check", async (c) => {
 });
 
 // ==========================================
+// ADMIN — USER MANAGEMENT
+// ==========================================
+
+// دریافت ۶ کاربر آخر با فیلتر و صفحه‌بندی
+admin.get("/users", async (c) => {
+  const filter = c.req.query("filter") ?? "all";
+
+  if (!["all", "with_orders", "without_orders"].includes(filter)) {
+    return c.json({ success: false, message: "Invalid user filter" }, 400);
+  }
+
+  const requestedOffset = Number(c.req.query("offset") ?? 0);
+
+  const offset = Number.isSafeInteger(requestedOffset)
+    ? Math.min(Math.max(requestedOffset, 0), 100000)
+    : 0;
+
+  const db = createDb(c.env.DB);
+
+  const filterCondition =
+    filter === "with_orders"
+      ? sql`EXISTS (
+          SELECT 1 FROM orders
+          WHERE orders.telegram_user_id =
+            ${schema.telegramMiniappUsers.telegramUserId}
+        )`
+      : filter === "without_orders"
+        ? sql`NOT EXISTS (
+            SELECT 1 FROM orders
+            WHERE orders.telegram_user_id =
+              ${schema.telegramMiniappUsers.telegramUserId}
+          )`
+        : undefined;
+
+  const results = await db
+    .select({
+      telegramUserId: schema.telegramMiniappUsers.telegramUserId,
+      firstName: schema.telegramMiniappUsers.firstName,
+      lastName: schema.telegramMiniappUsers.lastName,
+      username: schema.telegramMiniappUsers.username,
+      createdAt: schema.telegramMiniappUsers.createdAt,
+      lastSeenAt: schema.telegramMiniappUsers.lastSeenAt,
+
+      totalOrders: sql<number>`(
+        SELECT COUNT(*)
+        FROM orders
+        WHERE orders.telegram_user_id =
+          ${schema.telegramMiniappUsers.telegramUserId}
+      )`,
+
+      completedOrders: sql<number>`(
+        SELECT COUNT(*)
+        FROM orders
+        WHERE orders.telegram_user_id =
+          ${schema.telegramMiniappUsers.telegramUserId}
+          AND orders.status = 'completed'
+      )`,
+
+      purchasedStars: sql<number>`COALESCE((
+        SELECT SUM(stars_delta)
+        FROM stars_ledger
+        WHERE telegram_user_id =
+          ${schema.telegramMiniappUsers.telegramUserId}
+      ), 0)`,
+    })
+    .from(schema.telegramMiniappUsers)
+    .where(filterCondition)
+    .orderBy(desc(schema.telegramMiniappUsers.createdAt))
+    .limit(7)
+    .offset(offset)
+    .all();
+
+  const hasMore = results.length > 6;
+  const users = results.slice(0, 6);
+
+  await db.insert(schema.auditLogs).values({
+    actorTelegramUserId: c.get("adminTelegramUserId"),
+    actionKey: "admin.users.list",
+    resourceType: "users",
+    result: "success",
+    description: "Admin viewed user list",
+    metadata: JSON.stringify({
+      filter,
+      resultCount: users.length,
+      offset,
+      hasMore,
+    }),
+  });
+
+  return c.json({
+    success: true,
+    users,
+    hasMore,
+    nextOffset: hasMore ? offset + users.length : null,
+  });
+});
+
+// ==========================================
 // ADMIN — ORDER MANAGEMENT
 // ==========================================
 
