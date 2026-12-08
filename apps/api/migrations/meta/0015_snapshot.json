@@ -103,16 +103,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "gift_assets": {
       "name": "gift_assets",
@@ -254,16 +245,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "gift_current_state": {
       "name": "gift_current_state",
@@ -469,16 +451,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "gift_models": {
       "name": "gift_models",
@@ -567,16 +540,7 @@
       },
       "foreignKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "gift_sync_logs": {
       "name": "gift_sync_logs",
@@ -668,16 +632,7 @@
       "indexes": {},
       "foreignKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "gift_versions": {
       "name": "gift_versions",
@@ -857,16 +812,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "telegram_account_permissions": {
       "name": "telegram_account_permissions",
@@ -967,16 +913,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "telegram_account_usernames": {
       "name": "telegram_account_usernames",
@@ -1035,16 +972,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "telegram_accounts": {
       "name": "telegram_accounts",
@@ -1118,16 +1046,7 @@
       "indexes": {},
       "foreignKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "telegram_sessions": {
       "name": "telegram_sessions",
@@ -1215,16 +1134,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "telegram_miniapp_sessions": {
       "name": "telegram_miniapp_sessions",
@@ -1543,16 +1453,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "telegram_miniapp_user_data": {
       "name": "telegram_miniapp_user_data",
@@ -1662,16 +1563,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "telegram_miniapp_users": {
       "name": "telegram_miniapp_users",
@@ -1865,16 +1757,7 @@
       },
       "foreignKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "currencies": {
       "name": "currencies",
@@ -1934,16 +1817,7 @@
       "indexes": {},
       "foreignKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "exchange_rate_sources": {
       "name": "exchange_rate_sources",
@@ -2034,16 +1908,7 @@
       },
       "foreignKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "exchange_rate_update_logs": {
       "name": "exchange_rate_update_logs",
@@ -2150,16 +2015,7 @@
       },
       "foreignKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "exchange_rates": {
       "name": "exchange_rates",
@@ -2324,16 +2180,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "order_items": {
       "name": "order_items",
@@ -2504,16 +2351,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "order_status_history": {
       "name": "order_status_history",
@@ -2615,16 +2453,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "orders": {
       "name": "orders",
@@ -2836,16 +2665,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "ordinary_gift_pricing": {
       "name": "ordinary_gift_pricing",
@@ -2927,16 +2747,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "payment_events": {
       "name": "payment_events",
@@ -3045,16 +2856,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "payments": {
       "name": "payments",
@@ -3343,16 +3145,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "premium_pricing": {
       "name": "premium_pricing",
@@ -3442,16 +3235,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "pricing_run_logs": {
       "name": "pricing_run_logs",
@@ -3547,16 +3331,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "pricing_runs": {
       "name": "pricing_runs",
@@ -3654,16 +3429,7 @@
       },
       "foreignKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "product_price_history": {
       "name": "product_price_history",
@@ -3849,16 +3615,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "product_price_quotes": {
       "name": "product_price_quotes",
@@ -4067,16 +3824,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "refunds": {
       "name": "refunds",
@@ -4322,16 +4070,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "wallet_credit_lots": {
       "name": "wallet_credit_lots",
@@ -4446,16 +4185,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "wallet_transaction_allocations": {
       "name": "wallet_transaction_allocations",
@@ -4542,16 +4272,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "wallet_transactions": {
       "name": "wallet_transactions",
@@ -4744,16 +4465,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "wallets": {
       "name": "wallets",
@@ -4873,16 +4585,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "telegram_stars_pricing": {
       "name": "telegram_stars_pricing",
@@ -5011,16 +4714,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "telegram_stars_pricing_tiers": {
       "name": "telegram_stars_pricing_tiers",
@@ -5088,16 +4782,7 @@
       },
       "foreignKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "order_receipt_tokens": {
       "name": "order_receipt_tokens",
@@ -5246,16 +4931,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "telegram_bot_pending_receipts": {
       "name": "telegram_bot_pending_receipts",
@@ -5396,16 +5072,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "user_notifications": {
       "name": "user_notifications",
@@ -5522,16 +5189,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "notification_outbox": {
       "name": "notification_outbox",
@@ -5701,16 +5359,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "stars_ledger_check_1": {
-          "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
-        },
-        "stars_ledger_check_2": {
-          "name": "stars_ledger_check_2",
-          "value": "`stars_delta` <> 0"
-        }
-      }
+      "checkConstraints": {}
     },
     "stars_ledger": {
       "name": "stars_ledger",
@@ -5795,7 +5444,7 @@
       "checkConstraints": {
         "stars_ledger_check_1": {
           "name": "stars_ledger_check_1",
-          "value": "`event_type` IN ('credit', 'adjustment'"
+          "value": "`event_type` IN ('credit', 'adjustment')"
         },
         "stars_ledger_check_2": {
           "name": "stars_ledger_check_2",
