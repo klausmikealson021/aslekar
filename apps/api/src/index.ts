@@ -14,6 +14,7 @@ import { cors } from "hono/cors";
 import { safeValidate } from "@tma.js/init-data";
 import { createDb } from "./db/index.js";
 import * as schema from "./db/schema.js";
+import administration from "./modules/administration/index.js";
 import type {
   D1Database,
   D1PreparedStatement,
@@ -23,6 +24,7 @@ import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 
 type Bindings = {
   TELEGRAM_BOT_API_SECRET: string;
+  ADMIN_BOT_API_SECRET: string;
   DB: D1Database;
   APP_ENV: "development" | "production";
   APP_NAME: string;
@@ -247,6 +249,9 @@ app.use(
 
 // Authenticate Telegram Bot Worker on internal API routes
 app.use("/internal/telegram-bot/*", telegramBotAuth);
+
+// Admin Bot internal routes
+app.route("/internal/admin", administration);
 
 // ==========================================
 // TELEGRAM BOT SUBSCRIBER TRACKING
