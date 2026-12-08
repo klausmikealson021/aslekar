@@ -897,9 +897,7 @@ function buildOrderDetailMessage(
     },
     {
       type: "paragraph",
-      text:
-        `شناسه تلگرام: ${safeText(order.telegramUserId)}\n` +
-        `شناسه تلگرام: ${safeText(order.telegramUserId)}`,
+      text: `شناسه تلگرام: ${safeText(order.telegramUserId)}`,
     },
     {
       type: "divider",

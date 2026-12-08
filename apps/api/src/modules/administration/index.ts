@@ -387,6 +387,78 @@ admin.get("/users/:telegramUserId", async (c) => {
   });
 });
 
+// دریافت تمام سفارش‌های یک کاربر با صفحه‌بندی
+admin.get("/users/:telegramUserId/orders", async (c) => {
+  const telegramUserId = c.req.param("telegramUserId");
+
+  if (!/^\d{1,20}$/.test(telegramUserId)) {
+    return c.json({ success: false, message: "Invalid Telegram user ID" }, 400);
+  }
+
+  const requestedLimit = Number(c.req.query("limit") ?? 6);
+  const requestedOffset = Number(c.req.query("offset") ?? 0);
+
+  const limit = Number.isFinite(requestedLimit)
+    ? Math.min(Math.max(Math.floor(requestedLimit), 1), 50)
+    : 6;
+
+  const offset = Number.isSafeInteger(requestedOffset)
+    ? Math.min(Math.max(requestedOffset, 0), 100000)
+    : 0;
+
+  const db = createDb(c.env.DB);
+
+  const results = await db
+    .select({
+      id: schema.orders.id,
+      orderNumber: schema.orders.orderNumber,
+      telegramUserId: schema.orders.telegramUserId,
+      username: schema.telegramMiniappUsers.username,
+      status: schema.orders.status,
+      totalAmount: schema.orders.totalAmount,
+      paidAmount: schema.orders.paidAmount,
+      currencyCode: schema.orders.currencyCode,
+      createdAt: schema.orders.createdAt,
+    })
+    .from(schema.orders)
+    .leftJoin(
+      schema.telegramMiniappUsers,
+      eq(
+        schema.orders.telegramUserId,
+        schema.telegramMiniappUsers.telegramUserId,
+      ),
+    )
+    .where(eq(schema.orders.telegramUserId, telegramUserId))
+    .orderBy(desc(schema.orders.createdAt))
+    .limit(limit + 1)
+    .offset(offset)
+    .all();
+
+  const hasMore = results.length > limit;
+  const orders = results.slice(0, limit);
+
+  await db.insert(schema.auditLogs).values({
+    actorTelegramUserId: c.get("adminTelegramUserId"),
+    actionKey: "admin.users.orders.list",
+    resourceType: "user",
+    resourceId: telegramUserId,
+    result: "success",
+    description: "Admin viewed user orders",
+    metadata: JSON.stringify({
+      resultCount: orders.length,
+      offset,
+      hasMore,
+    }),
+  });
+
+  return c.json({
+    success: true,
+    orders,
+    hasMore,
+    nextOffset: hasMore ? offset + orders.length : null,
+  });
+});
+
 // ==========================================
 // ADMIN — ORDER MANAGEMENT
 // ==========================================
