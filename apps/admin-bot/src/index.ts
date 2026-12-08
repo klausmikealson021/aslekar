@@ -1357,6 +1357,18 @@ function createBot(env: Env) {
 
       const result = (await response.json()) as UsersResponse;
 
+      console.log(
+        "ADMIN USERS API DATA:",
+        JSON.stringify(
+          result.users.map((user) => ({
+            telegramUserId: user.telegramUserId,
+            username: user.username,
+            completedOrders: user.completedOrders,
+            purchasedStars: user.purchasedStars,
+          })),
+        ),
+      );
+
       if (!result.success || !Array.isArray(result.users)) {
         await ctx.reply("⚠️ اطلاعات دریافتی کاربران معتبر نیست.");
         return;
