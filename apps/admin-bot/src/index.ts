@@ -872,38 +872,57 @@ function buildUserDetailMessage(data: UserDetailResponse): InputRichMessage {
     }
   }
 
-  blocks.push({
-    type: "buttons",
-    align: "center",
-    buttons: [
-      ...(data.stats.totalOrders > 0
-        ? [
-            {
-              text: "📚 مشاهده همه سفارش‌ها",
-              style: "primary" as const,
-              callback_data: `admin:user:orders:${user.telegramUserId}:0`,
-            },
-          ]
-        : []),
-      {
-        text: "📞 تماس با کاربر",
-        style: "success" as const,
-        url: user.username
-          ? `https://t.me/${user.username.replace(/^@/, "")}`
-          : `tg://user?id=${user.telegramUserId}`,
-      },
-      {
-        text: "🔎 جستجوی کاربر دیگر",
-        style: "primary" as const,
-        callback_data: "admin:action:1:1",
-      },
-      {
-        text: "↩️ بازگشت به مدیریت کاربران",
-        style: "primary" as const,
-        callback_data: "admin:action:1:0",
-      },
-    ],
-  });
+  if (data.stats.totalOrders > 0) {
+    blocks.push({
+      type: "buttons",
+      align: "center",
+      buttons: [
+        {
+          text: "📚 مشاهده همه سفارش‌ها",
+          style: "primary",
+          callback_data: `admin:user:orders:${user.telegramUserId}:0`,
+        },
+      ],
+    });
+  }
+
+  blocks.push(
+    {
+      type: "buttons",
+      align: "center",
+      buttons: [
+        {
+          text: "📞 تماس با کاربر",
+          style: "success",
+          url: user.username
+            ? `https://t.me/${user.username.replace(/^@/, "")}`
+            : `tg://user?id=${user.telegramUserId}`,
+        },
+      ],
+    },
+    {
+      type: "buttons",
+      align: "center",
+      buttons: [
+        {
+          text: "🔎 جستجوی کاربر دیگر",
+          style: "primary",
+          callback_data: "admin:action:1:1",
+        },
+      ],
+    },
+    {
+      type: "buttons",
+      align: "center",
+      buttons: [
+        {
+          text: "↩️ بازگشت به مدیریت کاربران",
+          style: "primary",
+          callback_data: "admin:action:1:0",
+        },
+      ],
+    },
+  );
 
   blocks.push({
     type: "footer",
@@ -1545,68 +1564,70 @@ function createBot(env: Env) {
       }
     }
 
-    if (isProfileSearch) {
-      const normalizedQuery = query.replace(/^@/, "").toLowerCase();
-
-      const searchResponse = await callAdminApi(
-        env,
-        String(ctx.from.id),
-        `/users/search?q=${encodeURIComponent(normalizedQuery)}`,
-      );
-
-      if (!searchResponse.ok) {
-        if (searchResponse.status === 404) {
-          await ctx.reply("🔎 کاربری با این مشخصات پیدا نشد.");
-        } else if (searchResponse.status === 409) {
-          await ctx.reply("⚠️ چند کاربر با این مشخصات پیدا شدند.");
-        } else if (searchResponse.status === 400) {
-          await ctx.reply("⚠️ شناسه یا Username معتبر نیست.");
-        } else {
-          await ctx.reply("⚠️ جستجوی کاربر با خطا مواجه شد.");
-        }
-        return;
-      }
-
-      const searchResult = (await searchResponse.json()) as UserSearchResponse;
-
-      if (
-        !searchResult.success ||
-        !searchResult.telegramUserId ||
-        !/^\d{1,20}$/.test(searchResult.telegramUserId)
-      ) {
-        await ctx.reply("⚠️ پاسخ جستجوی کاربر معتبر نیست.");
-        return;
-      }
-
-      const detailResponse = await callAdminApi(
-        env,
-        String(ctx.from.id),
-        `/users/${searchResult.telegramUserId}`,
-      );
-
-      if (!detailResponse.ok) {
-        await ctx.reply("⚠️ دریافت پروفایل کاربر با خطا مواجه شد.");
-        return;
-      }
-
-      const detailResult = (await detailResponse.json()) as UserDetailResponse;
-
-      if (
-        !detailResult.success ||
-        !detailResult.user ||
-        !detailResult.stats ||
-        !Array.isArray(detailResult.completedAmounts) ||
-        !Array.isArray(detailResult.recentOrders)
-      ) {
-        await ctx.reply("⚠️ اطلاعات پروفایل کاربر معتبر نیست.");
-        return;
-      }
-
-      await ctx.replyWithRichMessage(buildUserDetailMessage(detailResult));
-      return;
-    }
-
     try {
+      if (isProfileSearch) {
+        const normalizedQuery = query.replace(/^@/, "").toLowerCase();
+
+        const searchResponse = await callAdminApi(
+          env,
+          String(ctx.from.id),
+          `/users/search?q=${encodeURIComponent(normalizedQuery)}`,
+        );
+
+        if (!searchResponse.ok) {
+          if (searchResponse.status === 404) {
+            await ctx.reply("🔎 کاربری با این مشخصات پیدا نشد.");
+          } else if (searchResponse.status === 409) {
+            await ctx.reply("⚠️ چند کاربر با این مشخصات پیدا شدند.");
+          } else if (searchResponse.status === 400) {
+            await ctx.reply("⚠️ شناسه یا Username معتبر نیست.");
+          } else {
+            await ctx.reply("⚠️ جستجوی کاربر با خطا مواجه شد.");
+          }
+          return;
+        }
+
+        const searchResult =
+          (await searchResponse.json()) as UserSearchResponse;
+
+        if (
+          !searchResult.success ||
+          !searchResult.telegramUserId ||
+          !/^\d{1,20}$/.test(searchResult.telegramUserId)
+        ) {
+          await ctx.reply("⚠️ پاسخ جستجوی کاربر معتبر نیست.");
+          return;
+        }
+
+        const detailResponse = await callAdminApi(
+          env,
+          String(ctx.from.id),
+          `/users/${searchResult.telegramUserId}`,
+        );
+
+        if (!detailResponse.ok) {
+          await ctx.reply("⚠️ دریافت پروفایل کاربر با خطا مواجه شد.");
+          return;
+        }
+
+        const detailResult =
+          (await detailResponse.json()) as UserDetailResponse;
+
+        if (
+          !detailResult.success ||
+          !detailResult.user ||
+          !detailResult.stats ||
+          !Array.isArray(detailResult.completedAmounts) ||
+          !Array.isArray(detailResult.recentOrders)
+        ) {
+          await ctx.reply("⚠️ اطلاعات پروفایل کاربر معتبر نیست.");
+          return;
+        }
+
+        await ctx.replyWithRichMessage(buildUserDetailMessage(detailResult));
+        return;
+      }
+
       const path = isOrderSearch
         ? `/orders/search?q=${encodeURIComponent(query)}`
         : `/orders/search/user?q=${encodeURIComponent(
