@@ -80,9 +80,22 @@ interface OrderDetailResponse {
   statusHistory: Record<string, unknown>[];
 }
 
+interface UserSearchResponse {
+  success: boolean;
+  telegramUserId?: string;
+  message?: string;
+}
 interface UserDetailResponse {
   success: boolean;
-  user: AdminUser;
+  user: Pick<
+    AdminUser,
+    | "telegramUserId"
+    | "firstName"
+    | "lastName"
+    | "username"
+    | "createdAt"
+    | "lastSeenAt"
+  >;
   stats: {
     totalOrders: number;
     completedOrders: number;
@@ -593,15 +606,13 @@ function buildUsersMessage(
             style: "primary",
             callback_data: `admin:user:${user.telegramUserId}`,
           },
-          ...(user.username
-            ? [
-                {
-                  text: "📞 تماس با کاربر",
-                  style: "success" as const,
-                  url: `https://t.me/${user.username.replace(/^@/, "")}`,
-                },
-              ]
-            : []),
+          {
+            text: "📞 تماس با کاربر",
+            style: "success" as const,
+            url: user.username
+              ? `https://t.me/${user.username.replace(/^@/, "")}`
+              : `tg://user?id=${user.telegramUserId}`,
+          },
         ],
       },
       { type: "divider" },
