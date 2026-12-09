@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
-import { and, desc, eq, gte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, or, sql } from "drizzle-orm";
 import type { D1Database } from "@cloudflare/workers-types";
 import { createDb } from "../../db/index.js";
 import * as schema from "../../db/schema.js";
@@ -191,7 +191,6 @@ admin.post("/auth/check", async (c) => {
 // ADMIN — USER MANAGEMENT
 // ==========================================
 
-// دریافت ۶ کاربر آخر با فیلتر و صفحه‌بندی
 admin.get("/users", async (c) => {
   const filter = c.req.query("filter") ?? "all";
 
@@ -222,6 +221,7 @@ admin.get("/users", async (c) => {
           )`
         : undefined;
 
+  // دریافت کاربران بدون محاسبه آمار در همین کوئری
   const results = await db
     .select({
       telegramUserId: schema.telegramMiniappUsers.telegramUserId,
@@ -230,28 +230,6 @@ admin.get("/users", async (c) => {
       username: schema.telegramMiniappUsers.username,
       createdAt: schema.telegramMiniappUsers.createdAt,
       lastSeenAt: schema.telegramMiniappUsers.lastSeenAt,
-
-      totalOrders: sql<number>`(
-        SELECT COUNT(*)
-        FROM orders
-        WHERE orders.telegram_user_id =
-          ${schema.telegramMiniappUsers.telegramUserId}
-      )`,
-
-      completedOrders: sql<number>`(
-        SELECT COUNT(*)
-        FROM orders
-        WHERE orders.telegram_user_id =
-          ${schema.telegramMiniappUsers.telegramUserId}
-          AND orders.status = 'completed'
-      )`,
-
-      purchasedStars: sql<number>`COALESCE((
-        SELECT SUM(stars_delta)
-        FROM stars_ledger
-        WHERE telegram_user_id =
-          ${schema.telegramMiniappUsers.telegramUserId}
-      ), 0)`,
     })
     .from(schema.telegramMiniappUsers)
     .where(filterCondition)
@@ -262,6 +240,72 @@ admin.get("/users", async (c) => {
 
   const hasMore = results.length > 6;
   const users = results.slice(0, 6);
+
+  // اگر کاربری وجود نداشت، نیازی به دریافت آمار نیست
+  if (users.length === 0) {
+    return c.json({
+      success: true,
+      users: [],
+      hasMore: false,
+      nextOffset: null,
+    });
+  }
+
+  // شناسه کاربران همین صفحه
+  const userIds = users.map((user) => user.telegramUserId);
+
+  // دریافت تعداد سفارش‌های هر کاربر به‌صورت گروه‌بندی‌شده
+  const orderStats = await db
+    .select({
+      telegramUserId: schema.orders.telegramUserId,
+      totalOrders: sql<number>`COUNT(*)`,
+      completedOrders: sql<number>`SUM(
+        CASE WHEN ${schema.orders.status} = 'completed'
+        THEN 1 ELSE 0 END
+      )`,
+    })
+    .from(schema.orders)
+    .where(inArray(schema.orders.telegramUserId, userIds))
+    .groupBy(schema.orders.telegramUserId)
+    .all();
+
+  // دریافت مجموع Stars هر کاربر به‌صورت مستقل
+  const starsStats = await db
+    .select({
+      telegramUserId: schema.starsLedger.telegramUserId,
+      purchasedStars: sql<number>`COALESCE(SUM(${schema.starsLedger.starsDelta}), 0)`,
+    })
+    .from(schema.starsLedger)
+    .where(inArray(schema.starsLedger.telegramUserId, userIds))
+    .groupBy(schema.starsLedger.telegramUserId)
+    .all();
+
+  // ساخت نقشه آمار بر اساس شناسه واقعی هر کاربر
+  const orderStatsMap = new Map(
+    orderStats.map((item) => [
+      item.telegramUserId,
+      {
+        totalOrders: Number(item.totalOrders ?? 0),
+        completedOrders: Number(item.completedOrders ?? 0),
+      },
+    ]),
+  );
+
+  const starsStatsMap = new Map(
+    starsStats.map((item) => [
+      item.telegramUserId,
+      Number(item.purchasedStars ?? 0),
+    ]),
+  );
+
+  // اتصال آمار به کاربر متناظر
+  const usersWithStats = users.map((user) => ({
+    ...user,
+    totalOrders: orderStatsMap.get(user.telegramUserId)?.totalOrders ?? 0,
+    completedOrders:
+      orderStatsMap.get(user.telegramUserId)?.completedOrders ?? 0,
+    purchasedStars: starsStatsMap.get(user.telegramUserId) ?? 0,
+  }));
 
   await db.insert(schema.auditLogs).values({
     actorTelegramUserId: c.get("adminTelegramUserId"),
@@ -279,7 +323,7 @@ admin.get("/users", async (c) => {
 
   return c.json({
     success: true,
-    users,
+    users: usersWithStats,
     hasMore,
     nextOffset: hasMore ? offset + users.length : null,
   });
