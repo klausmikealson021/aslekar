@@ -1501,15 +1501,22 @@ function createBot(env: Env) {
 
     if (
       !prompt.startsWith("📦 شماره سفارش یا شناسه داخلی آن را ارسال کنید.") &&
-      !prompt.startsWith("👤 یوزرنیم یا شناسه عددی تلگرام کاربر را ارسال کنید.")
+      !prompt.startsWith(
+        "👤 یوزرنیم یا شناسه عددی تلگرام کاربر را ارسال کنید.",
+      ) &&
+      !prompt.startsWith("🔎 جستجوی مستقل کاربر")
     ) {
+      return;
+    }
+
+    if (query === "/cancel") {
+      await ctx.reply("❌ جستجو لغو شد.");
       return;
     }
 
     if (query.startsWith("/")) {
       return;
     }
-
     if (!ctx.from) {
       return;
     }
@@ -1517,6 +1524,8 @@ function createBot(env: Env) {
     const isOrderSearch = prompt.startsWith(
       "📦 شماره سفارش یا شناسه داخلی آن را ارسال کنید.",
     );
+
+    const isProfileSearch = prompt.startsWith("🔎 جستجوی مستقل کاربر");
 
     if (isOrderSearch) {
       if (query.length < 3 || query.length > 64) {
@@ -1534,6 +1543,67 @@ function createBot(env: Env) {
         );
         return;
       }
+    }
+
+    if (isProfileSearch) {
+      const normalizedQuery = query.replace(/^@/, "").toLowerCase();
+
+      const searchResponse = await callAdminApi(
+        env,
+        String(ctx.from.id),
+        `/users/search?q=${encodeURIComponent(normalizedQuery)}`,
+      );
+
+      if (!searchResponse.ok) {
+        if (searchResponse.status === 404) {
+          await ctx.reply("🔎 کاربری با این مشخصات پیدا نشد.");
+        } else if (searchResponse.status === 409) {
+          await ctx.reply("⚠️ چند کاربر با این مشخصات پیدا شدند.");
+        } else if (searchResponse.status === 400) {
+          await ctx.reply("⚠️ شناسه یا Username معتبر نیست.");
+        } else {
+          await ctx.reply("⚠️ جستجوی کاربر با خطا مواجه شد.");
+        }
+        return;
+      }
+
+      const searchResult = (await searchResponse.json()) as UserSearchResponse;
+
+      if (
+        !searchResult.success ||
+        !searchResult.telegramUserId ||
+        !/^\d{1,20}$/.test(searchResult.telegramUserId)
+      ) {
+        await ctx.reply("⚠️ پاسخ جستجوی کاربر معتبر نیست.");
+        return;
+      }
+
+      const detailResponse = await callAdminApi(
+        env,
+        String(ctx.from.id),
+        `/users/${searchResult.telegramUserId}`,
+      );
+
+      if (!detailResponse.ok) {
+        await ctx.reply("⚠️ دریافت پروفایل کاربر با خطا مواجه شد.");
+        return;
+      }
+
+      const detailResult = (await detailResponse.json()) as UserDetailResponse;
+
+      if (
+        !detailResult.success ||
+        !detailResult.user ||
+        !detailResult.stats ||
+        !Array.isArray(detailResult.completedAmounts) ||
+        !Array.isArray(detailResult.recentOrders)
+      ) {
+        await ctx.reply("⚠️ اطلاعات پروفایل کاربر معتبر نیست.");
+        return;
+      }
+
+      await ctx.replyWithRichMessage(buildUserDetailMessage(detailResult));
+      return;
     }
 
     try {
