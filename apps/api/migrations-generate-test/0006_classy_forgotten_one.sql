@@ -1,1 +1,0 @@
-ALTER TABLE `telegram_miniapp_users` ADD `profile_header_image` text;

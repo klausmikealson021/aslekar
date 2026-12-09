@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "aa0b409a-97c1-4ea7-b7d0-cb01c7c56441",
-  "prevId": "575ddc07-6c61-41e2-a346-3be7b4846449",
+  "id": "dd2d0406-1990-440b-a5d0-eafd7b6c943b",
+  "prevId": "f6dfe7c0-b025-4019-aced-cc0ec490aa71",
   "tables": {
     "audit_logs": {
       "name": "audit_logs",
@@ -1237,6 +1237,176 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "notification_outbox": {
+      "name": "notification_outbox",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_notification_id": {
+          "name": "user_notification_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "recipient_telegram_user_id": {
+          "name": "recipient_telegram_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'telegram'"
+        },
+        "dedupe_key": {
+          "name": "dedupe_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payload": {
+          "name": "payload",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'pending'"
+        },
+        "attempt_count": {
+          "name": "attempt_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "max_attempts": {
+          "name": "max_attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 5
+        },
+        "next_attempt_at": {
+          "name": "next_attempt_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "locked_at": {
+          "name": "locked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "notification_outbox_dedupe_unique": {
+          "name": "notification_outbox_dedupe_unique",
+          "columns": [
+            "dedupe_key"
+          ],
+          "isUnique": true
+        },
+        "notification_outbox_retry_idx": {
+          "name": "notification_outbox_retry_idx",
+          "columns": [
+            "status",
+            "next_attempt_at"
+          ],
+          "isUnique": false
+        },
+        "notification_outbox_order_recipient_idx": {
+          "name": "notification_outbox_order_recipient_idx",
+          "columns": [
+            "recipient_telegram_user_id",
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "notification_outbox_user_notification_id_user_notifications_id_fk": {
+          "name": "notification_outbox_user_notification_id_user_notifications_id_fk",
+          "tableFrom": "notification_outbox",
+          "tableTo": "user_notifications",
+          "columnsFrom": [
+            "user_notification_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "notification_outbox_recipient_telegram_user_id_telegram_miniapp_users_telegram_user_id_fk": {
+          "name": "notification_outbox_recipient_telegram_user_id_telegram_miniapp_users_telegram_user_id_fk",
+          "tableFrom": "notification_outbox",
+          "tableTo": "telegram_miniapp_users",
+          "columnsFrom": [
+            "recipient_telegram_user_id"
+          ],
+          "columnsTo": [
+            "telegram_user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "order_items": {
       "name": "order_items",
       "columns": {
@@ -1408,6 +1578,155 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "order_receipt_tokens": {
+      "name": "order_receipt_tokens",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payment_id": {
+          "name": "payment_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "telegram_user_id": {
+          "name": "telegram_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "order_receipt_tokens_hash_unique": {
+          "name": "order_receipt_tokens_hash_unique",
+          "columns": [
+            "token_hash"
+          ],
+          "isUnique": true
+        },
+        "order_receipt_tokens_order_idx": {
+          "name": "order_receipt_tokens_order_idx",
+          "columns": [
+            "order_id"
+          ],
+          "isUnique": false
+        },
+        "order_receipt_tokens_payment_idx": {
+          "name": "order_receipt_tokens_payment_idx",
+          "columns": [
+            "payment_id"
+          ],
+          "isUnique": false
+        },
+        "order_receipt_tokens_user_idx": {
+          "name": "order_receipt_tokens_user_idx",
+          "columns": [
+            "telegram_user_id"
+          ],
+          "isUnique": false
+        },
+        "order_receipt_tokens_expiry_idx": {
+          "name": "order_receipt_tokens_expiry_idx",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "order_receipt_tokens_order_id_orders_id_fk": {
+          "name": "order_receipt_tokens_order_id_orders_id_fk",
+          "tableFrom": "order_receipt_tokens",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "order_receipt_tokens_payment_id_payments_id_fk": {
+          "name": "order_receipt_tokens_payment_id_payments_id_fk",
+          "tableFrom": "order_receipt_tokens",
+          "tableTo": "payments",
+          "columnsFrom": [
+            "payment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "order_receipt_tokens_telegram_user_id_telegram_miniapp_users_telegram_user_id_fk": {
+          "name": "order_receipt_tokens_telegram_user_id_telegram_miniapp_users_telegram_user_id_fk",
+          "tableFrom": "order_receipt_tokens",
+          "tableTo": "telegram_miniapp_users",
+          "columnsFrom": [
+            "telegram_user_id"
+          ],
+          "columnsTo": [
+            "telegram_user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "order_status_history": {
       "name": "order_status_history",
       "columns": {
@@ -1525,6 +1844,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "telegram_user_id": {
@@ -1674,6 +2000,13 @@
             "order_number"
           ],
           "isUnique": false
+        },
+        "orders_idempotency_key_unique": {
+          "name": "orders_idempotency_key_unique",
+          "columns": [
+            "idempotency_key"
+          ],
+          "isUnique": true
         }
       },
       "foreignKeys": {
@@ -1980,6 +2313,48 @@
           "notNull": false,
           "autoincrement": false
         },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "proof_file_unique_id": {
+          "name": "proof_file_unique_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "proof_telegram_chat_id": {
+          "name": "proof_telegram_chat_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "proof_telegram_message_id": {
+          "name": "proof_telegram_message_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "proof_telegram_user_id": {
+          "name": "proof_telegram_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "proof_received_at": {
+          "name": "proof_received_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "customer_note": {
           "name": "customer_note",
           "type": "text",
@@ -2066,6 +2441,13 @@
             "external_reference"
           ],
           "isUnique": false
+        },
+        "payments_idempotency_key_unique": {
+          "name": "payments_idempotency_key_unique",
+          "columns": [
+            "idempotency_key"
+          ],
+          "isUnique": true
         }
       },
       "foreignKeys": {
@@ -3064,6 +3446,104 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "stars_ledger": {
+      "name": "stars_ledger",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "telegram_user_id": {
+          "name": "telegram_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "event_type": {
+          "name": "event_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "stars_delta": {
+          "name": "stars_delta",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_order_id": {
+          "name": "source_order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "source_order_item_id": {
+          "name": "source_order_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "stars_ledger_idempotency_unique": {
+          "name": "stars_ledger_idempotency_unique",
+          "columns": [
+            "idempotency_key"
+          ],
+          "isUnique": true
+        },
+        "stars_ledger_user_date_idx": {
+          "name": "stars_ledger_user_date_idx",
+          "columns": [
+            "telegram_user_id",
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "stars_ledger_check_1": {
+          "name": "stars_ledger_check_1",
+          "value": "`event_type` IN ('credit', 'adjustment')"
+        },
+        "stars_ledger_check_2": {
+          "name": "stars_ledger_check_2",
+          "value": "`stars_delta` <> 0"
+        }
+      }
+    },
     "telegram_account_permissions": {
       "name": "telegram_account_permissions",
       "columns": {
@@ -3294,6 +3774,147 @@
       },
       "indexes": {},
       "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "telegram_bot_pending_receipts": {
+      "name": "telegram_bot_pending_receipts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "receipt_token_id": {
+          "name": "receipt_token_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payment_id": {
+          "name": "payment_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "telegram_user_id": {
+          "name": "telegram_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "telegram_bot_pending_receipts_token_unique": {
+          "name": "telegram_bot_pending_receipts_token_unique",
+          "columns": [
+            "receipt_token_id"
+          ],
+          "isUnique": true
+        },
+        "telegram_bot_pending_receipts_user_unique": {
+          "name": "telegram_bot_pending_receipts_user_unique",
+          "columns": [
+            "telegram_user_id"
+          ],
+          "isUnique": true
+        },
+        "telegram_bot_pending_receipts_expiry_idx": {
+          "name": "telegram_bot_pending_receipts_expiry_idx",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
+        },
+        "telegram_bot_pending_receipts_payment_idx": {
+          "name": "telegram_bot_pending_receipts_payment_idx",
+          "columns": [
+            "payment_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "telegram_bot_pending_receipts_receipt_token_id_order_receipt_tokens_id_fk": {
+          "name": "telegram_bot_pending_receipts_receipt_token_id_order_receipt_tokens_id_fk",
+          "tableFrom": "telegram_bot_pending_receipts",
+          "tableTo": "order_receipt_tokens",
+          "columnsFrom": [
+            "receipt_token_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "telegram_bot_pending_receipts_payment_id_payments_id_fk": {
+          "name": "telegram_bot_pending_receipts_payment_id_payments_id_fk",
+          "tableFrom": "telegram_bot_pending_receipts",
+          "tableTo": "payments",
+          "columnsFrom": [
+            "payment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "telegram_bot_pending_receipts_order_id_orders_id_fk": {
+          "name": "telegram_bot_pending_receipts_order_id_orders_id_fk",
+          "tableFrom": "telegram_bot_pending_receipts",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "telegram_bot_pending_receipts_telegram_user_id_telegram_miniapp_users_telegram_user_id_fk": {
+          "name": "telegram_bot_pending_receipts_telegram_user_id_telegram_miniapp_users_telegram_user_id_fk",
+          "tableFrom": "telegram_bot_pending_receipts",
+          "tableTo": "telegram_miniapp_users",
+          "columnsFrom": [
+            "telegram_user_id"
+          ],
+          "columnsTo": [
+            "telegram_user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
@@ -3814,6 +4435,49 @@
           "notNull": false,
           "autoincrement": false
         },
+        "bot_chat_id": {
+          "name": "bot_chat_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "bot_started_at": {
+          "name": "bot_started_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "bot_last_seen_at": {
+          "name": "bot_last_seen_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "bot_last_message_at": {
+          "name": "bot_last_message_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "bot_blocked_at": {
+          "name": "bot_blocked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "bot_status": {
+          "name": "bot_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'not_started'"
+        },
         "first_seen_at": {
           "name": "first_seen_at",
           "type": "integer",
@@ -3857,6 +4521,20 @@
             "public_id"
           ],
           "isUnique": true
+        },
+        "telegram_miniapp_users_bot_status_idx": {
+          "name": "telegram_miniapp_users_bot_status_idx",
+          "columns": [
+            "bot_status"
+          ],
+          "isUnique": false
+        },
+        "telegram_miniapp_users_bot_started_at_idx": {
+          "name": "telegram_miniapp_users_bot_started_at_idx",
+          "columns": [
+            "bot_started_at"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -4145,6 +4823,123 @@
         }
       },
       "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "user_notifications": {
+      "name": "user_notifications",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "recipient_telegram_user_id": {
+          "name": "recipient_telegram_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "notification_type": {
+          "name": "notification_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payload": {
+          "name": "payload",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "user_notifications_recipient_date_idx": {
+          "name": "user_notifications_recipient_date_idx",
+          "columns": [
+            "recipient_telegram_user_id",
+            "created_at"
+          ],
+          "isUnique": false
+        },
+        "user_notifications_order_idx": {
+          "name": "user_notifications_order_idx",
+          "columns": [
+            "order_id",
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "user_notifications_recipient_telegram_user_id_telegram_miniapp_users_telegram_user_id_fk": {
+          "name": "user_notifications_recipient_telegram_user_id_telegram_miniapp_users_telegram_user_id_fk",
+          "tableFrom": "user_notifications",
+          "tableTo": "telegram_miniapp_users",
+          "columnsFrom": [
+            "recipient_telegram_user_id"
+          ],
+          "columnsTo": [
+            "telegram_user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "user_notifications_order_id_orders_id_fk": {
+          "name": "user_notifications_order_id_orders_id_fk",
+          "tableFrom": "user_notifications",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "39309d6f-9764-474e-a758-faa8b72cbf25",
-  "prevId": "00000000-0000-0000-0000-000000000000",
+  "id": "f6dfe7c0-b025-4019-aced-cc0ec490aa71",
+  "prevId": "878b01ca-39f3-4ca0-9b8c-8e31ff095e49",
   "tables": {
     "audit_logs": {
       "name": "audit_logs",
@@ -3533,7 +3533,16 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {}
+      "checkConstraints": {
+        "stars_ledger_check_1": {
+          "name": "stars_ledger_check_1",
+          "value": "\"stars_ledger\".\"event_type\" IN ('credit', 'adjustment')"
+        },
+        "stars_ledger_check_2": {
+          "name": "stars_ledger_check_2",
+          "value": "\"stars_ledger\".\"stars_delta\" <> 0"
+        }
+      }
     },
     "telegram_account_permissions": {
       "name": "telegram_account_permissions",
