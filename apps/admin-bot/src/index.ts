@@ -678,6 +678,16 @@ async function getUserProfilePhotoFileId(
 
     const latestPhoto = profile.photos[0];
 
+    console.log("USER PROFILE PHOTO CHECK:", {
+      telegramUserId,
+      totalCount: profile.total_count,
+      photoSizes:
+        latestPhoto?.map((photo) => ({
+          width: photo.width,
+          height: photo.height,
+        })) ?? [],
+    });
+
     if (!latestPhoto || latestPhoto.length === 0) {
       return undefined;
     }
