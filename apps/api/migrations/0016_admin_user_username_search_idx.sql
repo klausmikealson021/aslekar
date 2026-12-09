@@ -1,0 +1,1 @@
+CREATE INDEX `telegram_miniapp_users_username_lower_idx` ON `telegram_miniapp_users` (lower("username"));

@@ -329,6 +329,81 @@ admin.get("/users", async (c) => {
   });
 });
 
+// جستجوی مستقل کاربر با Telegram ID یا Username
+admin.get("/users/search", async (c) => {
+  const query = c.req.query("q")?.trim() ?? "";
+  const normalizedQuery = query.replace(/^@/, "");
+
+  const isTelegramId = /^\d{1,20}$/.test(normalizedQuery);
+  const isUsername = /^[a-zA-Z0-9_]{5,32}$/.test(normalizedQuery);
+
+  if (!isTelegramId && !isUsername) {
+    return c.json(
+      {
+        success: false,
+        message: "Invalid Telegram username or ID",
+      },
+      400,
+    );
+  }
+
+  const db = createDb(c.env.DB);
+
+  const condition = isTelegramId
+    ? eq(schema.telegramMiniappUsers.telegramUserId, normalizedQuery)
+    : eq(
+        sql`lower(${schema.telegramMiniappUsers.username})`,
+        normalizedQuery.toLowerCase(),
+      );
+
+  const matches = await db
+    .select({
+      telegramUserId: schema.telegramMiniappUsers.telegramUserId,
+    })
+    .from(schema.telegramMiniappUsers)
+    .where(condition)
+    .limit(2)
+    .all();
+
+  await db.insert(schema.auditLogs).values({
+    actorTelegramUserId: c.get("adminTelegramUserId"),
+    actionKey: "admin.users.search",
+    resourceType: "user",
+    resourceId: matches.length === 1 ? matches[0].telegramUserId : null,
+    result: "success",
+    description: "Admin searched for a Mini App user",
+    metadata: JSON.stringify({
+      searchType: isTelegramId ? "telegram_id" : "username",
+      matchCount: matches.length,
+    }),
+  });
+
+  if (matches.length === 0) {
+    return c.json(
+      {
+        success: false,
+        message: "User not found",
+      },
+      404,
+    );
+  }
+
+  if (matches.length > 1) {
+    return c.json(
+      {
+        success: false,
+        message: "Multiple users found",
+      },
+      409,
+    );
+  }
+
+  return c.json({
+    success: true,
+    telegramUserId: matches[0].telegramUserId,
+  });
+});
+
 // دریافت جزئیات کامل یک کاربر
 admin.get("/users/:telegramUserId", async (c) => {
   const telegramUserId = c.req.param("telegramUserId");

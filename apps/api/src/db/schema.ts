@@ -536,6 +536,10 @@ export const telegramMiniappUsers = sqliteTable(
   (table) => [
     uniqueIndex("telegram_miniapp_users_public_id_unique").on(table.publicId),
 
+    index("telegram_miniapp_users_username_lower_idx").on(
+      sql`lower(${table.username})`,
+    ),
+
     index("telegram_miniapp_users_bot_status_idx").on(table.botStatus),
 
     index("telegram_miniapp_users_bot_started_at_idx").on(table.botStartedAt),
