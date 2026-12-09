@@ -666,7 +666,39 @@ function buildUsersMessage(
   };
 }
 
-function buildUserDetailMessage(data: UserDetailResponse): InputRichMessage {
+async function getUserProfilePhotoFileId(
+  bot: Bot,
+  telegramUserId: string,
+): Promise<string | undefined> {
+  try {
+    const profile = await bot.api.getUserProfilePhotos(Number(telegramUserId), {
+      offset: 0,
+      limit: 1,
+    });
+
+    const latestPhoto = profile.photos[0];
+
+    if (!latestPhoto || latestPhoto.length === 0) {
+      return undefined;
+    }
+
+    const largestPhoto = latestPhoto.reduce((largest, current) =>
+      current.width * current.height > largest.width * largest.height
+        ? current
+        : largest,
+    );
+
+    return largestPhoto.file_id;
+  } catch (error) {
+    console.error("Fetching user profile photo failed:", error);
+    return undefined;
+  }
+}
+
+function buildUserDetailMessage(
+  data: UserDetailResponse,
+  profilePhotoFileId?: string,
+): InputRichMessage {
   const user = data.user;
 
   const blocks: InputRichBlock[] = [
@@ -676,12 +708,27 @@ function buildUserDetailMessage(data: UserDetailResponse): InputRichMessage {
       size: 1,
     },
     {
-      type: "heading",
-      text:
-        [user.firstName, user.lastName].filter(Boolean).join(" ") ||
-        "کاربر بدون نام",
-      size: 2,
+      type: "pullquote",
+      text: [
+        {
+          type: "bold",
+          text:
+            [user.firstName, user.lastName].filter(Boolean).join(" ") ||
+            "کاربر بدون نام",
+        },
+      ],
     },
+    ...(profilePhotoFileId
+      ? [
+          {
+            type: "photo" as const,
+            photo: {
+              type: "photo" as const,
+              media: profilePhotoFileId,
+            },
+          },
+        ]
+      : []),
     {
       type: "table",
       is_bordered: true,
@@ -1624,7 +1671,14 @@ function createBot(env: Env) {
           return;
         }
 
-        await ctx.replyWithRichMessage(buildUserDetailMessage(detailResult));
+        const profilePhotoFileId = await getUserProfilePhotoFileId(
+          bot,
+          detailResult.user.telegramUserId,
+        );
+
+        await ctx.replyWithRichMessage(
+          buildUserDetailMessage(detailResult, profilePhotoFileId),
+        );
         return;
       }
 
@@ -1861,7 +1915,14 @@ function createBot(env: Env) {
         return;
       }
 
-      await ctx.replyWithRichMessage(buildUserDetailMessage(result));
+      const profilePhotoFileId = await getUserProfilePhotoFileId(
+        bot,
+        result.user.telegramUserId,
+      );
+
+      await ctx.replyWithRichMessage(
+        buildUserDetailMessage(result, profilePhotoFileId),
+      );
     } catch (error) {
       console.error("Fetching user details failed:", error);
       await ctx.reply("⚠️ دریافت جزئیات کاربر امکان‌پذیر نیست.");
