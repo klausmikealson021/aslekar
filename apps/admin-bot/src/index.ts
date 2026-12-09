@@ -872,19 +872,38 @@ function buildUserDetailMessage(data: UserDetailResponse): InputRichMessage {
     }
   }
 
-  if (data.stats.totalOrders > data.recentOrders.length) {
-    blocks.push({
-      type: "buttons",
-      align: "center",
-      buttons: [
-        {
-          text: "📚 مشاهده همه سفارش‌ها",
-          style: "primary",
-          callback_data: `admin:user:orders:${user.telegramUserId}:0`,
-        },
-      ],
-    });
-  }
+  blocks.push({
+    type: "buttons",
+    align: "center",
+    buttons: [
+      ...(data.stats.totalOrders > 0
+        ? [
+            {
+              text: "📚 مشاهده همه سفارش‌ها",
+              style: "primary" as const,
+              callback_data: `admin:user:orders:${user.telegramUserId}:0`,
+            },
+          ]
+        : []),
+      {
+        text: "📞 تماس با کاربر",
+        style: "success" as const,
+        url: user.username
+          ? `https://t.me/${user.username.replace(/^@/, "")}`
+          : `tg://user?id=${user.telegramUserId}`,
+      },
+      {
+        text: "🔎 جستجوی کاربر دیگر",
+        style: "primary" as const,
+        callback_data: "admin:action:1:1",
+      },
+      {
+        text: "↩️ بازگشت به مدیریت کاربران",
+        style: "primary" as const,
+        callback_data: "admin:action:1:0",
+      },
+    ],
+  });
 
   blocks.push({
     type: "footer",
@@ -1339,6 +1358,24 @@ function createBot(env: Env) {
         "⚠️ دریافت سفارش‌ها امکان‌پذیر نیست. لطفاً دوباره تلاش کنید.",
       );
     }
+  });
+
+  bot.callbackQuery("admin:action:1:1", async (ctx) => {
+    await ctx.answerCallbackQuery();
+
+    await ctx.reply(
+      "🔎 جستجوی مستقل کاربر\n\n" +
+        "Username یا شناسه عددی تلگرام کاربر را ارسال کنید.\n\n" +
+        "مثال: @username یا 123456789\n\n" +
+        "برای لغو، دستور /cancel را ارسال کنید.",
+      {
+        reply_markup: {
+          force_reply: true,
+          selective: true,
+          input_field_placeholder: "Username یا Telegram ID",
+        },
+      },
+    );
   });
 
   bot.callbackQuery("admin:action:1:0", async (ctx) => {
