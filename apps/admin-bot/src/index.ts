@@ -892,7 +892,7 @@ function buildUserDetailMessage(data: UserDetailResponse): InputRichMessage {
       align: "center",
       buttons: [
         {
-          text: "📞 تماس با کاربر",
+          text: "📞 تماس مستقیم با کاربر",
           style: "success",
           url: user.username
             ? `https://t.me/${user.username.replace(/^@/, "")}`
@@ -916,7 +916,7 @@ function buildUserDetailMessage(data: UserDetailResponse): InputRichMessage {
       align: "center",
       buttons: [
         {
-          text: "↩️ بازگشت به مدیریت کاربران",
+          text: "↩️ بازگشت به کاربران",
           style: "primary",
           callback_data: "admin:action:1:0",
         },
